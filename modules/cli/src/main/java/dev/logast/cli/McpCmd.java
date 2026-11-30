@@ -170,7 +170,7 @@ final class McpCmd implements Callable<Integer> {
     }
 
     @Command(name = "config", description = "Print the server entry to add to an MCP client's configuration (the common "
-            + "mcpServers JSON shape)")
+            + "mcpServers JSON shape, or OpenCode's with --client opencode)")
     static final class Config implements Callable<Integer> {
         @Option(names = "--kb", description = "Facts files or folders the entry names (default: none, then the server "
                 + "reads LOGAST_KB or kb.paths)")
@@ -183,14 +183,35 @@ final class McpCmd implements Callable<Integer> {
                 + "server append its stderr to a file (#210; without a file: logast-mcp.log, or logast-mcp-code.log in code "
                 + "mode, in the temp folder)")
         String log;
+        @Option(names = "--client", defaultValue = "mcp-servers", description = "The configuration shape: mcp-servers "
+                + "(command + args under mcpServers, most clients) or opencode (opencode.json: mcp.servers, type local, one "
+                + "command array; default: ${DEFAULT-VALUE})")
+        String client;
 
         @Override
         public Integer call() throws IOException {
             ObjectMapper json = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
             ObjectNode root = json.createObjectNode();
-            ObjectNode server = root.putObject("mcpServers").putObject(name);
-            server.put("command", "logast");
-            ArrayNode args = server.putArray("args").add("mcp");
+            ArrayNode args;
+            switch (client) {
+                case "mcp-servers" -> {
+                    ObjectNode server = root.putObject("mcpServers").putObject(name);
+                    server.put("command", "logast");
+                    args = server.putArray("args").add("mcp");
+                }
+                case "opencode" -> {
+                    // OpenCode's own shape (https://opencode.ai/docs/mcp-servers/): servers under mcp.servers, type local,
+                    // the executable and its arguments in one command array; it rejects command + args
+                    root.put("$schema", "https://opencode.ai/config.json");
+                    ObjectNode server = root.putObject("mcp").putObject("servers").putObject(name);
+                    server.put("type", "local");
+                    args = server.putArray("command").add("logast").add("mcp");
+                }
+                default -> {
+                    System.err.println("--client must be mcp-servers or opencode, was " + client);
+                    return 2;
+                }
+            }
             for (Path p : kb) {
                 args.add("--kb").add(p.toAbsolutePath().normalize().toString());
             }

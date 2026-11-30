@@ -45,6 +45,20 @@ class FactsCliTest {
                 .isEqualTo("[\"mcp\",\"--kb\",\"" + tmp.toAbsolutePath().normalize() + "\"]");
     }
 
+    /** OpenCode reads its own shape (mcp.servers, type local, one command array) and ignores the mcpServers entry. */
+    @Test
+    void mcpConfigForOpenCode() throws IOException {
+        Run r = run("mcp", "config", "--client", "opencode", "--kb", tmp.toString(), "--code-mode");
+        assertThat(r.exit()).isZero();
+        var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(r.out());
+        assertThat(json.has("mcpServers")).isFalse();
+        assertThat(json.at("/mcp/servers/logast-kb/type").asText()).isEqualTo("local");
+        assertThat(json.at("/mcp/servers/logast-kb/args").isMissingNode()).isTrue();
+        assertThat(json.at("/mcp/servers/logast-kb/command").toString())
+                .isEqualTo("[\"logast\",\"mcp\",\"--kb\",\"" + tmp.toAbsolutePath().normalize() + "\",\"--code-mode\"]");
+        assertThat(run("mcp", "config", "--client", "cursor-ish").exit()).isEqualTo(2);
+    }
+
     /** #210: clients start the server without a shell, so the entry asks the server itself to log its stderr. */
     @Test
     void mcpConfigLogsWithoutAShell() throws IOException {
