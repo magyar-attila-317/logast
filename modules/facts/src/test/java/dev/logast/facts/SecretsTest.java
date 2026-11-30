@@ -39,6 +39,10 @@ class SecretsTest {
             SPRING_DATASOURCE_URL        | jdbc:postgresql://localhost:5432/orders | kept
             ORDERS_DB_URL                | postgres://orders:test@localhost:5432/orders | kept
             SPRING_PROFILES_ACTIVE       | prod                      | kept
+            # kept: a long name made of words (a pipeline, a job, a class), however varied its letters
+            name                         | SupplierPlasticTrayWeeklyDepositReportPipeline | kept
+            name                         | vfc-calculate-and-publish-weekly-funding-amounts | kept
+            name                         | com.example.billing.InvoiceReminderScheduler | kept
             """)
     void redactsWhatLooksSecret(String name, String value, String expected) {
         String cleaned = Secrets.clean(name, value);

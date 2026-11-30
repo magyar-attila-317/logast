@@ -669,7 +669,7 @@ public final class FlywayExtractor implements Extractor {
             ea.put("lost", lost);
             if (rel == null) {
                 ea.put("error", sk.name());
-                out.edge(Edge.extracted("service:" + service, "leftOut", "migration:" + service + ":" + sk.script(), ea, at).inEnv(run.env()));
+                out.edge(Edge.extracted("service:" + service, "left-out", "migration:" + service + ":" + sk.script(), ea, at).inEnv(run.env()));
             } else {
                 ea.put("madeElsewhere", true);
                 ea.put("asked", sk.name());

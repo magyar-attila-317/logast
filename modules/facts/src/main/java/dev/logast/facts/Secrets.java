@@ -1,6 +1,7 @@
 package dev.logast.facts;
 
 import java.util.Locale;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -72,7 +73,40 @@ public final class Secrets {
             return v.length() >= 4;
         }
         // a long random-looking token, whatever its name
-        return v.length() >= 32 && !v.contains(" ") && !v.contains("/") && entropy(v) > 4.0;
+        return v.length() >= 32 && !v.contains(" ") && !v.contains("/") && entropy(v) > 4.0 && !words(v);
+    }
+
+    private static final Pattern SEGMENT = Pattern.compile("[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[0-9]+");
+
+    /**
+     * A name made of words (a pipeline, a job, a class: {@code SupplierWeeklyDepositReportPipeline},
+     * {@code calculate-and-publish-amounts}): only letters, digits and separators, cut into segments at separators and
+     * case changes that are words (on average four letters or more), not the short runs a random token falls into.
+     */
+    static boolean words(String v) {
+        if (!v.matches("[A-Za-z0-9._-]+")) {
+            return false;
+        }
+        int letters = 0;
+        int segments = 0;
+        for (String part : v.split("[._-]+")) {
+            Matcher m = SEGMENT.matcher(part);
+            int end = 0;
+            while (m.find()) {
+                if (m.start() != end) {
+                    return false;
+                }
+                end = m.end();
+                if (!Character.isDigit(m.group().charAt(0))) {
+                    letters += m.group().length();
+                    segments++;
+                }
+            }
+            if (end != part.length()) {
+                return false;
+            }
+        }
+        return segments >= 2 && letters >= 4.0 * segments;
     }
 
     private static boolean stub(String v) {

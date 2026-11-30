@@ -6,6 +6,8 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 ## Unreleased
 
 **Facts (logast export)**
+- A Flyway migration left out with an error is an edge of kind `left-out` (was `leftOut`, which every reader dropped with a warning) (#343).
+- A long name made of words (a pipeline, a class) is no longer redacted as a secret; random tokens still are (#344).
 - Profile jobs whose subclasses are each a startup listener: each job's `handler` is its own listener, and it no longer `runs` its sibling jobs' beans or reaches their tables (#339).
 - A Quartz job with no trigger of its own `runs` from what starts it: another job (directly, or through a "finished" event and its listener, also published through a wrapper of Spring's publisher), an endpoint; `schedule()` names the starter instead of "not known" (#341).
 - Quartz triggers whose job comes from an enum constant built by a constructor that calls `this(…)` of Lombok's `@AllArgsConstructor` get their job (and the chain after it): the trigger was dropped and its jobs had no schedule (#340).
