@@ -401,7 +401,9 @@ Read top to bottom: take every pipeline row; for each entry of `actions.jobs`, f
   `_id`, `_kind`, `_env` can be tested too.
 - **`each`**: `{attr, path, as}`: the JSON list at `path` (dotted) inside the attribute; `{as.<field>}`,
   `{as._index}`, `{as._count}`, and `{prev.<field>}` of the element before (nothing written, nothing reported, for
-  the first one's `prev`).
+  the first one's `prev`). `where:` (#355) walks only the elements whose own fields meet it (conditions as above), so
+  `prev` is the previous one walked: `each: {attr: actions, path: jobs, as: step, where: {type: K8S_JOB}}` chains the
+  job steps past the wait steps between them; `_index` and `_count` stay positions in the whole list.
 - **`lookup`**: `{as, id}` or `{as, kind, idSuffix}` (`ignoreCase: true` compares without case, `where:` filters the
   nodes found, as above). A fact without environment matches nodes of every environment, and the facts are written
   once per environment found; one with an environment, that one's (or one for all).

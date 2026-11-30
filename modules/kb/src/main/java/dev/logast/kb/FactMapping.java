@@ -54,8 +54,14 @@ public final class FactMapping {
                 List<NodeTemplate> nodes, List<EdgeTemplate> edges) {
     }
 
-    /** #212: one pass per element of a JSON array in an attribute ({@code path} dotted inside it). */
-    record Each(String attr, String path, String as) {
+    /**
+     * #212: one pass per element of a JSON array in an attribute ({@code path} dotted inside it); (#355) only the
+     * elements whose own fields meet {@code where}, so {@code prev} is the previous element walked.
+     */
+    record Each(String attr, String path, String as, Map<String, Cond> where) {
+        Each(String attr, String path, String as) {
+            this(attr, path, as, Map.of());
+        }
     }
 
     /** By {@code id}, or (#212) by {@code idSuffix} among the nodes of {@code kind}; (#213) those meeting {@code where}. */
@@ -180,7 +186,7 @@ public final class FactMapping {
             }
             JsonNode e0 = r.path("each");
             Each each = e0.isMissingNode() ? null : new Each(required(e0, "attr", name), e0.path("path").asText(""),
-                    e0.path("as").asText("item"));
+                    e0.path("as").asText("item"), where(e0.path("where"), name));
             List<NodeTemplate> nodes = new ArrayList<>();
             r.path("nodes").forEach(n -> nodes.add(new NodeTemplate(required(n, "id", name), required(n, "kind", name), strings(n.path("attrs")))));
             List<EdgeTemplate> edges = new ArrayList<>();
@@ -319,6 +325,9 @@ public final class FactMapping {
                 });
             } else if (el.isValueNode()) {
                 fields.put("value", el.asText());
+            }
+            if (!each.where().entrySet().stream().allMatch(c -> c.getValue().test(fields.get(c.getKey())))) {
+                continue;   // #355: not one this rule walks; prev stays the last one it did
             }
             Map<String, String> v = new LinkedHashMap<>(base);
             fields.forEach((k, x) -> v.put(each.as() + "." + k, x));

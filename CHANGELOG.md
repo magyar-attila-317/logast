@@ -5,6 +5,11 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+## 0.7.2
+
+- `logast facts map` (#355): `each:` takes `where:`, walking only the list items that meet it, so `prev` is the previous
+  item walked (a job step's `after` past the wait steps between two jobs).
+
 ## 0.7.1
 
 - Helm (#353): a declared helmfile per environment whose `environments:` come from its `bases:` gets its `-e` again;

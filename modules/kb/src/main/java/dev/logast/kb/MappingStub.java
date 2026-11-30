@@ -94,7 +94,7 @@ public final class MappingStub {
     private static String body(String attr) {
         return """
                     # each: once per item of a JSON list in an attribute: {item.field}, {item._index} of {item._count}, {prev.field}
-                    # each: {attr: steps, path: jobs, as: item}
+                    # each: {attr: steps, path: jobs, as: item}   # where: {type: JOB}: only those items; prev = the previous one walked
                     # lookup: other facts by id, or by the end of an id (ignoreCase, where): {as.attribute}, {as._id}
                     # lookup:
                     #   - {as: job, kind: job, idSuffix: ".{%1$s}", ignoreCase: true}

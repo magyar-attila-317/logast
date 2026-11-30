@@ -177,6 +177,48 @@ class FactMappingTest {
                         "job:billing:invoiceJob, run by job:platform:billing-invoicejob");
     }
 
+    /** #355: each: where keeps the steps a rule cares about; prev is then the previous kept one, past a wait step. */
+    @Test
+    void eachWhereSkipsItemsSoPrevIsTheLastKeptOne() throws IOException {
+        String q = "\\\"";
+        String actions = ("{QjobsQ:[{QtypeQ:QK8S_JOBQ,Qk8sNameQ:Qbilling-invoicejobQ},{QtypeQ:QWAIT_JOBQ,QminutesQ:Q10Q},"
+                + "{QtypeQ:QK8S_JOBQ,Qk8sNameQ:Qbilling-reminderjobQ}]}").replace("Q", q);
+        Files.writeString(tmp.resolve("agenda.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java+flyway","repo":"agenda"}}
+                {"node":{"id":"row:agenda.routine:1","kind":"row","attrs":{"id":1,"name":"NightlyBilling","actions":"%s"},"evidence":{"file":"V5.sql","line":3}}}
+                """.formatted(actions));
+        Files.writeString(tmp.resolve("deploy.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"helm","repo":"deploy"}}
+                {"node":{"id":"job:platform:billing-invoicejob","kind":"job","attrs":{"entrypoint":"cronjob"},"evidence":{"file":"job.yaml"}}}
+                {"node":{"id":"job:platform:billing-reminderjob","kind":"job","attrs":{"entrypoint":"cronjob"},"evidence":{"file":"job.yaml"}}}
+                """);
+        String rule = """
+                mappings:
+                  - name: steps
+                    match: {kind: row, idPrefix: "row:agenda.routine:"}
+                    each: {attr: actions, path: jobs, as: step%s}
+                    lookup:
+                      - {as: k8s, kind: job, idSuffix: ":{step.k8sName}"}
+                      - {as: before, kind: job, idSuffix: ":{prev.k8sName}"}
+                    edges:
+                      - {from: "job:agenda:{name}", kind: runs, to: "{k8s._id}", attrs: {position: "{step._index} of {step._count}"}}
+                      - {from: "{before._id}", kind: after, to: "{k8s._id}"}
+                """;
+        Collect kept = new Collect();
+        FactMapping.Stats stats = FactMapping.parse(new ObjectMapper(new YAMLFactory()).readTree(rule.formatted(", where: {type: K8S_JOB}")))
+                .apply(KnowledgeBase.load(List.of(tmp)), kept);
+        assertThat(stats.skipped()).as("the wait step is not walked: nothing to skip").isEmpty();
+        assertThat(kept.edges).extracting(e -> e.from() + " -" + e.kind() + "-> " + e.to() + " " + e.attrs().getOrDefault("position", ""))
+                .containsExactlyInAnyOrder(
+                        "job:agenda:NightlyBilling -runs-> job:platform:billing-invoicejob 1 of 3",
+                        "job:agenda:NightlyBilling -runs-> job:platform:billing-reminderjob 3 of 3",
+                        "job:platform:billing-invoicejob -after-> job:platform:billing-reminderjob ");
+
+        Collect all = new Collect();
+        FactMapping.parse(new ObjectMapper(new YAMLFactory()).readTree(rule.formatted(""))).apply(KnowledgeBase.load(List.of(tmp)), all);
+        assertThat(all.edges).as("without it, prev of the second job is the wait step").noneMatch(e -> e.kind().equals("after"));
+    }
+
     /** #213: filters in templates, conditions in where (also a lookup's), and what --explain says about one node. */
     @Test
     void filtersConditionsAndExplain() throws IOException {
