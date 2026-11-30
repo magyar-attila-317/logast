@@ -199,18 +199,29 @@ class CodeModeTest {
                 {"node":{"id":"job:calc:Ratio","kind":"job","attrs":{"entrypoint":"quartz"},"evidence":{"file":"G.java"}}}
                 {"edge":{"from":"job:calc:Import","kind":"runs","to":"job:calc:Enrich","provenance":"extracted","evidence":{"file":"F.java"}}}
                 {"edge":{"from":"job:calc:Enrich","kind":"runs","to":"job:calc:Ratio","provenance":"extracted","evidence":{"file":"E.java"}}}
+                {"node":{"id":"job:orch:Tuesday","kind":"job","env":"ppe","attrs":{"schedule":"0 30 4 * * 2","scheduleFormat":"spring"},"evidence":{"file":"V11.sql"}}}
+                {"node":{"id":"job:orch:Tuesday","kind":"job","env":"prod","attrs":{"schedule":"0 30 3 * * 2","scheduleFormat":"spring"},"evidence":{"file":"V12.sql"}}}
+                {"node":{"id":"job:calc:Posting","kind":"job","attrs":{"entrypoint":"startup"},"evidence":{"file":"P.java"}}}
+                {"node":{"id":"endpoint:calc:POST /ratio","kind":"endpoint","attrs":{"entrypoint":"http"},"evidence":{"file":"R.java"}}}
+                {"edge":{"from":"job:orch:Tuesday","kind":"runs","to":"job:calc:Posting","env":"ppe","provenance":"extracted","evidence":{"file":"V11.sql"}}}
+                {"edge":{"from":"job:orch:Tuesday","kind":"runs","to":"job:calc:Posting","env":"prod","provenance":"extracted","evidence":{"file":"V12.sql"}}}
                 {"node":{"id":"trigger:calc:weekly-a","kind":"trigger","attrs":{"cron":"0 45 1 ? * 2","job":"not known: its JobDetail's job class: field jobClass not set (JobType)"},"evidence":{"file":"T.java"}}}
                 {"edge":{"from":"endpoint:calc:POST /ratio","kind":"runs","to":"job:calc:OnDemand","provenance":"extracted","evidence":{"file":"S.java"}}}
                 """);
         KnowledgeBase kb = KnowledgeBase.load(List.of(dir));
         CodeMode.Result r = CodeMode.run(kb, """
-                return ["Cron", "Unknown", "Chained", "OnDemand", "Ratio"].map(j => ({ j, schedule: schedule("job:calc:" + j), wed: runs("job:calc:" + j, "2026-11-25") }));
+                return ["Cron", "Unknown", "Chained", "OnDemand", "Ratio", "Posting"].map(j => ({ j, schedule: schedule("job:calc:" + j), wed: runs("job:calc:" + j, "2026-11-25") }));
                 """);
         assertThat(r.error()).isNull();
         assertThat(r.json()).contains("cron 0 0 2 * * MON", "not known: no schedule in the facts", "(run by job:orch:Pipe)", "01:00",
                 "no schedule of its own: started by endpoint:calc:POST /ratio",   // #341
                 "cron 0 0 10 ? * * * (run by job:calc:Enrich)",   // #345: its runner's own cron, though an unscheduled job also starts it
+                "cron 0 30 4 * * 2 [ppe] (run by job:orch:Tuesday)", "cron 0 30 3 * * 2 [prod] (run by job:orch:Tuesday)",   // #346
                 "calc has triggers whose job logast could not resolve, one may be its: weekly-a (cron 0 45 1 ? * 2, not known: its JobDetail's job class: field jobClass not set (JobType))");   // #340
+        CodeMode.Result endpoint = CodeMode.run(kb, "return schedule('endpoint:calc:POST /ratio')");
+        assertThat(endpoint.json()).contains("not a job: an endpoint, it runs on each request");
+        assertThat(endpoint.notes()).as("not a gap in the facts").isEmpty();
+        assertThat(CodeMode.run(kb, "return runs('endpoint:calc:POST /ratio', '2026-11-25')").notes()).isEmpty();
         assertThat(CodeMode.api(kb, null)).contains("declare function schedule(", "An empty runs() is not");
     }
 }

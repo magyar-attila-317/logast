@@ -244,6 +244,8 @@ class QuartzStartersTest {
         assertThat(ratio).as("the job that only finishes another").noneMatch(l -> l.contains("TotalsJob"));
         List<String> sales = runs(facts, "job:flow:com.example.flow.SalesJob");
         assertThat(sales).as(facts).anyMatch(l -> l.contains("\"from\":\"job:flow:com.example.flow.TotalsJob\""))
-                .noneMatch(l -> l.contains("EnrichJob"));
+                .noneMatch(l -> l.contains("EnrichJob"))
+                .as("the job's own Quartz entrypoint is the job, not a second starter")
+                .noneMatch(l -> l.contains("\"from\":\"listener:flow:quartz "));
     }
 }

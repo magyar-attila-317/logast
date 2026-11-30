@@ -369,11 +369,18 @@ public final class CodeMode {
             if (!env.isBlank() && f.fact().env() != null && !f.fact().env().equals(env)) {
                 continue;
             }
+            if (!f.fact().kind().equals("job")) {   // what starts a job may be an endpoint or a listener: no gap in the facts
+                String what = notAJob(f.fact().kind());
+                if (!out.contains(what)) {
+                    out.add(what);
+                }
+                continue;
+            }
             String where = f.fact().env() == null ? "" : " [" + f.fact().env() + "]";
             List<Schedules.Schedule> own = Schedules.all(f, env.isBlank() ? null : env);
             if (own.isEmpty()) {
-                var by = Schedules.scheduledRunner(kb, id, env.isBlank() ? f.fact().env() : env);
-                if (by == null) {
+                var bys = Schedules.scheduledRunners(kb, id, env.isBlank() ? f.fact().env() : env);
+                if (bys.isEmpty()) {
                     // #341: no time of its own, but the code says what starts it (an endpoint, a listener, another job)
                     List<String> starters = kb.incoming(id).stream().filter(e -> e.fact().kind().equals("runs"))
                             .map(e -> e.fact().from()).distinct().toList();
@@ -386,8 +393,11 @@ public final class CodeMode {
                     notes.add(unknownNote(id, where));
                     continue;
                 }
-                for (Schedules.Schedule s : Schedules.all(by, env.isBlank() ? null : env)) {
-                    out.add(describe(s) + where + " (run by " + by.fact().id() + ")");
+                for (var by : bys) {   // #346: each environment's times of a runner, not the first one's
+                    String at = where.isEmpty() && by.fact().env() != null ? " [" + by.fact().env() + "]" : where;
+                    for (Schedules.Schedule s : Schedules.all(by, env.isBlank() ? by.fact().env() : env)) {
+                        out.add(describe(s) + at + " (run by " + by.fact().id() + ")");
+                    }
                 }
                 continue;
             }
@@ -415,6 +425,15 @@ public final class CodeMode {
                 + String.join("; ", triggers);
     }
 
+    /** What a node that is no job runs on, said instead of "not known". */
+    private static String notAJob(String kind) {
+        return switch (kind) {
+            case "endpoint" -> "not a job: an endpoint, it runs on each request";
+            case "listener" -> "not a job: a listener, it runs on each message or event it receives";
+            default -> "not a job: a " + kind;
+        };
+    }
+
     private static String describe(Schedules.Schedule s) {
         return s.problem() != null ? "not known: " + s.problem() : s.every() != null ? s.every()
                 : "cron " + s.cron().expression() + (s.zoneOfTrigger() != null ? " " + s.zoneOfTrigger()
@@ -433,14 +452,14 @@ public final class CodeMode {
             notes.add(id + ": not in the facts");
         }
         for (var f : kb.node(id)) {
-            if (!env.isBlank() && f.fact().env() != null && !f.fact().env().equals(env)) {
-                continue;
+            if (!env.isBlank() && f.fact().env() != null && !f.fact().env().equals(env) || !f.fact().kind().equals("job")) {
+                continue;   // an endpoint or a listener runs when called: no times, and no gap in the facts either
             }
             List<Schedules.Schedule> own = Schedules.all(f, env.isBlank() ? null : env);
             if (own.isEmpty()) {   // #218: run by a pipeline or a workload: its times
-                var by = Schedules.scheduledRunner(kb, id, env.isBlank() ? f.fact().env() : env);
-                own = by == null ? List.of() : Schedules.all(by, env.isBlank() ? null : env);
-                if (by == null) {
+                var bys = Schedules.scheduledRunners(kb, id, env.isBlank() ? f.fact().env() : env);
+                own = bys.stream().flatMap(by -> Schedules.all(by, env.isBlank() ? by.fact().env() : env).stream()).toList();
+                if (bys.isEmpty()) {
                     notes.add(unknownNote(id, f.fact().env() == null ? "" : " [" + f.fact().env() + "]"));
                 }
             }

@@ -834,7 +834,12 @@ public final class JavaExtractor implements Extractor {
                 return;
             }
             Evidence at = Evidence.at(m.file().relPath(), line(Pos.line(m.decl().getName())));
-            for (String from : reachers(m, ids)) {
+            Set<String> from0 = reachers(m, ids);
+            boolean jobReaches = from0.stream().anyMatch(f -> f.startsWith("job:"));
+            for (String from : from0) {
+                if (jobReaches && from.startsWith("listener:" + svc + ":quartz ")) {
+                    continue;   // a Quartz job's own entrypoint: its job node already runs it
+                }
                 for (String job : started) {
                     for (String to : jobNodes.getOrDefault(job, List.of())) {
                         if (!from.equals(to)) {

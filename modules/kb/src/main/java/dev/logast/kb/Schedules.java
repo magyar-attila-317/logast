@@ -275,6 +275,23 @@ public final class Schedules {
         return sb.toString();
     }
 
+    /**
+     * #346: the runner's variants to read times from: asked for an environment, that one's; asked for none (a job of no
+     * environment), every environment's that has a schedule (a pipeline at 04:30 in ppe and 03:30 in prod), not the first.
+     */
+    static List<KnowledgeBase.Fact<Node>> scheduledRunners(KnowledgeBase kb, String id, String env) {
+        KnowledgeBase.Fact<Node> by = scheduledRunner(kb, id, env);
+        if (by == null) {
+            return List.of();
+        }
+        if (env != null && !env.isBlank() || by.fact().env() == null) {
+            return List.of(by);
+        }
+        List<KnowledgeBase.Fact<Node>> out = kb.node(by.fact().id()).stream()
+                .filter(n -> !all(n, n.fact().env()).isEmpty()).toList();
+        return out.isEmpty() ? List.of(by) : out;
+    }
+
     /** #212: the nearest job with a schedule that runs {@code id}, following {@code runs} back (4 steps; not {@code after}: that starts later). */
     static KnowledgeBase.Fact<Node> scheduledRunner(KnowledgeBase kb, String id, String env) {
         Set<String> seen = new LinkedHashSet<>(List.of(id));
@@ -320,11 +337,13 @@ public final class Schedules {
             List<Schedule> ss = all(f, env);
             if (ss.isEmpty()) {
                 sb.append(id).append(f.fact().env() == null ? "" : " [" + f.fact().env() + "]").append(": ");
-                KnowledgeBase.Fact<Node> by = scheduledRunner(kb, id, f.fact().env() != null ? f.fact().env() : env);
-                if (by == null) {
+                List<KnowledgeBase.Fact<Node>> bys = scheduledRunners(kb, id, f.fact().env() != null ? f.fact().env() : env);
+                if (bys.isEmpty()) {
                     sb.append("no schedule in the facts (it may run in a pipeline or when called)\n");
-                } else {   // #212: run by a pipeline (through the workload that starts it): the pipeline's times
-                    sb.append("run by ").append(by.fact().id()).append(", which runs at:\n");
+                }
+                for (KnowledgeBase.Fact<Node> by : bys) {   // #212: run by a pipeline (through the workload that starts it): the pipeline's times
+                    sb.append("run by ").append(by.fact().id()).append(by.fact().env() == null ? "" : " [" + by.fact().env() + "]")
+                            .append(", which runs at:\n");
                     sb.append(nextRuns(kb, by.fact().id(), by.fact().env() != null ? by.fact().env() : env, count, zoneText, now));
                 }
             }
