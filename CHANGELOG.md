@@ -5,6 +5,8 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+## 0.6.0
+
 **Facts (logast export)**
 - A Flyway migration left out with an error is an edge of kind `left-out` (was `leftOut`, which every reader dropped with a warning) (#343).
 - A long name made of words (a pipeline, a class) is no longer redacted as a secret; random tokens still are (#344).
