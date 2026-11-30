@@ -279,6 +279,9 @@ public final class Schedules {
     static KnowledgeBase.Fact<Node> scheduledRunner(KnowledgeBase kb, String id, String env) {
         Set<String> seen = new LinkedHashSet<>(List.of(id));
         List<String> frontier = List.of(id);
+        // #345: a runner another job also starts has a schedule of its own that counts when nothing further back has
+        // one (a daily job that an on-demand job starts too); a CronJob's placeholder still yields to its pipeline
+        KnowledgeBase.Fact<Node> fallback = null;
         for (int depth = 0; depth < 4 && !frontier.isEmpty(); depth++) {
             List<String> next = new ArrayList<>();
             for (String x : frontier) {
@@ -288,11 +291,14 @@ public final class Schedules {
                     if (!e.fact().kind().equals("runs") || !from.startsWith("job:") || !envOk || !seen.add(from)) {
                         continue;
                     }
+                    boolean triggered = kb.incoming(from).stream().anyMatch(i -> i.fact().kind().equals("runs") && i.fact().from().startsWith("job:"));
                     for (KnowledgeBase.Fact<Node> n : kb.nodes()) {
-                        boolean triggered = kb.incoming(from).stream().anyMatch(i -> i.fact().kind().equals("runs") && i.fact().from().startsWith("job:"));
-                        if (n.fact().id().equals(from) && !triggered && inEnv(n.fact(), env) && !all(n, env).isEmpty()
+                        if (n.fact().id().equals(from) && inEnv(n.fact(), env) && !all(n, env).isEmpty()
                                 && all(n, env).stream().allMatch(sc -> sc.problem() == null)) {
-                            return n;
+                            if (!triggered) {
+                                return n;
+                            }
+                            fallback = fallback == null ? n : fallback;
                         }
                     }
                     next.add(from);
@@ -300,7 +306,7 @@ public final class Schedules {
             }
             frontier = next;
         }
-        return null;
+        return fallback;
     }
 
     /** The next times a job runs (in the environment). */
