@@ -139,6 +139,71 @@ class StartupJobsTest {
         assertThat(facts).as("the profile named by a constant").contains("\"to\":\"profile:billing:invoiceJob\"");
     }
 
+    /**
+     * Each profiled subclass is its own startup listener ({@code start()} → {@code super.start()} → {@code run()}): a
+     * job's handler is its own listener, and the base class's {@code run()} call does not make it run its siblings.
+     */
+    @Test
+    void eachJobItsOwnListenerRunsOnlyItself() throws IOException {
+        Path root = tmp.resolve("posting");
+        Files.createDirectories(root);
+        Files.writeString(root.resolve("build.gradle.kts"), "plugins { java }\n");
+        write(root, "PostingJob", """
+                package com.example.jobs;
+
+                public abstract class PostingJob {
+                    public void start() {
+                        run("2026-01-01");
+                    }
+
+                    protected abstract void run(String from);
+                }
+                """);
+        for (String[] j : List.of(new String[]{"FeePostingJob", "feePostingJob", "fee"}, new String[]{"TaxPostingJob", "taxPostingJob", "tax"},
+                new String[]{"RefundPostingJob", "refundPostingJob", "refund"})) {
+            write(root, j[0], """
+                    package com.example.jobs;
+
+                    import org.springframework.boot.context.event.ApplicationReadyEvent;
+                    import org.springframework.context.annotation.Profile;
+                    import org.springframework.context.event.EventListener;
+                    import org.springframework.jdbc.core.JdbcTemplate;
+                    import org.springframework.stereotype.Component;
+
+                    @Component
+                    @Profile("%2$s")
+                    public class %1$s extends PostingJob {
+                        private final JdbcTemplate jdbc;
+
+                        public %1$s(JdbcTemplate jdbc) {
+                            this.jdbc = jdbc;
+                        }
+
+                        @Override
+                        @EventListener(ApplicationReadyEvent.class)
+                        public void start() {
+                            super.start();
+                        }
+
+                        @Override
+                        protected void run(String from) {
+                            jdbc.update("insert into posting.%3$s (since) values (?)", from);
+                        }
+                    }
+                    """.formatted(j[0], j[1], j[2]));
+        }
+        StringWriter out = new StringWriter();
+        Export.java(root, Fixtures.classpath(), Logast.policy(root, null), "posting", "test", out);
+        String facts = out.toString();
+        assertThat(facts.lines().filter(l -> l.contains("\"kind\":\"job\""))).as(facts).hasSize(3);
+        assertThat(facts.lines().filter(l -> l.contains("\"id\":\"job:posting:taxPostingJob\""))).singleElement().asString()
+                .contains("\"handler\":\"com.example.jobs.TaxPostingJob.start\"");
+        assertThat(facts.lines().filter(l -> l.contains("\"from\":\"job:posting:taxPostingJob\"") && l.contains("\"kind\":\"runs\"")))
+                .as(facts).allMatch(l -> l.contains("TaxPostingJob"));
+        assertThat(facts.lines().filter(l -> l.contains("\"from\":\"job:posting:taxPostingJob\"") && l.contains("\"kind\":\"writes\"")))
+                .as(facts).anyMatch(l -> l.contains("posting.tax")).noneMatch(l -> l.contains("posting.fee") || l.contains("posting.refund"));
+    }
+
     /** Beans chosen by an environment profile (local, prod, …) are configuration, not jobs. */
     @Test
     void environmentProfilesAreNotJobs() throws IOException {

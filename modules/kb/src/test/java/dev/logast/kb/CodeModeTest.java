@@ -193,13 +193,16 @@ class CodeModeTest {
                 {"node":{"id":"job:calc:Chained","kind":"job","attrs":{"entrypoint":"startup"},"evidence":{"file":"C.java"}}}
                 {"node":{"id":"job:orch:Pipe","kind":"job","attrs":{"schedule":"0 0 1 * * WED","scheduleFormat":"spring"},"evidence":{"file":"V1.sql"}}}
                 {"edge":{"from":"job:orch:Pipe","kind":"runs","to":"job:calc:Chained","provenance":"extracted","evidence":{"file":"V1.sql"}}}
+                {"node":{"id":"job:calc:OnDemand","kind":"job","attrs":{"entrypoint":"quartz"},"evidence":{"file":"D.java"}}}
+                {"edge":{"from":"endpoint:calc:POST /ratio","kind":"runs","to":"job:calc:OnDemand","provenance":"extracted","evidence":{"file":"S.java"}}}
                 """);
         KnowledgeBase kb = KnowledgeBase.load(List.of(dir));
         CodeMode.Result r = CodeMode.run(kb, """
-                return ["Cron", "Unknown", "Chained"].map(j => ({ j, schedule: schedule("job:calc:" + j), wed: runs("job:calc:" + j, "2026-11-25") }));
+                return ["Cron", "Unknown", "Chained", "OnDemand"].map(j => ({ j, schedule: schedule("job:calc:" + j), wed: runs("job:calc:" + j, "2026-11-25") }));
                 """);
         assertThat(r.error()).isNull();
-        assertThat(r.json()).contains("cron 0 0 2 * * MON", "not known: no schedule in the facts", "(run by job:orch:Pipe)", "01:00");
+        assertThat(r.json()).contains("cron 0 0 2 * * MON", "not known: no schedule in the facts", "(run by job:orch:Pipe)", "01:00",
+                "no schedule of its own: started by endpoint:calc:POST /ratio");   // #341
         assertThat(CodeMode.api(kb, null)).contains("declare function schedule(", "An empty runs() is not");
     }
 }

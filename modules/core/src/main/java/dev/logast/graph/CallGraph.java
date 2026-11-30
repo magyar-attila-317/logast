@@ -81,17 +81,55 @@ public final class CallGraph {
                 if (event == null || event instanceof JavaType.Unknown) {
                     continue;
                 }
-                List<MethodInfo> targets = listeners.stream().filter(l -> TypeUtils.isAssignableTo(
-                        Types.erasure(l.type().getParameterTypes().getFirst()), event)).toList();
-                for (MethodInfo t : targets) {
-                    Async async = t.hasAnnotation("org.springframework.scheduling.annotation.Async") ? Async.MANAGED : Async.NONE;
-                    Edge e = new Edge(m, t, site, targets.size() > 1, async);
-                    out.computeIfAbsent(m.key(), k -> new ArrayList<>()).add(e);
-                    in.computeIfAbsent(t.key(), k -> new ArrayList<>()).add(e);
-                    edgeCount++;
+                int forwarded = args.getFirst() instanceof J.Identifier id ? parameterIndex(m, id.getSimpleName()) : -1;
+                if (forwarded >= 0) {
+                    // #341: a wrapper (publish(Event e) { publisher.publishEvent(e); }) passes on what its callers give
+                    // it: each caller publishes the type of its own argument, not the wrapper's parameter type
+                    boolean any = false;
+                    for (Edge call : new ArrayList<>(in(m))) {
+                        if (call.site().tree() instanceof J.MethodInvocation ci) {
+                            List<Expression> given = ci.getArguments().stream().filter(a -> !(a instanceof J.Empty)).toList();
+                            if (given.size() > forwarded && given.get(forwarded).getType() != null
+                                    && !(given.get(forwarded).getType() instanceof JavaType.Unknown)) {
+                                dispatch(call.from(), call.site(), given.get(forwarded).getType(), listeners);
+                                any = true;
+                            }
+                        }
+                    }
+                    if (any) {
+                        continue;
+                    }
                 }
+                dispatch(m, site, event, listeners);
             }
         }
+    }
+
+    /** The edges from {@code m} to every listener the {@code event} type fits. */
+    private void dispatch(MethodInfo m, CallSite site, JavaType event, List<MethodInfo> listeners) {
+        List<MethodInfo> targets = listeners.stream().filter(l -> TypeUtils.isAssignableTo(
+                Types.erasure(l.type().getParameterTypes().getFirst()), event)).toList();
+        for (MethodInfo t : targets) {
+            Async async = t.hasAnnotation("org.springframework.scheduling.annotation.Async") ? Async.MANAGED : Async.NONE;
+            Edge e = new Edge(m, t, site, targets.size() > 1, async);
+            out.computeIfAbsent(m.key(), k -> new ArrayList<>()).add(e);
+            in.computeIfAbsent(t.key(), k -> new ArrayList<>()).add(e);
+            edgeCount++;
+        }
+    }
+
+    /** The index of {@code m}'s parameter so named; -1 if none. */
+    private static int parameterIndex(MethodInfo m, String name) {
+        int i = 0;
+        for (var p : m.decl().getParameters()) {
+            if (p instanceof J.VariableDeclarations vd) {
+                if (vd.getVariables().stream().anyMatch(v -> v.getSimpleName().equals(name))) {
+                    return i;
+                }
+                i++;
+            }
+        }
+        return -1;
     }
 
     public List<Edge> out(MethodInfo m) {

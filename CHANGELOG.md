@@ -5,6 +5,14 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+**Facts (logast export)**
+- Profile jobs whose subclasses are each a startup listener: each job's `handler` is its own listener, and it no longer `runs` its sibling jobs' beans or reaches their tables (#339).
+- A Quartz job with no trigger of its own `runs` from what starts it: another job (directly, or through a "finished" event and its listener, also published through a wrapper of Spring's publisher), an endpoint; `schedule()` names the starter instead of "not known" (#341).
+- Quartz triggers whose job comes from an enum constant built by a constructor that calls `this(…)` of Lombok's `@AllArgsConstructor` get their job (and the chain after it): the trigger was dropped and its jobs had no schedule (#340).
+
+**CLI**
+- `logast mcp config --client opencode` prints the server entry in OpenCode's shape (`mcp.servers`, `"type": "local"`, one `command` array): the `mcpServers` entry did not start in OpenCode (#338).
+
 ## 0.5.9
 
 **What logast writes**

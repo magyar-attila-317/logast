@@ -374,6 +374,13 @@ public final class CodeMode {
             if (own.isEmpty()) {
                 var by = Schedules.scheduledRunner(kb, id, env.isBlank() ? f.fact().env() : env);
                 if (by == null) {
+                    // #341: no time of its own, but the code says what starts it (an endpoint, a listener, another job)
+                    List<String> starters = kb.incoming(id).stream().filter(e -> e.fact().kind().equals("runs"))
+                            .map(e -> e.fact().from()).distinct().toList();
+                    if (!starters.isEmpty()) {
+                        out.add("no schedule of its own" + where + ": started by " + String.join(", ", starters));
+                        continue;
+                    }
                     out.add("not known" + where + ": no schedule in the facts (started by another job, by hand, or by something logast does not read)");
                     notes.add(unknownNote(id, where));
                     continue;

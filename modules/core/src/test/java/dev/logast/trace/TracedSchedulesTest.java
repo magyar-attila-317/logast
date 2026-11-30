@@ -456,6 +456,46 @@ class TracedSchedulesTest {
                 .contains("\"cron\":\"0 0 3 * * ?\"");
     }
 
+    /**
+     * #340: the enum's full constructor is Lombok's ({@code @AllArgsConstructor}), and the constructor its constants use
+     * fills the rest in with {@code this(…)}: the job class still comes from the constant.
+     */
+    @Test
+    void anEnumConstructorDelegatingToLombokSetsTheJobClass() throws IOException {
+        Path root = service(tmp);
+        Files.writeString(root.resolve("src/main/java/com/example/batch/JobType.java"), """
+                package com.example.batch;
+
+                import lombok.AllArgsConstructor;
+                import lombok.Getter;
+                import org.quartz.Job;
+
+                @Getter
+                @AllArgsConstructor
+                public enum JobType {
+                    LOAD(LoadJob.class, "load"),
+                    TOTALS(TotalsJob.class, "totals"),
+                    REPORT(ReportJob.class, "report");
+
+                    private final Class<? extends Job> jobClass;
+                    private final String key;
+                    private final String description;
+                    private final String group;
+
+                    JobType(Class<? extends Job> jobClass, String key) {
+                        this(jobClass, key, "a job", "batch-jobs");
+                    }
+                }
+                """);
+        StringWriter out = new StringWriter();
+        Export.java(root, Fixtures.classpath(), Logast.policy(root, null), "batch", "test", out);
+        String facts = out.toString();
+        assertThat(facts.lines().filter(l -> l.contains("\"id\":\"job:batch:com.example.batch.LoadJob\"")).findFirst().orElseThrow())
+                .as(facts).contains("\"cron\":\"0 0 1 ? * MON\"", "\"position\":\"1 of 3\"");
+        assertThat(facts.lines().filter(l -> l.contains("\"id\":\"job:batch:com.example.batch.ReportJob\"")).findFirst().orElseThrow())
+                .as("the chain after it").contains("\"runsAfter\":\"TotalsJob\"");
+    }
+
     /** #217: the configuration's values are facts, a profile's where it differs; a secret never is. */
     @Test
     void configurationValuesAreFacts() throws IOException {

@@ -235,7 +235,15 @@ public final class JavaExtractor implements Extractor {
                     continue;
                 }
                 for (ClassInfo c : impls) {
-                    Set<String> keys = reach(a.index.methodsOf(c.fqn()));
+                    // only one profile is active per run: what the base class's calls reach in a sibling is not this job's
+                    Set<String> siblings = new java.util.HashSet<>();
+                    Set<String> own = new java.util.HashSet<>();
+                    a.index.sourceSupertypes(c).forEach(x -> own.add(x.fqn()));
+                    impls.stream().filter(x -> x != c && !own.contains(x.fqn())).forEach(x -> siblings.add(x.fqn()));
+                    Set<String> keys = reach(a.index.methodsOf(c.fqn()), siblings);
+                    // a subclass that is itself a startup listener is its job's handler, not the listener that found the group
+                    Entrypoint handler = a.entrypoints.stream().filter(e -> startup(e) && e.method().owner().fqn().equals(c.fqn()))
+                            .findFirst().orElse(ep);
                     for (String p : profiles(c)) {
                         if (p.startsWith("!") || ENVIRONMENTS.contains(p.toLowerCase(Locale.ROOT))) {
                             continue;
@@ -245,7 +253,7 @@ public final class JavaExtractor implements Extractor {
                             profileJobs.get(id).addAll(keys);
                             continue;
                         }
-                        Map<String, Object> attrs = base("startup", ep.method(), ep);
+                        Map<String, Object> attrs = base("startup", handler.method(), handler);
                         attrs.put("profile", p);
                         attrs.put("implementation", c.fqn());
                         Evidence at = Evidence.at(c.file().relPath(), line(Pos.line(c.decl().getName())));
@@ -261,11 +269,16 @@ public final class JavaExtractor implements Extractor {
 
     /** The keys of the methods reachable from {@code from} (themselves included) through the call graph. */
     private Set<String> reach(List<MethodInfo> from) {
+        return reach(from, Set.of());
+    }
+
+    /** As {@link #reach(List)}, not into methods of {@code excludedOwners} (classes, by fqn). */
+    private Set<String> reach(List<MethodInfo> from, Set<String> excludedOwners) {
         Set<String> seen = new LinkedHashSet<>();
         java.util.ArrayDeque<MethodInfo> todo = new java.util.ArrayDeque<>(from);
         while (!todo.isEmpty()) {
             MethodInfo m = todo.pop();
-            if (seen.add(m.key())) {
+            if (!excludedOwners.contains(m.owner().fqn()) && seen.add(m.key())) {
                 a.graph.out(m).forEach(e -> todo.push(e.to()));
             }
         }
@@ -809,9 +822,31 @@ public final class JavaExtractor implements Extractor {
             // #220: what the job reaches through the code it calls (a service, a repository), not only its own method:
             // Quartz jobs are no entrypoint of the call graph, so their reach is followed here, as #211's jobs'
             profileJobs.computeIfAbsent(n.id(), k -> new LinkedHashSet<>()).addAll(reach(entry));
+            jobNodes.computeIfAbsent(c.fqn(), k -> new ArrayList<>()).add(n.id());
             }
         }
+        // #341: what starts a job that has no trigger of its own (another job, through a call or an event its listener
+        // reacts to; an endpoint): each entrypoint and job whose run reaches the starting method runs it
+        QuartzTrace.starters(a.index, root == null ? Map.of() : dev.logast.SpringProperties.read(root)).forEach((key, started) -> {
+            MethodInfo m = a.index.method(key);
+            if (m == null) {
+                return;
+            }
+            Evidence at = Evidence.at(m.file().relPath(), line(Pos.line(m.decl().getName())));
+            for (String from : reachers(m, ids)) {
+                for (String job : started) {
+                    for (String to : jobNodes.getOrDefault(job, List.of())) {
+                        if (!from.equals(to)) {
+                            sink.edge(Edge.extracted(from, "runs", to, null, at));
+                        }
+                    }
+                }
+            }
+        });
     }
+
+    /** #341: Quartz job class → its job nodes. */
+    private final Map<String, List<String>> jobNodes = new LinkedHashMap<>();
 
     /** fqn → class, for every Quartz job class of the repo (abstract ones too: their subclasses are found through them). */
     Map<String, ClassInfo> quartzJobs() {

@@ -423,6 +423,13 @@ data it passes on, is the next step (`chain`, `position`, `runsAfter`), with the
 a delay). A later step's times read "≥ 01:00 … after LoadJob" in `runs_on`, `next_runs` and code mode: it starts after
 the job before it ends, at the earliest when the chain starts (#219). Lombok and Quartz need not be on the classpath. Job names listed under a configuration entry are no chain by
 themselves: only code that runs them makes one.
+
+A job with no trigger of its own (a durable `JobDetail`) runs when something starts it (#341): a method that triggers
+it (`scheduler.triggerJob(xJobDetail.getKey(), data)`, `scheduleJob` of a trigger for it, also through a helper given
+the key) is followed with its injected `JobDetail` beans, and every job, endpoint and listener whose run reaches that
+method `runs` the job. Another job's "finished" event counts: a listener of it reached through a wrapper of Spring's
+publisher (`publish(Event e) { publisher.publishEvent(e); }`) is matched by the type each caller passes. A job started
+by another job gets its times ("run by"); one started only on demand, `schedule()` names what starts it.
 Its `execute` (or `executeInternal`; else the methods it overrides of its base class) is where its calls, reads and
 writes start, so `lineage`, `writers_of` and `readers_of` see them. Its `cron` is read where the code builds the schedule
 next to the job's class: one method with `JobBuilder.newJob(X.class)` and `cronSchedule(…)`, or one configuration
@@ -472,7 +479,9 @@ entrypoint (a listener of `ApplicationReadyEvent`, `ApplicationStartedEvent` or 
 `CommandLineRunner`/`ApplicationRunner`) that reaches two or more `@Profile` beans of a common type of the repo (an
 abstract job class, an interface) gives `job:<svc>:<profile>` for each, with `entrypoint: startup`, the listener as
 `handler`, the bean's class as `implementation` and `profile`. Its reads, writes and calls are what that class's own
-methods reach (the listener keeps all of them). `@Profile` values are read from constants too
+methods reach (the listener keeps all of them), never a sibling implementation's: the base class's call of an abstract
+method reaches every subclass, but only one profile is active per run (#339). A subclass that is itself the startup
+listener (its own `start()` calling `super.start()`) is its job's `handler`. `@Profile` values are read from constants too
 (`@Profile(JobNames.INVOICES)`). Profiles that name an environment (`local`, `dev`, `test`, `prod`, …) are not jobs.
 A workload that starts the service with that profile active (a CronJob or Deployment whose `SPRING_PROFILES_ACTIVE`
 lists it, e.g. `ppe,invoiceJob`) `runs` the job, inferred: through the service the workload is linked to

@@ -562,6 +562,9 @@ public final class Tracer {
                 }
             }
         }
+        if (raw.equals("Scheduler")) {   // #341: Quartz's scheduler, which Spring Boot configures: its calls are recorded
+            return new Value.Obj("Scheduler");
+        }
         return new Value.Unknown("bean " + raw);
     }
 
@@ -634,9 +637,8 @@ public final class Tracer {
                         return Value.Lit.NULL;
                     }
                 }
-                if (name.equals("super")) {
-                    assignInOrder(target, f.self, a);
-                }
+                // no such constructor in the source: Lombok's (#340: this(…) of an enum's @AllArgsConstructor too)
+                assignInOrder(target, f.self, a);
             }
             return Value.Lit.NULL;
         }

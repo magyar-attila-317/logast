@@ -102,6 +102,58 @@ final class QuartzTrace {
         return out;
     }
 
+    /**
+     * #341: the methods that start a job: a class's methods that trigger one ({@code triggerJob} of a JobDetail's key,
+     * {@code scheduleJob} of a trigger for it), followed with the {@link Tracer} on the bean (its JobDetails injected), so
+     * a helper that triggers whatever key it is given counts at the method that gives it the key. Method key → job classes.
+     */
+    static Map<String, java.util.Set<String>> starters(CodeIndex index, Map<String, String> config) {
+        Map<String, java.util.Set<String>> out = new LinkedHashMap<>();
+        if (index.classes().stream().noneMatch(c -> c.file().text().contains("org.quartz"))) {
+            return out;
+        }
+        Tracer t = null;
+        for (ClassInfo c : index.classes()) {
+            if (c.isInterface() || c.decl().hasModifier(J.Modifier.Type.Abstract) || Types.parents(c).contains("JobListener")) {
+                continue;   // a global JobListener's chain is followed from its triggers (#217)
+            }
+            List<MethodInfo> methods = index.methodsOf(c.fqn());
+            boolean triggers = methods.stream().anyMatch(m -> m.decl().getBody() != null
+                    && (m.decl().getBody().printTrimmed().contains(".triggerJob(") || m.decl().getBody().printTrimmed().contains(".scheduleJob(")));
+            if (!triggers) {
+                continue;
+            }
+            t = t == null ? new Tracer(new Types(index), config) : t;
+            for (MethodInfo m : methods) {
+                if (m.decl().getBody() == null || m.decl().isConstructor()) {
+                    continue;
+                }
+                List<Value> args = new ArrayList<>();
+                m.decl().getParameters().stream().filter(p -> p instanceof J.VariableDeclarations)
+                        .forEach(p -> args.add(new Value.Unknown("parameter")));
+                t.events.clear();
+                try {
+                    t.run(m, t.instance(c), args);
+                } catch (RuntimeException e) {
+                    continue;
+                }
+                for (Tracer.Event e : t.events) {
+                    Value.Obj next = null;
+                    if (e.method().equals("triggerJob") && !e.args().isEmpty()) {
+                        next = detail(e.args().getFirst());
+                    } else if (e.method().equals("scheduleJob") && !e.args().isEmpty() && e.args().getLast() instanceof Value.Obj tr) {
+                        next = detail(e.args().size() == 2 ? e.args().getFirst() : tr.fields.get("forJob"));
+                    }
+                    String job = jobClass(next);
+                    if (job != null) {
+                        out.computeIfAbsent(m.key(), k -> new java.util.LinkedHashSet<>()).add(job);
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
     private static String text(Value v) {
         return v instanceof Value.Lit l ? l.text() + (l.from() == null ? "" : " (" + l.from() + ")") : String.valueOf(v);
     }
