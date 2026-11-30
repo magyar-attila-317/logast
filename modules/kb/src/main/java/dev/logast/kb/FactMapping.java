@@ -443,7 +443,9 @@ public final class FactMapping {
                 List<String> have = values.keySet().stream().filter(k -> !k.startsWith("_noprev.") && !k.equals("_first")
                         && (scope.isEmpty() ? !k.contains(".") : k.startsWith(scope))).sorted().toList();
                 return "{" + m.group(1).strip() + "} has no value" + (values.containsKey(name) ? " after its filters" : "")
-                        + "; there are: " + String.join(", ", have);
+                        + (!have.isEmpty() ? "; there are: " + String.join(", ", have)
+                        : !scope.isEmpty() ? "; nothing is named " + scope + "… (a lookup or each: as " + scope.substring(0, scope.length() - 1)
+                        + " that found nothing?)" : "; there are no values");
             }
         }
         return null;

@@ -453,8 +453,12 @@ public final class McpServer {
                 // #204: what code mode costs, for comparing sessions: time, result size, the first line of an error
                 log.printf("logast mcp: query %d ms, %s%n", (System.nanoTime() - t0) / 1_000_000, r.error() != null
                         ? "error: " + r.error().lines().findFirst().orElse("") : r.json().length() + " characters");
-                yield r.error() != null ? text(r.error() + "\n(the api tool lists the functions, kinds and attributes)", true)
-                        : text(r.notes().isEmpty() ? r.json() : r.json() + "\n\n" + r.notesText(), false);   // #228
+                if (r.error() != null) {
+                    yield text(r.error() + "\n(the api tool lists the functions, kinds and attributes)", true);
+                }
+                String answer = r.notes().isEmpty() ? r.json() : r.json() + "\n\n" + r.notesText();   // #228
+                List<String> missing = k.problemNotes(code, r.json());   // #354
+                yield text(missing.isEmpty() ? answer : answer + "\n\n" + String.join("\n- ", missing), false);
             }
             default -> throw new IllegalArgumentException("unknown tool: " + name + " (code mode: api, query, " + DOCS_TOOL + ")");
         };
@@ -533,6 +537,12 @@ public final class McpServer {
             case "readers_of" -> k.tableAccess(a.path("table").asText(), false, a.path("limit").asInt(100));
             default -> throw new IllegalArgumentException("unknown tool: " + name);
         };
+        if (!name.equals("summary")) {   // #354: the summary lists them all
+            List<String> missing = k.problemNotes(a.toString(), answer);
+            if (!missing.isEmpty()) {
+                answer = answer + "\n\n" + String.join("\n- ", missing);
+            }
+        }
         String stale = staleNote();
         return text(stale == null ? answer : answer + "\n\n" + stale, false);
     }

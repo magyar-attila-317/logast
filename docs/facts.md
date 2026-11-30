@@ -102,6 +102,11 @@ evidence carries its root, so a source reads `repo/apps/orders/src/…:line`. A 
 else the one its `.logast` has, else (unless `--no-builds`) its Gradle runs once, its output cached in
 `<dir>/.classpath/` (the repo stays as it was). Files an earlier export wrote in `<dir>` are replaced.
 
+What the export could not read goes into `export-problems.jsonl` (#354): one `export-problem` node per problem, with
+`repo`, `area` (`helm`, `terraform`, `java`, …, or `not read` for what was only listed) and `text`, its evidence the file
+it names. The MCP server's `summary` lists them per repo, and an answer that touches one (the question names a word of its
+text, or the question or answer names its repo) ends with it: facts missing there are missing, not absent.
+
 ## What `logast export` writes
 
 `logast export <service> [--out facts.jsonl] [--repo <name>]` scans the service (read-only, as `scan` does) and writes
@@ -222,7 +227,8 @@ logast export ~/src/deploy --rendered out/                              # out/<e
 - **What is read** (#350): what the fleet's `repos.yaml` declares (`deploy:`), else what the repo's workflows deploy
   (`helmfile … apply|sync|diff`, `helm upgrade|install` of a chart in the repo), else a folder's `helmfile.yaml`. Other
   helmfiles (`helmfile-prod.yaml`, `helmfile-example.yml`) are listed on the fleet line, not read: a name is no evidence.
-  A declared helmfile per environment (`helmfile-{env}.yaml`) gets `-e` only when it declares that environment; a
+  A declared helmfile per environment (`helmfile-{env}.yaml`) gets `-e` only when it declares that environment (itself or in
+  a local file of its `bases:`); a
   declared standalone chart is rendered with `helm template` and its values files in order. See
   [fleet.md](fleet.md#what-a-repo-deploys). Every `release` says where it came from: `source` (declared, deployed,
   found) and `via` (repos.yaml, or the workflow, job and line).

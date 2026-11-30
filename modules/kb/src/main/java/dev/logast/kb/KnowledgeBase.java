@@ -382,12 +382,67 @@ public final class KnowledgeBase {
         if (!ambiguous.isEmpty()) {
             sb.append("not linked, more than one service fits: ").append(String.join("; ", ambiguous)).append('\n');
         }
+        Map<String, List<Fact<Node>>> failed = new TreeMap<>();
+        exportProblems().forEach(p -> failed.computeIfAbsent(String.valueOf(p.fact().attrs().get("repo")), r -> new ArrayList<>()).add(p));
+        if (!failed.isEmpty()) {
+            sb.append("NOT READ by the export (facts missing there, not absent; problem notes on answers say which):\n");
+            failed.forEach((repo, ps) -> {
+                sb.append("  ").append(repo).append(": ").append(ps.size()).append(" problem(s), e.g. ")
+                        .append(clipProblem(ps.getFirst())).append('\n');
+            });
+        }
         List<String> incomplete = leftOut().stream().map(e -> e.fact().from()).distinct().sorted().toList();
         if (!incomplete.isEmpty()) {
             sb.append("INCOMPLETE schemas (migrations left out, their tables missing; describe says which): ")
                     .append(String.join(", ", incomplete)).append('\n');
         }
         return sb.toString();
+    }
+
+    /** #354: what the exports could not read ({@code export-problem} facts). */
+    public List<Fact<Node>> exportProblems() {
+        return nodes().stream().filter(n -> n.fact().kind().equals("export-problem")).toList();
+    }
+
+    /**
+     * #354: the export problems an answer touches: those whose text names a word of the {@code question} (its arguments,
+     * a query's code), or whose repo the question or the {@code answer} names. Said as notes, so a missing fact is not
+     * read as an absent one.
+     */
+    public List<String> problemNotes(String question, String answer) {
+        List<Fact<Node>> all = exportProblems();
+        if (all.isEmpty()) {
+            return List.of();
+        }
+        List<String> words = new ArrayList<>();
+        String q = question == null ? "" : question.toLowerCase(Locale.ROOT);
+        for (String w : q.split("[^a-z0-9_.-]+")) {
+            if (w.length() >= 4 && !words.contains(w)) {
+                words.add(w);
+            }
+        }
+        String joined = q + " " + (answer == null ? "" : answer.toLowerCase(Locale.ROOT));
+        List<String> out = new ArrayList<>();
+        for (Fact<Node> p : all) {
+            String repo = String.valueOf(p.fact().attrs().get("repo")).toLowerCase(Locale.ROOT);
+            String text = String.valueOf(p.fact().attrs().get("text")).toLowerCase(Locale.ROOT);
+            boolean hit = java.util.regex.Pattern.compile("(?<![a-z0-9-])" + java.util.regex.Pattern.quote(repo) + "(?![a-z0-9-])").matcher(joined).find() || words.stream().anyMatch(w -> text.contains(w) && !STOP.contains(w));
+            if (hit && out.size() < 8) {
+                out.add(p.fact().attrs().get("repo") + " (" + p.fact().attrs().get("area") + "): " + clipProblem(p));
+            }
+        }
+        if (!out.isEmpty()) {
+            out.addFirst("The export could not read everything here: facts may be missing, not absent.");
+        }
+        return out;
+    }
+
+    private static final java.util.Set<String> STOP = java.util.Set.of("helm", "helmfile", "yaml", "terraform", "failed", "values",
+            "file", "does", "exist", "with", "from", "that", "this", "service", "services", "prod", "default", "read", "declared");
+
+    private static String clipProblem(Fact<Node> p) {
+        String t = String.valueOf(p.fact().attrs().get("text")).replace('\n', ' ');
+        return t.length() > 200 ? t.substring(0, 199) + "…" : t;
     }
 
     /** #205: the migrations left out of a run (they need what no repo makes): their service's schema is incomplete. */

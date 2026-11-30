@@ -179,7 +179,9 @@ public final class RepoExport {
         List<Path> files = new ArrayList<>();
         List<String> problems = new ArrayList<>();
         boolean repoFactsDone = false;
-        for (Root root : roots(r, opts.deploys(), problems)) {
+        List<Root> roots = roots(r, opts.deploys(), problems);
+        List<String> areas = new ArrayList<>(java.util.Collections.nCopies(problems.size(), "not read"));
+        for (Root root : roots) {
             String rel = r.relativize(root.dir()).toString().replace('\\', '/');
             String prefix = rel.isEmpty() ? null : rel;
             String slug = (rel.isEmpty() ? "repo" : rel.replace('/', '_')) + (root.kind().equals("java") ? "" : "." + root.kind());
@@ -211,7 +213,11 @@ public final class RepoExport {
             } catch (IOException | RuntimeException e) {
                 problems.add((rel.isEmpty() ? "." : rel) + " (" + root.kind() + "): " + e.getMessage());
             }
+            while (areas.size() < problems.size()) {
+                areas.add(root.kind());
+            }
         }
+        writeProblems(outDir, repoName, version, r, problems, areas);
         // a root that wrote only its header (workflows already written with the repo's Java root): no file
         for (Path f : List.copyOf(files)) {
             if (Files.readAllLines(f).size() <= 1) {
@@ -220,6 +226,45 @@ public final class RepoExport {
             }
         }
         return new Result(files, problems);
+    }
+
+    /** The {@code kind} of the facts that say what an export could not read (#354). */
+    public static final String PROBLEM_KIND = "export-problem";
+    static final String PROBLEMS_FILE = "export-problems.jsonl";
+
+    /**
+     * #354: what the export could not read, as facts of the repo, so that an agent tells "failed to read" from "not
+     * there": one {@code export-problem} node each (repo, area: helm, terraform, java, …, or "not read" for what was
+     * only listed; text). No file when there is none.
+     */
+    private static void writeProblems(Path outDir, String repoName, String version, Path repo, List<String> problems, List<String> areas)
+            throws IOException {
+        if (problems.isEmpty()) {
+            return;
+        }
+        try (FactWriter fw = new FactWriter(Files.newBufferedWriter(outDir.resolve(PROBLEMS_FILE), StandardCharsets.UTF_8),
+                Header.of("export", version, repoName, NamedFleet.commit(repo)))) {
+            for (int i = 0; i < problems.size(); i++) {
+                fw.node(dev.logast.facts.Node.of(PROBLEM_KIND, repoName + ":" + (i + 1),
+                        java.util.Map.of("repo", repoName, "area", areas.get(i), "text", problems.get(i)),
+                        dev.logast.facts.Evidence.at(problemFile(repo, problems.get(i)), null)));
+            }
+        }
+    }
+
+    /** The repo's file a problem names (an absolute path in it, or the path it starts with); "." when none. */
+    static String problemFile(Path repo, String problem) {
+        String abs = repo.toString() + "/";
+        int at = problem.indexOf(abs);
+        if (at >= 0) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("[^\\s:\"',)]+").matcher(problem.substring(at + abs.length()));
+            if (m.lookingAt() && Files.exists(repo.resolve(m.group()))) {
+                return m.group();
+            }
+        }
+        int colon = problem.indexOf(':');
+        String lead = colon > 0 ? problem.substring(0, colon).replaceFirst(" \\(.*\\)$", "") : "";
+        return !lead.isEmpty() && !lead.contains(" ") && Files.exists(repo.resolve(lead)) ? lead : ".";
     }
 
     private static List<String> prefixed(String rel, List<String> problems) {

@@ -98,4 +98,26 @@ class RepoExportTest {
         assertThat(Files.readString(out.resolve("repo.workflows.jsonl"))).contains("action:actions/checkout");
         assertThat(Files.readString(out.resolve("apps_billing.jsonl"))).contains("GET /invoices").doesNotContain("workflow:");
     }
+
+    /** #354: what an export could not read is in the facts (McpServerTest: and an answer that touches it says so). */
+    @Test
+    void whatCouldNotBeReadReachesAnAgent() throws IOException {
+        Path repo = Files.createDirectories(tmp.resolve("deploys"));
+        Files.createDirectories(repo.resolve("deploy"));
+        Files.writeString(repo.resolve("deploy/helmfile-example.yml"), "releases:\n  - name: demo\n    chart: ./demo\n");
+        Path wf = Files.createDirectories(repo.resolve(".github/workflows"));
+        Files.writeString(wf.resolve("build.yml"), "on: [push]\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n");
+        Path kb = tmp.resolve("kb");
+        RepoExport.Result r = RepoExport.export(repo, "deploys", "test",
+                new RepoExport.Options(root -> Fixtures.classpath(), null, List.of(), List.of()), kb.resolve("deploys"));
+        assertThat(r.problems()).singleElement().asString().startsWith("deploy/helmfile-example.yml: helmfile not declared");
+        assertThat(Files.readString(kb.resolve("deploys/export-problems.jsonl")))
+                .contains("\"id\":\"export-problem:deploys:1\"", "\"area\":\"not read\"", "\"file\":\"deploy/helmfile-example.yml\"");
+        assertThat(FactReader.read(new StringReader(Files.readString(kb.resolve("deploys/export-problems.jsonl")))).problems())
+                .as("valid facts").isEmpty();
+        assertThat(RepoExport.problemFile(repo, "prod: helmfile name=x failed: in " + repo + "/deploy/helmfile-example.yml: values"))
+                .isEqualTo("deploy/helmfile-example.yml");
+
+    }
+
 }

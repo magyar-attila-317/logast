@@ -130,6 +130,37 @@ class McpServerTest {
         }
     }
 
+    /** #354: an answer that touches what an export could not read says so; the summary lists every such repo. */
+    @Test
+    void whatTheExportCouldNotReadIsSaid() throws IOException {
+        Path kb = Files.createDirectories(tmp.resolve("kb354/deploys"));
+        Files.writeString(kb.resolve("export-problems.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"export","repo":"deploys"}}
+                {"node":{"id":"export-problem:deploys:1","kind":"export-problem","attrs":{"area":"helm","repo":"deploys","text":"prod: helmfile name=demo failed: values file matching \\"shop-services/values-default.yaml\\" does not exist"},"evidence":{"file":"deploy/helmfile-prod.yaml"}}}
+                """);
+        Files.writeString(kb.resolve("other.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"billing"}}
+                {"node":{"id":"service:billing","kind":"service","attrs":{"name":"billing"},"evidence":{"file":"build.gradle"}}}
+                """);
+        List<Path> files = KnowledgeBase.factFiles(List.of(tmp.resolve("kb354")));
+        for (boolean codeMode : List.of(false, true)) {
+            McpServer server = new McpServer(() -> files, "1", new PrintStream(new ByteArrayOutputStream(), true), null, codeMode);
+            String tool = codeMode ? "query" : "find";
+            String touching = codeMode ? "{\"code\":\"return 'shop-services'\"}" : "{\"text\":\"shop-services\"}";
+            String elsewhere = codeMode ? "{\"code\":\"return 'billing'\"}" : "{\"text\":\"billing\"}";
+            assertThat(answer(server, tool, touching)).as(tool).contains("facts may be missing, not absent",
+                    "deploys (helm): prod: helmfile name=demo failed");
+            assertThat(answer(server, tool, elsewhere)).as(tool).doesNotContain("missing, not absent");
+        }
+        assertThat(answer(new McpServer(() -> files, "1", new PrintStream(new ByteArrayOutputStream(), true)), "summary", "{}"))
+                .contains("NOT READ by the export", "deploys: 1 problem(s)");
+    }
+
+    private static String answer(McpServer server, String tool, String args) {
+        return server.handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool
+                + "\",\"arguments\":" + args + "}}").at("/result/content/0/text").asText();
+    }
+
     /** #244: what the team tells an assistant first comes with the server's instructions, after when to use it. */
     @Test
     void theTeamsAboutIsInTheInstructions() throws IOException {

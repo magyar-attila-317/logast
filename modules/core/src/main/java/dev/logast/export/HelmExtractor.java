@@ -32,6 +32,9 @@ public final class HelmExtractor implements Extractor {
     private static final List<String> HELMFILES = List.of("helmfile.yaml", "helmfile.yaml.gotmpl", "helmfile.yml");
     private static final Pattern ENVIRONMENTS = Pattern.compile("(?m)^environments:\\s*\\n((?:[ \\t]+.*\\n?|\\s*\\n)+)");
     private static final Pattern ENV_KEY = Pattern.compile("(?m)^  ([A-Za-z0-9][\\w.-]*):");
+    private static final Pattern BASES = Pattern.compile("(?m)^bases:\\s*\\n((?:[ \\t]*-.*\\n?)+)");
+    private static final Pattern FLOW_BASES = Pattern.compile("(?m)^bases:[ \\t]*\\[([^\\]]*)]");
+    private static final Pattern BASE = Pattern.compile("(?m)^[ \\t]*-[ \\t]*['\"]?([^'\"#\\s]+)");
 
     private final List<String> envs;
     private final List<String> render;
@@ -104,6 +107,49 @@ public final class HelmExtractor implements Extractor {
         return out;
     }
 
+    /**
+     * The environments a helmfile declares, its own and those of its {@code bases:} (local files, relative to it; a
+     * templated or remote base is not followed): helmfile merges the bases in, so an environment declared in one is
+     * the file's too, and {@code -e} must be passed for it.
+     */
+    static List<String> environments(Path helmfile) {
+        List<String> out = new ArrayList<>();
+        environments(helmfile, out, new java.util.HashSet<>(), 0);
+        return out;
+    }
+
+    private static void environments(Path file, List<String> out, java.util.Set<Path> seen, int depth) {
+        Path f = file.toAbsolutePath().normalize();
+        if (depth > 8 || !seen.add(f) || !Files.isRegularFile(f)) {
+            return;
+        }
+        String text = read(f);
+        List<String> bases = new ArrayList<>();
+        Matcher b = BASES.matcher(text);
+        if (b.find()) {
+            Matcher e = BASE.matcher(b.group(1));
+            while (e.find()) {
+                bases.add(e.group(1));
+            }
+        }
+        Matcher fb = FLOW_BASES.matcher(text);
+        if (fb.find()) {
+            for (String one : fb.group(1).split(",")) {
+                bases.add(one.strip().replaceAll("^['\"]|['\"]$", ""));
+            }
+        }
+        for (String base : bases) {
+            if (!base.isEmpty() && !base.contains("{{") && !base.contains("::") && !base.contains("://")) {
+                environments(f.resolveSibling(base), out, seen, depth + 1);
+            }
+        }
+        for (String env : environments(text)) {
+            if (!out.contains(env)) {
+                out.add(env);
+            }
+        }
+    }
+
     @Override
     public void extract(Path root, FactSink out) {
         Map<String, Path> charts = charts(root);
@@ -119,7 +165,7 @@ public final class HelmExtractor implements Extractor {
             environments = renderedEnvs();
         }
         if (environments.isEmpty() && file != null) {
-            environments = environments(read(file));
+            environments = environments(file);
         }
         if (environments.isEmpty()) {
             environments = List.of("default");
@@ -160,7 +206,7 @@ public final class HelmExtractor implements Extractor {
     private void target(Path root, Deploys.Target t, Map<String, Path> charts, FactSink out) {
         Path at = root.resolve(t.path());
         if (t.tool().equals("helmfile")) {
-            List<String> environments = t.env() != null ? java.util.Collections.singletonList(t.env()) : environments(read(at));
+            List<String> environments = t.env() != null ? java.util.Collections.singletonList(t.env()) : environments(at);
             if (environments.isEmpty()) {
                 environments = java.util.Collections.singletonList(null);
             }

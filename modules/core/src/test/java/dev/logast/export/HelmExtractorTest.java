@@ -251,6 +251,25 @@ class HelmExtractorTest {
      * its name: without the declaration it is only listed, like a {@code helmfile-example.yml}. {@code -e} is passed
      * only to the file that declares that environment.
      */
+    /** A per-environment helmfile whose environments come from its bases still gets its -e (else helmfile renders "default"). */
+    @Test
+    void environmentsDeclaredInABaseCount() throws IOException {
+        Path root = tmp.resolve("bases");
+        Files.createDirectories(root.resolve("deploy/common"));
+        Files.writeString(root.resolve("deploy/environments.yaml"), "environments:\n  dev: {}\n  prod:\n    values: [a.yaml]\n");
+        Files.writeString(root.resolve("deploy/common/more.yaml"), "environments:\n  rtl: {}\n");
+        Files.writeString(root.resolve("deploy/templates.yaml"), "templates:\n  default: {}\n");
+        Files.writeString(root.resolve("deploy/helmfile-prod.yaml"), "bases:\n  - environments.yaml\n  - \"templates.yaml\"\n"
+                + "  - git::https://example.com/x.git@b.yaml\n---\nreleases:\n  - name: app\n    chart: ./app\n");
+        Files.writeString(root.resolve("deploy/helmfile-rtl.yaml"), "bases: [common/more.yaml, '{{ .Env.X }}.yaml']\nreleases: []\n");
+        assertThat(HelmExtractor.environments(root.resolve("deploy/helmfile-prod.yaml"))).containsExactly("dev", "prod");
+        assertThat(HelmExtractor.environments(root.resolve("deploy/helmfile-rtl.yaml"))).containsExactly("rtl");
+
+        Deploys d = new Deploys(List.of(new Deploys.Entry("helmfile", "deploy/helmfile-{env}.yaml", List.of(), List.of())), List.of());
+        assertThat(d.declared(root, "helm", new ArrayList<>())).extracting(t -> t.path() + " " + t.env() + " " + t.helmfileEnv())
+                .containsExactlyInAnyOrder("deploy/helmfile-prod.yaml prod prod", "deploy/helmfile-rtl.yaml rtl rtl");
+    }
+
     @Test
     void aHelmfilePerEnvironmentIsReadWhenDeclared() throws IOException, InterruptedException {
         org.junit.jupiter.api.Assumptions.assumeTrue(Files.isExecutable(Path.of("/bin/sh")), "needs a POSIX shell");

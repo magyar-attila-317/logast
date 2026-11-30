@@ -207,7 +207,7 @@ class FactMappingTest {
                 "row:sched.step:1 -> job:billing:invoiceJob");
         assertThat(trace).as(String.join("\n", trace)).contains("rule steps: matched")
                 .anyMatch(l -> l.contains("lookup job by id ending :exportjob: nothing found"))
-                .anyMatch(l -> l.contains("{job._id}") && l.contains("skipped: {job._id} has no value; there are:"));
+                .anyMatch(l -> l.contains("{job._id}") && l.contains("skipped: {job._id} has no value; nothing is named job.… (a lookup or each: as job that found nothing?)"));
         List<String> other = new ArrayList<>();
         m.apply(KnowledgeBase.load(List.of(tmp)), new Collect(), "row:sched.step:2", other);
         assertThat(other).singleElement().asString().isEqualTo("rule steps: not matched: where type (in [K8S_JOB, CRON_JOB]): is HTTP");

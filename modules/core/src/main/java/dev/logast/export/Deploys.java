@@ -183,7 +183,7 @@ public final class Deploys {
                     String helmfileEnv = null;
                     if (e.tool().equals("helmfile") && targetEnv != null) {
                         boolean perEnv = e.path().contains("{env}");
-                        helmfileEnv = !perEnv || HelmExtractor.environments(read(root.resolve(m.getKey()))).contains(targetEnv) ? targetEnv : null;
+                        helmfileEnv = !perEnv || HelmExtractor.environments(root.resolve(m.getKey())).contains(targetEnv) ? targetEnv : null;
                     }
                     List<String> files = new ArrayList<>();
                     boolean missing = false;

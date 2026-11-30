@@ -146,6 +146,10 @@ The tool's description lists the page names; an unknown name lists every name. I
 
 ## What it can answer
 
+**What the export could not read** (#354): when a repo's export had problems (a helmfile that did not render, a root
+not declared), `summary` says so per repo, and any answer that touches them ends with a note saying the facts may be
+missing, not absent, so an assistant does not read a failed render as "nothing deployed".
+
 Every tool takes at least one parameter (`summary` and `runners` an optional `text` filter) and no tool lists an empty
 `required`, as some model APIs refuse those schemas.
 
