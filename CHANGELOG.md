@@ -5,6 +5,8 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+## 0.7.0
+
 **Facts (logast export)**
 - A Quartz job whose trigger is a simple one (`SimpleTriggerFactoryBean`, `TriggerBuilder` with a `SimpleScheduleBuilder`) has a schedule: `once at startup (after 5s)`, `every 30s`, `every 1m, 3 more times after the first` (`simpleSchedule`), and `schedule()`/`runs()` answer with it (#342).
 
