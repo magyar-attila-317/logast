@@ -5,6 +5,11 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+## 0.7.3
+
+- `logast mcp config` (#201): writes a code-mode entry by default (`api`, `query`, `logast_docs`); `--tools` writes the
+  twenty-tool entry. `logast mcp` without a flag is unchanged, so existing client entries keep working as they were.
+
 ## 0.7.2
 
 - `logast facts map` (#355): `each:` takes `where:`, walking only the list items that meet it, so `prev` is the previous

@@ -63,13 +63,16 @@ OpenCode reads a different shape and does not start an `mcpServers` entry: `--cl
 `"type": "local"`, the executable and its arguments in one `command` array) for `opencode.json`.
 
 To see what the server does (the facts it loaded, the questions and answers, `query <ms>` timings, errors), add `--log` (#210): the entry then has
-the server append its stderr and every message in (`> `) and out (`< `) to `logast-mcp.log` in the temp folder (`logast-mcp-code.log` with `--code-mode`), or to
+the server append its stderr and every message in (`> `) and out (`< `) to `logast-mcp-code.log` in the temp folder (`logast-mcp.log` with `--tools`), or to
 `--log <file>`. Clients start the server without a shell, so a `2>>file` written into `args` does not redirect: it
 becomes part of the argument before it. At startup the server names any `--kb` path that does not exist.
 
 ## Code mode (`--code-mode`)
 
-`logast mcp --code-mode` (`logast mcp config --code-mode` writes the entry) offers two tools instead of twenty (#201):
+`logast mcp --code-mode` offers two tools instead of twenty (#201), plus `logast_docs`. `logast mcp config` writes
+this entry by default since 0.7.3 (code mode answered better on a real fleet); `logast mcp config --tools` writes one
+with the twenty tools. `logast mcp` itself keeps the twenty tools without the flag, so an entry written before stays as
+it was:
 
 - **`api`**: the facts API as a TypeScript declaration (`nodes(kind, where?)`, `node(id)`, `out(id, kind?)`,
   `into(id, kind?)`, `find(text, kind?)`, `runs(jobId, day, env?, zone?)`, `schedule(jobId, env?)` (how a job is

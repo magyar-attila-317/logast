@@ -157,8 +157,8 @@ logast mcp config --kb ~/src/my-company/kb  # the server entry for your MCP clie
 logast reads the facts from the code and the deployment files themselves: Spring (endpoints, listeners, `@Scheduled` and
 Quartz jobs with their cron per environment, the tables JPA and JDBC touch), Flyway migrations, Helm, Terraform and
 GitHub workflows. Every answer cites the repo, file and line it comes from, and says what it does not know instead of
-answering "never". With `--code-mode`, the LLM gets two tools instead of twenty: a typed API, and a read-only JavaScript
-sandbox where one program answers what would take a dozen lookups.
+answering "never". By default (`logast mcp config`) the LLM gets code mode: a typed API and a read-only JavaScript
+sandbox where one program answers what would take a dozen lookups (`--tools` gives twenty single-purpose tools instead).
 [The MCP server](docs/mcp.md) · [What the facts are](docs/facts.md).
 
 <img src="docs/img/mcp-query.gif" alt="Over the knowledge base of four services, an assistant asks logast's query tool what runs on Monday and which other services read what it writes (a chain from orders to billing, ledger and reporting), then what is affected downstream if the order-events topic stops, as a tree with the file and line of every step, then which prod secrets expire within 30 days, from the Terraform that makes them through the Helm deployment that mounts them to the service's code" width="100%">

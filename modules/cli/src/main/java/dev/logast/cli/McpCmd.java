@@ -177,8 +177,11 @@ final class McpCmd implements Callable<Integer> {
         List<Path> kb = new ArrayList<>();
         @Option(names = "--name", defaultValue = "logast-kb", description = "The server's name in the client (default: ${DEFAULT-VALUE})")
         String name;
-        @Option(names = "--code-mode", description = "The entry starts the server in code mode (two tools: api, query)")
-        boolean codeMode;
+        @Option(names = "--tools", description = "The entry starts the server with its twenty tools instead of code mode "
+                + "(the default since 0.7.3, #201: api, query, logast_docs)")
+        boolean tools;
+        @Option(names = "--code-mode", hidden = true, description = "Code mode: the default now (kept for scripts that pass it)")
+        boolean codeModeFlag;
         @Option(names = "--log", arity = "0..1", fallbackValue = "", paramLabel = "<file>", description = "The entry has the "
                 + "server append its stderr to a file (#210; without a file: logast-mcp.log, or logast-mcp-code.log in code "
                 + "mode, in the temp folder)")
@@ -215,6 +218,7 @@ final class McpCmd implements Callable<Integer> {
             for (Path p : kb) {
                 args.add("--kb").add(p.toAbsolutePath().normalize().toString());
             }
+            boolean codeMode = !tools;   // #201: code mode answered better on a real fleet: the default entry
             if (codeMode) {
                 args.add("--code-mode");
             }

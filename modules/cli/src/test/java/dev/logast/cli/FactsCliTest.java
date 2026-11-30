@@ -70,7 +70,7 @@ class FactsCliTest {
         assertThat(d.summary()).contains("Pages: ", "mappings");
     }
 
-    /** #156: the server entry for any MCP client's configuration. */
+    /** #156: the server entry for any MCP client's configuration; (#201) in code mode unless --tools. */
     @Test
     void mcpConfigPrintsTheServerEntry() throws IOException {
         Run r = run("mcp", "config", "--kb", tmp.toString());
@@ -78,6 +78,9 @@ class FactsCliTest {
         var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(r.out());
         assertThat(json.at("/mcpServers/logast-kb/command").asText()).isEqualTo("logast");
         assertThat(json.at("/mcpServers/logast-kb/args").toString())
+                .isEqualTo("[\"mcp\",\"--kb\",\"" + tmp.toAbsolutePath().normalize() + "\",\"--code-mode\"]");
+        assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(run("mcp", "config", "--kb", tmp.toString(), "--tools").out())
+                .at("/mcpServers/logast-kb/args").toString())
                 .isEqualTo("[\"mcp\",\"--kb\",\"" + tmp.toAbsolutePath().normalize() + "\"]");
     }
 
@@ -104,7 +107,7 @@ class FactsCliTest {
                 .at("/mcpServers/logast-kb/args").toString())
                 .endsWith("\"--code-mode\",\"--log\",\"" + Path.of(tmpdir, "logast-mcp-code.log") + "\"]");
         Path f = tmp.resolve("mine.log");
-        assertThat(json.readTree(run("mcp", "config", "--log", f.toString(), "--kb", tmp.toString()).out())
+        assertThat(json.readTree(run("mcp", "config", "--log", f.toString(), "--kb", tmp.toString(), "--tools").out())
                 .at("/mcpServers/logast-kb/args").toString())
                 .isEqualTo("[\"mcp\",\"--kb\",\"" + tmp.toAbsolutePath().normalize() + "\",\"--log\",\"" + f.toAbsolutePath() + "\"]");
     }
