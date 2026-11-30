@@ -60,6 +60,7 @@ Extractors share these, so joins and tools can rely on them; their names are bui
 | `call` | service:transport target | `call:orders:http GET /shipments/{id}` |
 | `bean` | service:class | `bean:shipping:com.example.ExportJobExecutor` |
 | `profile` | service:profile | `profile:shipping:nightly-export` |
+| `trigger` | service:name, a Quartz trigger whose job logast could not resolve (#340) | `trigger:billing:weekly-a` |
 | `property` | service:key | `property:orders:shipping.url` |
 | `table`, `column`, `row` | schema.table(.column), table:key | `table:billing.invoice` |
 | `topic` | name | `topic:orders.placed` |
@@ -422,7 +423,9 @@ trigger's `JobDataMap`; the job it triggers next (`triggerJob`, or `scheduleJob`
 data it passes on, is the next step (`chain`, `position`, `runsAfter`), with the values that data carries (a country,
 a delay). A later step's times read "≥ 01:00 … after LoadJob" in `runs_on`, `next_runs` and code mode: it starts after
 the job before it ends, at the earliest when the chain starts (#219). Lombok and Quartz need not be on the classpath. Job names listed under a configuration entry are no chain by
-themselves: only code that runs them makes one.
+themselves: only code that runs them makes one. A trigger whose job logast cannot resolve is `trigger:<svc>:<name>` with its `cron`, `cronFrom` and
+`job: "not known: …"` saying why (#340), and `schedule()` of a job with no schedule names the service's such triggers;
+`LOGAST_TRACE=1` names the class whose field was not set (`field jobClass not set (JobType)`).
 
 A job with no trigger of its own (a durable `JobDetail`) runs when something starts it (#341): a method that triggers
 it (`scheduler.triggerJob(xJobDetail.getKey(), data)`, `scheduleJob` of a trigger for it, also through a helper given

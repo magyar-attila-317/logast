@@ -723,8 +723,9 @@ public final class JavaExtractor implements Extractor {
         Map<String, List<Map<String, String>>> traced = new LinkedHashMap<>(tracedSchedules(jobs, root == null ? Map.of()
                 : dev.logast.SpringProperties.read(root)));   // #198: from setCronExpression back to the configuration
         // #217: what following the code finds (bound configuration → triggers → jobs, a listener's chain) wins
-        QuartzTrace.triggersByJob(QuartzTrace.runs(a.index, root == null ? Map.of() : dev.logast.SpringProperties.read(root)))
-                .forEach(traced::put);
+        List<QuartzTrace.Run> runs = QuartzTrace.runs(a.index, root == null ? Map.of() : dev.logast.SpringProperties.read(root));
+        QuartzTrace.triggersByJob(runs).forEach(traced::put);
+        unresolvedTriggers(svc, service, sink, runs);
         Map<String, Map<String, String>> fromConfig = configSchedules(jobs);   // #189: application.yml, per profile
         for (ClassInfo c : jobs.values()) {
             if (c.decl().hasModifier(J.Modifier.Type.Abstract)) {
@@ -843,6 +844,42 @@ public final class JavaExtractor implements Extractor {
                 }
             }
         });
+    }
+
+    /**
+     * #340: a trigger whose job logast could not resolve is a {@code trigger} node (its cron, where from, and why), not
+     * dropped: the jobs it starts would otherwise read "schedule not known" with nothing to say where to look.
+     */
+    private void unresolvedTriggers(String svc, String service, Sorted sink, List<QuartzTrace.Run> runs) {
+        // where the triggers are built: the class that makes them (the tracer keeps no positions)
+        ClassInfo builder = a.index.classes().stream().filter(c -> c.file().text().contains("CronTriggerFactoryBean")
+                || c.file().text().contains("TriggerBuilder")).findFirst().orElse(null);
+        for (QuartzTrace.Run r : runs) {
+            if (r.unresolved() == null) {
+                continue;
+            }
+            String name = r.name() != null ? r.name() : r.cronFrom() != null ? r.cronFrom() : null;
+            if (name == null) {
+                continue;
+            }
+            Map<String, Object> attrs = new TreeMap<>();
+            attrs.put("cron", r.cron());
+            attrs.put("cronFrom", r.cronFrom() != null ? r.cronFrom() : "code");
+            if (r.zone() != null) {
+                attrs.put("zone", r.zone());
+            }
+            if (r.group() != null) {
+                attrs.put("group", r.group());
+            }
+            attrs.put("job", "not known: " + r.unresolved());
+            if (builder == null) {
+                continue;
+            }
+            Evidence at = Evidence.at(builder.file().relPath(), line(Pos.line(builder.decl().getName())));
+            String id = "trigger:" + svc + ":" + name;
+            sink.node(Node.of("trigger", svc + ":" + name, attrs, at));
+            sink.edge(Edge.extracted(service, "has", id, null, at));
+        }
     }
 
     /** #341: Quartz job class → its job nodes. */

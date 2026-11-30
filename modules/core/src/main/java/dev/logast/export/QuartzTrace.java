@@ -30,8 +30,14 @@ final class QuartzTrace {
     record Step(String job, String detail, Map<String, String> values) {
     }
 
-    /** What one trigger runs: its cron (and the key it came from), zone, name, and the jobs one after another. */
-    record Run(String name, String group, String cron, String cronFrom, String zone, List<Step> steps) {
+    /**
+     * What one trigger runs: its cron (and the key it came from), zone, name, and the jobs one after another; #340: or,
+     * when its job is not known, why ({@code unresolved}, no steps).
+     */
+    record Run(String name, String group, String cron, String cronFrom, String zone, List<Step> steps, String unresolved) {
+        Run(String name, String group, String cron, String cronFrom, String zone, List<Step> steps) {
+            this(name, group, cron, cronFrom, zone, steps, null);
+        }
     }
 
     private QuartzTrace() {
@@ -82,7 +88,12 @@ final class QuartzTrace {
             }
             Value.Obj detail = detail(trig.fields.containsKey("jobDetail") ? trig.fields.get("jobDetail") : trig.fields.get("forJob"));
             String job = jobClass(detail);
-            if (job == null) {
+            String zone = trig.fields.get("timeZone") instanceof Value.Lit z ? z.text()
+                    : trig.fields.get("inTimeZone") instanceof Value.Lit z2 ? z2.text() : null;
+            String name = trig.fields.get("name") instanceof Value.Lit n ? n.text() : null;
+            String group = trig.fields.get("group") instanceof Value.Lit g ? g.text() : null;
+            if (job == null) {   // #340: kept, with why, instead of dropped: its jobs would read "not known" with no hint
+                out.add(new Run(name, group, c.text(), c.from(), zone, List.of(), whyNoJob(trig, detail)));
                 continue;
             }
             Value.MapV data = trig.fields.get("jobDataMap") instanceof Value.MapV m ? m
@@ -90,10 +101,6 @@ final class QuartzTrace {
             List<Step> steps = new ArrayList<>();
             steps.add(new Step(job, detail.bean, values(data)));
             chain(t, index, listeners, detail, data, steps);
-            String zone = trig.fields.get("timeZone") instanceof Value.Lit z ? z.text()
-                    : trig.fields.get("inTimeZone") instanceof Value.Lit z2 ? z2.text() : null;
-            String name = trig.fields.get("name") instanceof Value.Lit n ? n.text() : null;
-            String group = trig.fields.get("group") instanceof Value.Lit g ? g.text() : null;
             out.add(new Run(name, group, c.text(), c.from(), zone, steps));
         }
         if (diag) {
@@ -154,6 +161,16 @@ final class QuartzTrace {
         return out;
     }
 
+    /** #340: why a trigger's job is not known: no JobDetail, or what its job class is instead of a class. */
+    private static String whyNoJob(Value.Obj trigger, Value.Obj detail) {
+        if (detail == null) {
+            Value d = trigger.fields.containsKey("jobDetail") ? trigger.fields.get("jobDetail") : trigger.fields.get("forJob");
+            return d instanceof Value.Unknown u ? "its JobDetail: " + u.why() : "no JobDetail";
+        }
+        Value c = detail.fields.containsKey("jobClass") ? detail.fields.get("jobClass") : detail.fields.get("newJob");
+        return c instanceof Value.Unknown u ? "its JobDetail's job class: " + u.why() : "its JobDetail has no job class";
+    }
+
     private static String text(Value v) {
         return v instanceof Value.Lit l ? l.text() + (l.from() == null ? "" : " (" + l.from() + ")") : String.valueOf(v);
     }
@@ -171,7 +188,7 @@ final class QuartzTrace {
             Value.Obj d = detail(o.fields.containsKey("jobDetail") ? o.fields.get("jobDetail") : o.fields.get("forJob"));
             err.println("trace:   " + text(o.fields.get("name")) + " cron " + text(o.fields.get("cronExpression")) + " job "
                     + (d == null ? "not known (" + (o.fields.containsKey("jobDetail") ? o.fields.get("jobDetail") : "no setJobDetail") + ")"
-                    : jobClass(d) != null ? jobClass(d) : "detail without a job class: " + d.fields.keySet()));
+                    : jobClass(d) != null ? jobClass(d) : "not known: " + whyNoJob(o, d)));
         }
         err.println("trace: listeners: " + listeners.stream().map(Value.Obj::simpleType).toList());
         runs.forEach(r -> err.println("trace:   run " + r.name() + ": " + r.steps().stream()

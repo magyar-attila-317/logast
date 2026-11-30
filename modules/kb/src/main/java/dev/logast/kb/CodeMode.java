@@ -381,7 +381,8 @@ public final class CodeMode {
                         out.add("no schedule of its own" + where + ": started by " + String.join(", ", starters));
                         continue;
                     }
-                    out.add("not known" + where + ": no schedule in the facts (started by another job, by hand, or by something logast does not read)");
+                    out.add("not known" + where + ": no schedule in the facts (started by another job, by hand, or by something logast does not read)"
+                            + unresolvedTriggers(kb, id));
                     notes.add(unknownNote(id, where));
                     continue;
                 }
@@ -398,6 +399,20 @@ public final class CodeMode {
             notes.add(id + ": not in the facts");
         }
         return out;
+    }
+
+    /** #340: the service's triggers whose job logast could not resolve: one of them may be this job's schedule. */
+    private static String unresolvedTriggers(KnowledgeBase kb, String jobId) {
+        String[] parts = jobId.split(":", 3);
+        if (parts.length < 3) {
+            return "";
+        }
+        List<String> triggers = kb.nodes().stream().filter(n -> n.fact().id().startsWith("trigger:" + parts[1] + ":"))
+                .map(n -> n.fact().id().substring(("trigger:" + parts[1] + ":").length()) + " (cron "
+                        + n.fact().attrs().get("cron") + ", " + n.fact().attrs().get("job") + ")")
+                .distinct().toList();
+        return triggers.isEmpty() ? "" : "; " + parts[1] + " has triggers whose job logast could not resolve, one may be its: "
+                + String.join("; ", triggers);
     }
 
     private static String describe(Schedules.Schedule s) {

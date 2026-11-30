@@ -472,7 +472,8 @@ public final class Tracer {
         } else if (isBean(c) || isBean(fd.owner())) {
             v = inject(fd.type(), fd.owner(), qualifier(fd.decl()));
         } else {
-            return new Value.Unknown("field " + name + " not set");
+            // #340: whose field, so a trace says where to look (an enum constant its constructor did not fill)
+            return new Value.Unknown("field " + name + " not set (" + o.simpleType() + ")");
         }
         o.fields.put(name, v);
         return v;

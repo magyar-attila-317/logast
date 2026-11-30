@@ -496,6 +496,39 @@ class TracedSchedulesTest {
                 .as("the chain after it").contains("\"runsAfter\":\"TotalsJob\"");
     }
 
+    /**
+     * #340: a trigger whose job is not known (its enum constant's job class never set) is a {@code trigger} fact with
+     * its cron and why, naming the class whose field is not set, instead of being dropped.
+     */
+    @Test
+    void aTriggerWhoseJobIsNotKnownIsKeptWithWhy() throws IOException {
+        Path root = service(tmp);
+        Files.writeString(root.resolve("src/main/java/com/example/batch/JobType.java"), """
+                package com.example.batch;
+
+                import lombok.Getter;
+                import org.quartz.Job;
+
+                @Getter
+                public enum JobType {
+                    LOAD(LoadJob.class),
+                    TOTALS(TotalsJob.class),
+                    REPORT(ReportJob.class);
+
+                    private final Class<? extends Job> jobClass;
+                    private final String key;
+                    private final String description;
+                }
+                """);
+        StringWriter out = new StringWriter();
+        Export.java(root, Fixtures.classpath(), Logast.policy(root, null), "batch", "test", out);
+        String facts = out.toString();
+        assertThat(facts.lines().filter(l -> l.contains("\"id\":\"trigger:batch:weekly-a\"")).findFirst())
+                .as(facts).get().asString().contains("\"cron\":\"0 0 1 ? * MON\"", "\"cronFrom\":\"batch.triggers.weekly-a.cron\"",
+                        "field jobClass not set (JobType)");
+        assertThat(facts).contains("\"to\":\"trigger:batch:weekly-a\"");
+    }
+
     /** #217: the configuration's values are facts, a profile's where it differs; a secret never is. */
     @Test
     void configurationValuesAreFacts() throws IOException {
