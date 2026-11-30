@@ -5,6 +5,8 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+## 0.7.1
+
 - Helm (#353): a declared helmfile per environment whose `environments:` come from its `bases:` gets its `-e` again;
   before, it was rendered as the `default` environment (values files such as `values-default.yaml` not found).
 - Knowledge base (#354): what an export could not read is written as `export-problem` facts (`export-problems.jsonl`);
