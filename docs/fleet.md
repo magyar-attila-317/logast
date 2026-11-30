@@ -312,6 +312,23 @@ repos:
   (`repos.yaml`, or the workflow, job and line).
 - A changed declaration exports the repo again. For one repo outside a fleet: `logast export <repo> --out-dir <dir>
   --deploy <file>`, the file holding `deploy:` and `ignore:` as above.
+- **One layout for many repos** (#351): `defaults:` declares it once, for the repos whose name matches `match.name`
+  (wildcards) and that carry every `match.tag(s)` (a repo's `tags:`). A repo's own `deploy:` of a family (Helm or
+  Terraform) wins over the default's; `ignore:` lists add up. A default without `match:` is left out (it would match
+  every repo).
+
+  ```yaml
+  defaults:
+    - match: {name: "*-service"}              # or {tag: k8s-service}
+      deploy:
+        - helm: helm
+          values: [values.yaml, "values-{env}.yaml"]
+          envs: [prod, ppe]
+  repos:
+    - git@github.com:org/orders-service.git   # gets the default
+    - url: git@github.com:org/monitoring.git
+      tags: [alerts]
+  ```
 - A render of 10k+ lines is fine: it is read into facts per resource (workloads, jobs, services, topics, secrets), not
   kept as text. What fails is a render the tool can't do there (a remote chart repo out of reach, values encrypted for
   a key it has not): the fleet line names the file and the tool's last error.

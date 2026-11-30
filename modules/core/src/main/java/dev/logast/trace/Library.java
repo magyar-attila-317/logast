@@ -65,6 +65,8 @@ final class Library {
                 Value.Obj b = new Value.Obj(type);
                 if (first != null) {
                     b.fields.put(name, first);   // newJob(X.class), cronSchedule("…")
+                } else if (type.equals("SimpleScheduleBuilder")) {
+                    b.fields.put(name, Value.Lit.of(true));   // #342: repeatSecondlyForever(), a second
                 }
                 t.made(b);
                 return b;

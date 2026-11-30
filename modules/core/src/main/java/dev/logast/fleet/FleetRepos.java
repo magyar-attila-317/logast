@@ -25,9 +25,15 @@ public final class FleetRepos {
     /**
      * @param branch null: the repo's default branch
      * @param rows    #216: tables whose rows its Flyway migrations seed and that become facts ({@code schema.table})
-     * @param deploys #350: what it deploys ({@code deploy:}) and the paths to leave out ({@code ignore:})
+     * @param deploys #350: what it deploys ({@code deploy:}) and the paths to leave out ({@code ignore:}); #351 with the
+     *                fleet's {@code defaults:} that match it
+     * @param tags    #351: labels a {@code defaults:} entry can match ({@code tags:})
      */
-    public record Repo(String name, String url, String branch, List<String> rows, dev.logast.export.Deploys deploys) {
+    public record Repo(String name, String url, String branch, List<String> rows, dev.logast.export.Deploys deploys, List<String> tags) {
+        public Repo(String name, String url, String branch, List<String> rows, dev.logast.export.Deploys deploys) {
+            this(name, url, branch, rows, deploys, List.of());
+        }
+
         public Repo(String name, String url, String branch) {
             this(name, url, branch, List.of());
         }
@@ -39,6 +45,7 @@ public final class FleetRepos {
         public Repo {
             rows = rows == null ? List.of() : List.copyOf(rows);
             deploys = deploys == null ? dev.logast.export.Deploys.NONE : deploys;
+            tags = tags == null ? List.of() : List.copyOf(tags);
         }
     }
 
@@ -58,6 +65,24 @@ public final class FleetRepos {
         List<Repo> out = new ArrayList<>();
         if (n == null) {
             return out;
+        }
+        List<Default> defaults = new ArrayList<>();   // #351: one declaration for many repos
+        for (JsonNode d : n.path("defaults")) {
+            List<String> problems = new ArrayList<>();
+            List<String> tags = new ArrayList<>();
+            JsonNode t = d.path("match").path("tag");
+            if (t.isTextual()) {
+                tags.add(t.asText());
+            }
+            d.path("match").path("tags").forEach(x -> tags.add(x.asText()));
+            String pattern = d.path("match").path("name").asText(null);
+            if (pattern == null && tags.isEmpty()) {
+                System.err.println("repos.yaml defaults: an entry without match: name or tag is left out (it would match every repo)");
+                continue;
+            }
+            defaults.add(new Default(pattern == null ? null : dev.logast.export.Deploys.glob(pattern, false), tags,
+                    dev.logast.export.Deploys.parse(d, problems)));
+            problems.forEach(p -> System.err.println("repos.yaml defaults: " + p));
         }
         for (JsonNode e : n.path("repos")) {
             String url = e.isTextual() ? e.asText() : e.path("url").asText("");
@@ -80,9 +105,26 @@ public final class FleetRepos {
             List<String> problems = new ArrayList<>();
             dev.logast.export.Deploys deploys = e.isObject() ? dev.logast.export.Deploys.parse(e, problems) : dev.logast.export.Deploys.NONE;
             problems.forEach(p -> System.err.println("repos.yaml " + name + ": " + p));
-            out.add(new Repo(name, url.strip(), branch, rows, deploys));
+            List<String> tags = new ArrayList<>();
+            if (e.path("tags").isTextual()) {
+                tags.add(e.path("tags").asText());
+            }
+            e.path("tags").forEach(x -> tags.add(x.asText()));
+            for (Default d : defaults) {
+                if (d.matches(name, tags)) {
+                    deploys = deploys.over(d.deploys());
+                }
+            }
+            out.add(new Repo(name, url.strip(), branch, rows, deploys, tags));
         }
         return out;
+    }
+
+    /** #351: a {@code defaults:} entry: repos whose name matches {@code name} (a glob) and that carry every one of {@code tags}. */
+    private record Default(java.util.regex.Pattern name, List<String> tags, dev.logast.export.Deploys deploys) {
+        boolean matches(String repo, List<String> repoTags) {
+            return (name == null || name.matcher(repo).matches()) && repoTags.containsAll(tags);
+        }
     }
 
     private static JsonNode read(Path fleet) {

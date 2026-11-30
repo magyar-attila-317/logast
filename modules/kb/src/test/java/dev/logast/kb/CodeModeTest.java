@@ -140,10 +140,10 @@ class CodeModeTest {
         String list = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}";
         McpServer plain = new McpServer(() -> files, "1", new PrintStream(new ByteArrayOutputStream()), null, false);
         McpServer code = new McpServer(() -> files, "1", new PrintStream(new ByteArrayOutputStream()), null, true);
-        assertThat(plain.handle(list).at("/result/tools").size()).isEqualTo(20);
+        assertThat(plain.handle(list).at("/result/tools").size()).isEqualTo(21);
         List<String> names = new ArrayList<>();
         code.handle(list).at("/result/tools").forEach(t -> names.add(t.get("name").asText()));
-        assertThat(names).containsExactly("api", "query");
+        assertThat(names).containsExactly("api", "query", "logast_docs");
         JsonNode answer = code.handle("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"query\","
                 + "\"arguments\":{\"code\":\"return into('table:kiosk.order_export', 'reads').map(e => e.from)\"}}}");
         assertThat(answer.at("/result/isError").asBoolean()).isFalse();

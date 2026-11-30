@@ -90,6 +90,18 @@ public final class Deploys {
         return entries.isEmpty() && ignore.isEmpty();
     }
 
+    /**
+     * #351: this (a repo's own) over a fleet default: the default's entries of a family this declares none of, and both
+     * {@code ignore:} lists.
+     */
+    public Deploys over(Deploys defaults) {
+        List<Entry> e = new ArrayList<>(entries);
+        defaults.entries.stream().filter(d -> !declares(family(d.tool()))).forEach(e::add);
+        List<String> i = new ArrayList<>(ignore);
+        defaults.ignore.stream().filter(x -> !i.contains(x)).forEach(i::add);
+        return new Deploys(e, i);
+    }
+
     /** helm (helmfile, helm) or terraform (terraform, terragrunt). */
     static String family(String tool) {
         return tool.startsWith("helm") ? "helm" : "terraform";
@@ -361,7 +373,7 @@ public final class Deploys {
      * A glob over paths from the repo's root: {@code **} any folders (none too), {@code *} and {@code ?} within one
      * name, {@code {env}} one name, captured when {@code capture}.
      */
-    static Pattern glob(String g, boolean capture) {
+    public static Pattern glob(String g, boolean capture) {
         StringBuilder re = new StringBuilder();
         String s = g.replace('\\', '/').replaceFirst("^\\./", "").replaceFirst("/+$", "");
         for (int i = 0; i < s.length(); i++) {

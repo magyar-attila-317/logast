@@ -66,6 +66,11 @@ public final class Schedules {
             Cron.Format format = "quartz".equals(a.get("entrypoint")) ? Cron.Format.QUARTZ : Cron.Format.SPRING;
             List<Schedule> out = new ArrayList<>();
             for (Object t : triggers) {
+                if (t instanceof Map<?, ?> sm && sm.get("cron") == null && sm.get("simple") != null) {   // #342
+                    out.add(new Schedule(job, null, String.valueOf(sm.get("simple")), null,
+                            sm.get("name") != null ? String.valueOf(sm.get("name")) : null));
+                    continue;
+                }
                 if (!(t instanceof Map<?, ?> m) || m.get("cron") == null) {
                     continue;
                 }
@@ -105,6 +110,8 @@ public final class Schedules {
         } else if (a.get("cronResolved") != null || a.get("cron") != null) {
             expr = String.valueOf(a.get("cronResolved") != null ? a.get("cronResolved") : a.get("cron"));
             format = "quartz".equals(a.get("entrypoint")) ? Cron.Format.QUARTZ : Cron.Format.SPRING;   // #187
+        } else if (a.get("simpleSchedule") != null) {   // #342: a Quartz simple trigger: once at startup, or every n
+            return new Schedule(job, null, a.get("simpleSchedule").toString(), null);
         } else if (a.get("fixedRate") != null || a.get("fixedDelay") != null) {
             boolean rate = a.get("fixedRate") != null;
             String key = rate ? "fixedRate" : "fixedDelay";

@@ -131,6 +131,19 @@ environments, and per kind of fact the tools that answer about it (Helm releases
 resources, jobs, tables, endpoints, topics, workflows), so a first question about deployments goes to them instead of
 a guess.
 
+## About logast itself: `logast_docs`
+
+Beside the facts tools (both sets, code mode too), one tool answers about logast, not the fleet (#330):
+`logast_docs(name)` returns one thing by name, from the install the server runs from, so it matches the version:
+
+- a docs page (`configuration`, `fleet`, `facts`, `packs/metrics`, …: the release ships `docs/`);
+- a rule (`LOG_IN_LOOP`): its packs and every line of the pages that names it;
+- a setting of logast.yaml (`metrics.amounts`): its description, type, default and values, from the schema;
+- `mappings` (#352): how to write a `kb/mappings` file (the reference in facts.md) and the stub
+  `logast facts new-mapping` writes, so "how do I map our scheduler's tables?" gets the same answer as the CLI.
+
+The tool's description lists the page names; an unknown name lists every name. It needs no facts.
+
 ## What it can answer
 
 Every tool takes at least one parameter (`summary` and `runners` an optional `text` filter) and no tool lists an empty

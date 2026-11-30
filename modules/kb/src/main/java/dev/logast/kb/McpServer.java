@@ -51,6 +51,38 @@ public final class McpServer {
     /** #201: {@code codeMode}: the two code-mode tools (api, query) instead of the twenty. */
     private final boolean codeMode;
 
+    private Docs docs;
+
+    /** #330: logast's own documentation for the {@code logast_docs} tool; without it the tool says it has none. */
+    public McpServer withDocs(Docs docs) {
+        this.docs = docs;
+        return this;
+    }
+
+    static final String DOCS_TOOL = "logast_docs";
+
+    /** #330: the docs tool: one thing by name, its description listing what there is. */
+    private Tool docsTool() {
+        String what = docs == null ? "" : " " + docs.summary();
+        return new Tool(DOCS_TOOL, "logast's own documentation, by name (not the facts): a docs page, a rule's text, a logast.yaml "
+                + "setting's description and default, or how to write a mapping (`mappings`) for team-specific facts." + what
+                + " An unknown name lists every name.", new String[][]{{"name", "string", "e.g. configuration, LOG_IN_LOOP, "
+                + "metrics.amounts, mappings"}}, new String[]{"name"});
+    }
+
+    private ObjectNode docsCall(JsonNode a) {
+        if (docs == null) {
+            return text("This logast mcp has no docs (it runs from no release install)", true);
+        }
+        String name = a.path("name").asText("").strip();
+        String answer = name.isEmpty() ? null : docs.get(name);
+        if (answer == null) {
+            return text((name.isEmpty() ? "'name' is required." : "No '" + name + "'.") + " Names:\n" + String.join("\n", docs.names()),
+                    false);
+        }
+        return text(answer, false);
+    }
+
     public McpServer(Supplier<List<Path>> files, String version, PrintStream log, Path proposals, boolean codeMode) {
         this.codeMode = codeMode;
         this.files = files;
@@ -141,7 +173,9 @@ public final class McpServer {
                 case "server/discover" -> discover();
                 case "ping" -> JSON.createObjectNode();
                 case "tools/list" -> {
-                    ObjectNode t = codeMode ? codeTools() : tools();
+                    List<Tool> list = new ArrayList<>(codeMode ? CODE_TOOLS : TOOLS);
+                    list.add(docsTool());   // #330
+                    ObjectNode t = toolList(list);
                     if (modern) {   // 2026-07-28: how long the list holds, for whom
                         t.put("ttlMs", 300_000).put("cacheScope", "private");
                     }
@@ -403,6 +437,9 @@ public final class McpServer {
     }
 
     private ObjectNode codeCall(String name, JsonNode a) {
+        if (name.equals(DOCS_TOOL)) {
+            return docsCall(a);
+        }
         KnowledgeBase k = kb();
         return switch (name) {
             case "api" -> text(CodeMode.api(k, a.path("kind").asText(null)), false);
@@ -419,7 +456,7 @@ public final class McpServer {
                 yield r.error() != null ? text(r.error() + "\n(the api tool lists the functions, kinds and attributes)", true)
                         : text(r.notes().isEmpty() ? r.json() : r.json() + "\n\n" + r.notesText(), false);   // #228
             }
-            default -> throw new IllegalArgumentException("unknown tool: " + name + " (code mode: api, query)");
+            default -> throw new IllegalArgumentException("unknown tool: " + name + " (code mode: api, query, " + DOCS_TOOL + ")");
         };
     }
 
@@ -430,6 +467,9 @@ public final class McpServer {
         String called = params.path("name").asText("");
         String name = called.startsWith(PREFIX) ? called.substring(PREFIX.length()) : called;
         JsonNode a = params.path("arguments");
+        if (name.equals(DOCS_TOOL)) {   // #330: needs no facts
+            return docsCall(a);
+        }
         Tool tool = TOOLS.stream().filter(t -> t.name().equals(name)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("unknown tool: " + name));
         for (String q : tool.required()) {

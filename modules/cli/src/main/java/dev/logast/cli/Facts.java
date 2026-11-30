@@ -14,8 +14,59 @@ import java.util.concurrent.Callable;
 
 /** #152: commands on facts files (docs/facts.md). */
 @Command(name = "facts", hidden = true, description = "Facts files: the format logast export and other extractors write (docs/facts.md)",
-        subcommands = {Facts.Validate.class, Facts.Map.class})
+        subcommands = {Facts.Validate.class, Facts.Map.class, Facts.NewMapping.class})
 final class Facts {
+    /** #352: a mapping file to start from, explained; filled from facts when given what to start from. */
+    @Command(name = "new-mapping", description = "Write a mapping file to start from: its layout with what each part does; "
+            + "with --from, filled from those facts (their attributes, lookups to the nodes a value names)")
+    static final class NewMapping implements Callable<Integer> {
+        @Parameters(index = "0", paramLabel = "<name>", description = "The mapping's name (kb/mappings/<name>.yaml)")
+        String name;
+        @picocli.CommandLine.Option(names = "--from", paramLabel = "<kind|id|id prefix>", description = "The facts to start "
+                + "from: a kind (row), a node id, or an id prefix (row:sched.pipeline:)")
+        String from;
+        @picocli.CommandLine.Option(names = "--kb", description = "Facts files or folders (default: ./kb)")
+        List<Path> kb = new java.util.ArrayList<>();
+        @picocli.CommandLine.Option(names = "--out", description = "The file to write (default: kb/mappings/<name>.yaml when "
+                + "./kb exists, else standard output); an existing file is kept")
+        Path out;
+
+        @Override
+        public Integer call() throws IOException {
+            if (!name.matches("[A-Za-z0-9][A-Za-z0-9_.-]*")) {
+                Out.warn("facts new-mapping: a name of letters, digits, '-', '_' or '.': " + name);
+                return 2;
+            }
+            String text;
+            if (from == null) {
+                text = dev.logast.kb.MappingStub.template(name);
+            } else {
+                List<Path> paths = kb.isEmpty() ? List.of(Path.of("kb")) : kb;
+                dev.logast.kb.KnowledgeBase k = dev.logast.kb.KnowledgeBase.load(dev.logast.kb.KnowledgeBase.factFiles(paths));
+                text = dev.logast.kb.MappingStub.from(name, k, from);
+                if (text == null) {
+                    Out.warn("facts new-mapping: no fact of kind, id or id prefix '" + from + "' in " + paths);
+                    return 1;
+                }
+            }
+            Path target = out != null ? out : Files.isDirectory(Path.of("kb")) ? Path.of("kb/mappings").resolve(name + ".yaml") : null;
+            if (target == null) {
+                System.out.print(text);
+                return 0;
+            }
+            if (Files.exists(target)) {
+                Out.warn("facts new-mapping: " + target + " exists: kept (give another --out)");
+                return 1;
+            }
+            if (target.toAbsolutePath().getParent() != null) {
+                Files.createDirectories(target.toAbsolutePath().getParent());
+            }
+            Files.writeString(target, text);
+            System.err.println("mapping: " + target + " (try it: logast facts map --mapping " + target + " kb/ --out /tmp/try.jsonl)");
+            return 0;
+        }
+    }
+
     @Command(name = "map", description = "Company-specific facts from a mapping file: rules that match facts (kind, id "
             + "prefix, conditions), look up others, and write new nodes and edges from templates with filters (docs/facts.md)")
     static final class Map implements Callable<Integer> {

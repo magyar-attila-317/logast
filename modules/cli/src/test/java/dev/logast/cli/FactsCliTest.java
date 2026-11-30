@@ -34,6 +34,42 @@ class FactsCliTest {
         return new Run(rc, o.toString(StandardCharsets.UTF_8));
     }
 
+    /** #352: a mapping file to start from: the explained layout, or filled from facts; an existing file is kept. */
+    @Test
+    void newMappingWritesAStub() throws IOException {
+        Run plain = run("facts", "new-mapping", "pipelines");
+        assertThat(plain.exit()).isZero();
+        assertThat(plain.out()).contains("- name: pipelines", "match:", "--explain");
+        Path kb = Files.createDirectories(tmp.resolve("kb"));
+        Files.writeString(kb.resolve("s.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"flyway","repo":"scheduler"}}
+                {"node":{"id":"row:sched.pipeline:1","kind":"row","attrs":{"name":"monday"},"evidence":{"file":"V1.sql"}}}
+                """);
+        Path out = tmp.resolve("m/pipelines.yaml");
+        assertThat(run("facts", "new-mapping", "pipelines", "--kb", kb.toString(), "--from", "row:sched.pipeline:", "--out", out.toString()).exit()).isZero();
+        assertThat(Files.readString(out)).contains("match: {kind: row, idPrefix: \"row:sched.pipeline:\"}", "#   name: monday");
+        assertThat(run("facts", "new-mapping", "pipelines", "--kb", kb.toString(), "--from", "row", "--out", out.toString()).exit())
+                .as("kept").isEqualTo(1);
+        assertThat(run("facts", "new-mapping", "pipelines", "--kb", kb.toString(), "--from", "nothing").exit()).isEqualTo(1);
+    }
+
+    /** #330: logast's docs by name: a page, a rule, a setting, the mappings guide; an unknown name gets null. */
+    @Test
+    void logastDocsByName() {
+        Path docs = Path.of("").toAbsolutePath().getParent().getParent().resolve("docs");   // the test runs in modules/cli
+        LogastDocs d = new LogastDocs(docs);
+        assertThat(d.get("configuration")).contains("logast.yaml");
+        assertThat(d.get("docs/fleet.md")).contains("What a repo deploys");
+        String rule = dev.logast.rules.Rules.all().iterator().next();
+        assertThat(d.get(rule.toLowerCase(java.util.Locale.ROOT))).startsWith("Rule " + rule + " (packs: ");
+        assertThat(d.get("metrics.amounts")).startsWith("Setting metrics.amounts (logast.yaml)").contains("default: ");
+        assertThat(d.get("mappings")).contains("### How a rule works", "## A stub to start from", "mappings:\n  - name: example");
+        assertThat(d.get("no-such-thing")).isNull();
+        assertThat(d.names()).anyMatch(n -> n.startsWith("pages: ") && n.contains("configuration"))
+                .anyMatch(n -> n.startsWith("settings: ") && n.contains("metrics.amounts"));
+        assertThat(d.summary()).contains("Pages: ", "mappings");
+    }
+
     /** #156: the server entry for any MCP client's configuration. */
     @Test
     void mcpConfigPrintsTheServerEntry() throws IOException {

@@ -50,7 +50,7 @@ final class McpCmd implements Callable<Integer> {
             }
         }
         McpServer server = new McpServer(() -> KnowledgeBase.factFiles(r.paths()), build(), err,
-                r.paths().isEmpty() ? null : dev.logast.kb.Proposals.file(r.paths()), codeMode);
+                r.paths().isEmpty() ? null : dev.logast.kb.Proposals.file(r.paths()), codeMode).withDocs(LogastDocs.installed());   // #330
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
         Writer out = new OutputStreamWriter(System.out, StandardCharsets.UTF_8);
         if (file != null) {

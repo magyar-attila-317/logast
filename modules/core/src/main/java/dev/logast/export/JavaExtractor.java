@@ -770,9 +770,14 @@ public final class JavaExtractor implements Extractor {
                     configTriggers.put(c.fqn(), new ArrayList<>(fromCode));
                 }
                 cron = fromCode.getFirst().get("cron");
-                attrs.put("cronFrom", fromCode.getFirst().get("from"));
-                if (d == null) {
-                    crons.put(c.fqn(), cron);
+                if (cron == null && fromCode.getFirst().get("simple") != null) {   // #342: a simple trigger
+                    attrs.put("simpleSchedule", fromCode.getFirst().get("simple"));
+                    attrs.put("scheduleFrom", fromCode.getFirst().get("from"));
+                } else {
+                    attrs.put("cronFrom", fromCode.getFirst().get("from"));
+                    if (d == null) {
+                        crons.put(c.fqn(), cron);
+                    }
                 }
             }
             EnumJob ej = enumJobs.values().stream().filter(e -> e.job().equals(c.fqn())).findFirst().orElse(null);

@@ -5,6 +5,14 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+**Facts (logast export)**
+- A Quartz job whose trigger is a simple one (`SimpleTriggerFactoryBean`, `TriggerBuilder` with a `SimpleScheduleBuilder`) has a schedule: `once at startup (after 5s)`, `every 30s`, `every 1m, 3 more times after the first` (`simpleSchedule`), and `schedule()`/`runs()` answer with it (#342).
+
+**CLI**
+- `logast mcp`: a `logast_docs(name)` tool answers about logast itself, from the installed version's docs: a page, a rule, a logast.yaml setting (description, default, values), or `mappings` (how to write one, with a stub); in code mode too, and without facts (#330).
+- `logast facts new-mapping <name> [--from <kind|id|prefix>]`: a mapping file to start from, explained, filled from the facts it starts from (attributes, lookups to the nodes a value names) (#352).
+- `repos.yaml` `defaults:` declare one `deploy:`/`ignore:` for many repos, by repo-name pattern or `tags:`; a repo's own declaration of a family wins (#351).
+
 ## 0.6.0
 
 **Facts (logast export)**

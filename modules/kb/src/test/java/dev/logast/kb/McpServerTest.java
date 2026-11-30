@@ -94,6 +94,42 @@ class McpServerTest {
         }
     }
 
+    /**
+     * #330: logast_docs answers about logast itself, by name, in both tool sets and without facts; an unknown name lists
+     * every name.
+     */
+    @Test
+    void logastDocsAnswersByName() {
+        Docs docs = new Docs() {
+            @Override
+            public List<String> names() {
+                return List.of("pages: configuration", "rules: LOG_IN_LOOP");
+            }
+
+            @Override
+            public String get(String name) {
+                return name.equals("configuration") ? "# Configuration\nlogast.yaml" : null;
+            }
+
+            @Override
+            public String summary() {
+                return "Pages: configuration.";
+            }
+        };
+        for (boolean codeMode : List.of(false, true)) {
+            McpServer server = new McpServer(List::of, "1.2.3", new PrintStream(new ByteArrayOutputStream(), true), null, codeMode).withDocs(docs);
+            JsonNode tools = server.handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}").get("result").get("tools");
+            assertThat(tools.findValuesAsText("name")).contains("logast_docs");
+            assertThat(tools.toString()).contains("Pages: configuration.");
+            JsonNode page = server.handle("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"logast_docs\","
+                    + "\"arguments\":{\"name\":\"configuration\"}}}");
+            assertThat(page.at("/result/content/0/text").asText()).as("no facts needed").isEqualTo("# Configuration\nlogast.yaml");
+            JsonNode unknown = server.handle("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"logast_docs\","
+                    + "\"arguments\":{\"name\":\"nope\"}}}");
+            assertThat(unknown.at("/result/content/0/text").asText()).contains("No 'nope'.", "rules: LOG_IN_LOOP");
+        }
+    }
+
     /** #244: what the team tells an assistant first comes with the server's instructions, after when to use it. */
     @Test
     void theTeamsAboutIsInTheInstructions() throws IOException {
@@ -142,7 +178,7 @@ class McpServerTest {
         replies.get(1).at("/result/tools").forEach(t -> tools.add(t.get("name").asText()));
         assertThat(tools).containsExactly("summary", "find", "describe", "neighbors", "path", "runs_on", "next_runs", "lineage", "risks",
                 "secrets", "workflow_refs", "flows", "propose_flow", "propose_summary", "unknown_terms", "runners", "term", "read_name",
-                "writers_of", "readers_of");
+                "writers_of", "readers_of", "logast_docs");
         replies.get(1).at("/result/tools").forEach(t -> assertThat(t.at("/inputSchema/properties").size())
                 .as("#186: model APIs that refuse an object schema without properties: " + t.get("name")).isPositive());
         replies.get(1).at("/result/tools").forEach(t -> assertThat(t.at("/inputSchema/required").isMissingNode() || !t.at("/inputSchema/required").isEmpty())
@@ -177,7 +213,7 @@ class McpServerTest {
 
         JsonNode list = server.handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{" + meta + "}}").get("result");
         assertThat(list.get("resultType").asText()).isEqualTo("complete");
-        assertThat(list.get("tools").size()).isEqualTo(20);
+        assertThat(list.get("tools").size()).isEqualTo(21);
         assertThat(list.has("ttlMs") && list.has("cacheScope")).isTrue();
         JsonNode call = server.handle("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{" + meta
                 + ",\"name\":\"writers_of\",\"arguments\":{\"table\":\"audit.event\"}}}").get("result");

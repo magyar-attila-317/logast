@@ -369,6 +369,10 @@ Read top to bottom: take every pipeline row; for each entry of `actions.jobs`, f
 
 ### Writing one
 
+0. **Start from a stub** (#352): `logast facts new-mapping <name>` writes `kb/mappings/<name>.yaml` (when `./kb` exists;
+   else it prints it) with the layout and what each part does; `--from <kind, id or id prefix>` fills it from those
+   facts: the match, every attribute with an example value, and lookups (commented out) to the nodes a value names.
+   Over MCP, `logast_docs mappings` gives an agent this section and the stub.
 1. **Look at the facts you start from**: their ids and attributes are what you can use
    (`grep '"row:agenda' kb/*/*.jsonl | head -3`, or `describe` through MCP).
 2. **Aim at ids logast already writes** (`service:<name>`, `job:<svc>:<name>`, `table:<schema>.<name>`,
@@ -440,7 +444,10 @@ from their prefix (inherited fields, nested lists and enums, relaxed names), `Li
 `@Bean` methods, constructors (Lombok's by field order), builders, getters, streams, `Optional`, maps, enum constants
 with their constructor arguments. Each trigger it builds (`CronTriggerFactoryBean`, `TriggerBuilder…build()`) gives a
 job (its `JobDetail`'s job class, an enum constant's argument included) its `cron` (with the key it came from), `zone`,
-`name` and `group`. A chain: a global `JobListener` of the project is run as Quartz runs it after each job, with the
+`name` and `group`. A simple trigger (#342: `SimpleTriggerFactoryBean`, `TriggerBuilder` with a `SimpleScheduleBuilder`
+or no schedule) gives its job a `simpleSchedule` instead: `once at startup` (`after 5s` with a start delay) when it does
+not repeat, `every 30s` (`, 3 more times after the first` when bounded) when it does; `schedule()` and `runs()` answer
+with it. A chain: a global `JobListener` of the project is run as Quartz runs it after each job, with the
 trigger's `JobDataMap`; the job it triggers next (`triggerJob`, or `scheduleJob` of a trigger `forJob` it), with the
 data it passes on, is the next step (`chain`, `position`, `runsAfter`), with the values that data carries (a country,
 a delay). A later step's times read "≥ 01:00 … after LoadJob" in `runs_on`, `next_runs` and code mode: it starts after

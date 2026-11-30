@@ -8,6 +8,7 @@ import dev.logast.trace.Types;
 import dev.logast.trace.Value;
 import org.openrewrite.java.tree.J;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,10 +35,74 @@ final class QuartzTrace {
      * What one trigger runs: its cron (and the key it came from), zone, name, and the jobs one after another; #340: or,
      * when its job is not known, why ({@code unresolved}, no steps).
      */
-    record Run(String name, String group, String cron, String cronFrom, String zone, List<Step> steps, String unresolved) {
+    record Run(String name, String group, String cron, String cronFrom, String zone, List<Step> steps, String unresolved, String simple) {
         Run(String name, String group, String cron, String cronFrom, String zone, List<Step> steps) {
-            this(name, group, cron, cronFrom, zone, steps, null);
+            this(name, group, cron, cronFrom, zone, steps, null, null);
         }
+
+        Run(String name, String group, String cron, String cronFrom, String zone, List<Step> steps, String unresolved) {
+            this(name, group, cron, cronFrom, zone, steps, unresolved, null);
+        }
+    }
+
+    /**
+     * #342: a simple trigger's schedule, readable: a {@code SimpleTriggerFactoryBean} ({@code repeatInterval} ms,
+     * {@code repeatCount}, {@code startDelay}), a {@code TriggerBuilder} with a {@code SimpleScheduleBuilder}, or none
+     * (Quartz's default: once). "once at startup" when it does not repeat, "every 30s" (", 5 more times") when it does;
+     * null when it is not a simple trigger or its interval is not known.
+     */
+    static String simple(Value.Obj trig) {
+        long interval;
+        Long count = null;
+        Long delay = null;
+        if (trig.type.equals("SimpleTriggerFactoryBean")) {
+            if (trig.fields.containsKey("repeatInterval") && !(trig.fields.get("repeatInterval") instanceof Value.Lit)) {
+                return null;
+            }
+            interval = number(trig.fields.get("repeatInterval"), 1, 0);
+            count = trig.fields.get("repeatCount") instanceof Value.Lit c && c.value() instanceof Number n ? n.longValue() : null;
+            delay = trig.fields.get("startDelay") instanceof Value.Lit d && d.value() instanceof Number n ? n.longValue() : null;
+        } else if (trig.type.equals("Trigger")) {
+            Value sch = trig.fields.get("withSchedule");
+            if (sch == null) {
+                interval = 0;   // a trigger without a schedule fires once
+            } else if (sch instanceof Value.Obj sb && sb.type.equals("SimpleScheduleBuilder")) {
+                interval = -1;
+                for (var e : java.util.Map.of("withIntervalInMilliseconds", 1L, "withIntervalInSeconds", 1000L, "withIntervalInMinutes", 60_000L,
+                        "withIntervalInHours", 3_600_000L, "repeatSecondlyForever", 1000L, "repeatMinutelyForever", 60_000L,
+                        "repeatHourlyForever", 3_600_000L).entrySet()) {
+                    if (sb.fields.containsKey(e.getKey())) {
+                        Value v = sb.fields.get(e.getKey());
+                        interval = v instanceof Value.Lit l && l.value() instanceof Boolean ? e.getValue() : number(v, e.getValue(), -1);
+                    }
+                }
+                if (interval < 0 && sb.fields.keySet().stream().anyMatch(k -> k.startsWith("withInterval") || k.startsWith("repeat") && k.endsWith("Forever"))) {
+                    return null;   // an interval logast could not read
+                }
+                interval = Math.max(interval, 0);
+                if (sb.fields.get("withRepeatCount") instanceof Value.Lit c && c.value() instanceof Number n) {
+                    count = n.longValue();
+                } else if (sb.fields.containsKey("repeatForever") || sb.fields.keySet().stream().anyMatch(k -> k.endsWith("Forever"))) {
+                    count = -1L;
+                } else {
+                    count = 0L;
+                }
+            } else {
+                return null;
+            }
+        } else {
+            return null;
+        }
+        if (interval <= 0 || count != null && count == 0) {
+            return "once at startup" + (delay != null && delay > 0 ? " (after " + Duration.ofMillis(delay).toString().substring(2).toLowerCase() + ")" : "");
+        }
+        String every = "every " + Duration.ofMillis(interval).toString().substring(2).toLowerCase();
+        return count != null && count > 0 ? every + ", " + count + " more time" + (count == 1 ? "" : "s") + " after the first" : every;
+    }
+
+    private static long number(Value v, long unit, long otherwise) {
+        return v instanceof Value.Lit l && l.value() instanceof Number n ? n.longValue() * unit
+                : v instanceof Value.Lit l2 && l2.text() != null && l2.text().matches("\\d+") ? Long.parseLong(l2.text()) * unit : otherwise;
     }
 
     private QuartzTrace() {
@@ -76,14 +141,18 @@ final class QuartzTrace {
             }
         }
         for (Value.Obj trig : new ArrayList<>(t.created)) {
-            if (!(trig.type.equals("CronTriggerFactoryBean") || trig.type.equals("Trigger") && trig.fields.containsKey("withSchedule"))) {
+            if (!(trig.type.equals("CronTriggerFactoryBean") || trig.type.equals("SimpleTriggerFactoryBean") || trig.type.equals("Trigger"))) {
                 continue;
             }
             Value cron = trig.fields.get("cronExpression");
             if (cron == null && trig.fields.get("withSchedule") instanceof Value.Obj sb) {
                 cron = sb.fields.get("cronSchedule");
             }
-            if (!(cron instanceof Value.Lit c) || c.text() == null) {
+            String simple = cron == null ? simple(trig) : null;   // #342: once at startup, or every n
+            if (simple != null) {
+                cron = new Value.Lit(null, null);
+            }
+            if (!(cron instanceof Value.Lit c) || c.text() == null && simple == null) {
                 continue;
             }
             Value.Obj detail = detail(trig.fields.containsKey("jobDetail") ? trig.fields.get("jobDetail") : trig.fields.get("forJob"));
@@ -93,7 +162,9 @@ final class QuartzTrace {
             String name = trig.fields.get("name") instanceof Value.Lit n ? n.text() : null;
             String group = trig.fields.get("group") instanceof Value.Lit g ? g.text() : null;
             if (job == null) {   // #340: kept, with why, instead of dropped: its jobs would read "not known" with no hint
-                out.add(new Run(name, group, c.text(), c.from(), zone, List.of(), whyNoJob(trig, detail)));
+                if (simple == null) {
+                    out.add(new Run(name, group, c.text(), c.from(), zone, List.of(), whyNoJob(trig, detail)));
+                }
                 continue;
             }
             Value.MapV data = trig.fields.get("jobDataMap") instanceof Value.MapV m ? m
@@ -101,7 +172,7 @@ final class QuartzTrace {
             List<Step> steps = new ArrayList<>();
             steps.add(new Step(job, detail.bean, values(data)));
             chain(t, index, listeners, detail, data, steps);
-            out.add(new Run(name, group, c.text(), c.from(), zone, steps));
+            out.add(new Run(name, group, c.text(), c.from(), zone, steps, null, simple));
         }
         if (diag) {
             report(t, ran, listeners, out);
@@ -293,7 +364,11 @@ final class QuartzTrace {
             for (int k = 0; k < n; k++) {
                 Step s = r.steps().get(k);
                 Map<String, String> m = new TreeMap<>();
-                m.put("cron", r.cron());
+                if (r.simple() != null) {
+                    m.put("simple", r.simple());   // #342
+                } else {
+                    m.put("cron", r.cron());
+                }
                 m.put("from", r.cronFrom() != null ? r.cronFrom() : "code");
                 if (r.name() != null) {
                     m.put("name", r.name());
@@ -305,7 +380,7 @@ final class QuartzTrace {
                     m.put("group", r.group());
                 }
                 if (n > 1) {
-                    m.put("chain", r.name() != null ? r.name() : r.cronFrom() != null ? r.cronFrom() : r.cron());
+                    m.put("chain", r.name() != null ? r.name() : r.cronFrom() != null ? r.cronFrom() : r.cron() != null ? r.cron() : r.simple());
                     m.put("position", (k + 1) + " of " + n);
                     if (k > 0) {
                         String prev = r.steps().get(k - 1).job();
