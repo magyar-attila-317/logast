@@ -45,9 +45,36 @@ public final class HelmExtractor implements Extractor {
      * @param rendered a folder of {@code <env>.yaml} manifests rendered elsewhere, instead of the CLI; null to use it
      */
     public HelmExtractor(List<String> envs, List<String> render, Path rendered) {
+        this(envs, render, rendered, "helmfile");
+    }
+
+    /** @param binary the helmfile to run (a test's stand-in) */
+    HelmExtractor(List<String> envs, List<String> render, Path rendered, String binary) {
         this.envs = envs == null ? List.of() : envs;
         this.render = render == null ? List.of() : render;
         this.rendered = rendered;
+        this.binary = binary;
+    }
+
+    private final String binary;
+
+    private List<Deploys.Target> targets;
+    private String helmBinary = "helm";
+
+    /**
+     * #350: read these (declared in repos.yaml, or what the repo's workflows deploy) instead of the folder's helmfile;
+     * {@code helm} the helm to run for a standalone chart (a test's stand-in).
+     */
+    HelmExtractor withTargets(List<Deploys.Target> targets, String helm) {
+        this.targets = targets;
+        if (helm != null) {
+            this.helmBinary = helm;
+        }
+        return this;
+    }
+
+    public HelmExtractor withTargets(List<Deploys.Target> targets) {
+        return withTargets(targets, null);
     }
 
     @Override
@@ -79,6 +106,13 @@ public final class HelmExtractor implements Extractor {
 
     @Override
     public void extract(Path root, FactSink out) {
+        Map<String, Path> charts = charts(root);
+        if (targets != null && rendered == null) {
+            for (Deploys.Target t : targets) {
+                target(root, t, charts, out);
+            }
+            return;
+        }
         Path file = helmfile(root);
         List<String> environments = envs;
         if (environments.isEmpty() && rendered != null) {
@@ -90,7 +124,6 @@ public final class HelmExtractor implements Extractor {
         if (environments.isEmpty()) {
             environments = List.of("default");
         }
-        Map<String, Path> charts = charts(root);
         for (String env : environments) {
             String manifests;
             if (rendered != null) {
@@ -105,17 +138,56 @@ public final class HelmExtractor implements Extractor {
                     problems.add("no helmfile.yaml in " + root + " (or give --rendered)");
                     return;
                 }
-                manifests = helmfile(root, file, env, out);
+                manifests = helmfile(root, file, env, env, Map.of("source", "found"), out);
                 if (manifests == null) {
                     continue;
                 }
             }
-            try {
-                new HelmManifests(env, source -> sourceEvidence(root, charts, source), name -> valuesLine(root, name, rendered))
-                        .withReleaseNamespaces(namespaces).extract(manifests, out);
-            } catch (IOException | RuntimeException e) {
-                problems.add(env + ": the manifests could not be read: " + e.getMessage());
+            manifests(root, env, manifests, charts, out);
+        }
+    }
+
+    private void manifests(Path root, String env, String manifests, Map<String, Path> charts, FactSink out) {
+        try {
+            new HelmManifests(env, source -> sourceEvidence(root, charts, source), name -> valuesLine(root, name, rendered))
+                    .withReleaseNamespaces(namespaces).extract(manifests, out);
+        } catch (IOException | RuntimeException e) {
+            problems.add(env + ": the manifests could not be read: " + e.getMessage());
+        }
+    }
+
+    /** #350: a declared or deployed helmfile (one environment, or each it declares) or standalone chart. */
+    private void target(Path root, Deploys.Target t, Map<String, Path> charts, FactSink out) {
+        Path at = root.resolve(t.path());
+        if (t.tool().equals("helmfile")) {
+            List<String> environments = t.env() != null ? java.util.Collections.singletonList(t.env()) : environments(read(at));
+            if (environments.isEmpty()) {
+                environments = java.util.Collections.singletonList(null);
             }
+            for (String env : environments) {
+                String helmfileEnv = t.env() != null ? t.helmfileEnv() : env;
+                String label = env != null ? env : "default";
+                String manifests = helmfile(root, at, helmfileEnv, label, t.origin(), out);
+                if (manifests != null) {
+                    manifests(root, label, manifests, charts, out);
+                }
+            }
+            return;
+        }
+        String env = t.env() != null ? t.env() : "default";
+        String name = at.getFileName() != null && !t.path().isEmpty() ? at.getFileName().toString() : root.getFileName().toString();
+        List<String> cmd = new ArrayList<>(List.of(helmBinary, "template", name, at.toString()));
+        for (String f : t.files()) {
+            cmd.add("-f");
+            cmd.add(root.resolve(f).toString());
+        }
+        Map<String, Object> attrs = new TreeMap<>(t.origin());
+        attrs.put("chart", t.path().isEmpty() ? "." : t.path());
+        attrs.put("rendered", true);
+        out.node(new Node("release:" + name, "release", env, attrs, Evidence.at(t.path().isEmpty() ? "Chart.yaml" : t.path() + "/Chart.yaml", null)));
+        String manifests = run(root, env, cmd);
+        if (manifests != null) {
+            manifests(root, env, manifests, charts, out);
         }
     }
 
@@ -127,9 +199,19 @@ public final class HelmExtractor implements Extractor {
         }
     }
 
-    /** Lists the releases (all become facts) and renders the local and requested ones; null when helmfile failed. */
-    private String helmfile(Path root, Path file, String env, FactSink out) {
-        String json = run(root, env, List.of("helmfile", "-f", file.toString(), "-e", env, "list", "--output", "json"));
+    /**
+     * Lists the releases (all become facts) and renders the local and requested ones; null when helmfile failed.
+     *
+     * @param helmfileEnv the {@code -e} to pass; null for none (#350: a helmfile of one environment that declares none)
+     * @param origin      #350: where the helmfile came from (declared, deployed, found), on its releases
+     */
+    private String helmfile(Path root, Path file, String helmfileEnv, String env, Map<String, Object> origin, FactSink out) {
+        List<String> list = new ArrayList<>(List.of(binary, "-f", file.toString()));
+        if (helmfileEnv != null) {
+            list.addAll(List.of("-e", helmfileEnv));
+        }
+        list.addAll(List.of("list", "--output", "json"));
+        String json = run(root, env, list);
         if (json == null) {
             return null;
         }
@@ -141,7 +223,7 @@ public final class HelmExtractor implements Extractor {
                 boolean local = chart.startsWith("./") || chart.startsWith("../") || chart.startsWith("/")
                         || Files.isDirectory(file.getParent().resolve(chart));
                 boolean rendered = r.path("enabled").asBoolean(true) && (local || render.contains(name));
-                Map<String, Object> attrs = new TreeMap<>();
+                Map<String, Object> attrs = new TreeMap<>(origin);
                 attrs.put("chart", chart);
                 attrs.put("rendered", rendered);
                 if (!r.path("namespace").asText("").isBlank()) {
@@ -167,7 +249,11 @@ public final class HelmExtractor implements Extractor {
         if (selected.isEmpty()) {
             return "";
         }
-        List<String> cmd = new ArrayList<>(List.of("helmfile", "-f", file.toString(), "-e", env, "template"));
+        List<String> cmd = new ArrayList<>(List.of(binary, "-f", file.toString()));
+        if (helmfileEnv != null) {
+            cmd.addAll(List.of("-e", helmfileEnv));
+        }
+        cmd.add("template");
         for (String s : selected) {
             cmd.add("--selector");
             cmd.add("name=" + s);

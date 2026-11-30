@@ -64,9 +64,17 @@ final class KbExport {
     static RepoExport.Result repo(Path repo, String name, Path outDir, Path cacheDir, Path classpathFile, boolean noBuilds,
                                   Export.FlywayOptions flyway, List<String> envs, List<String> helmRender,
                                   java.util.function.Function<Path, Export.Analysed> analysed, boolean codeLevel) throws IOException {
+        return repo(repo, name, outDir, cacheDir, classpathFile, noBuilds, flyway, envs, helmRender, analysed, codeLevel, null);
+    }
+
+    /** @param deploys #350: what repos.yaml (or {@code export --deploy}) declares the repo deploys; null: nothing */
+    static RepoExport.Result repo(Path repo, String name, Path outDir, Path cacheDir, Path classpathFile, boolean noBuilds,
+                                  Export.FlywayOptions flyway, List<String> envs, List<String> helmRender,
+                                  java.util.function.Function<Path, Export.Analysed> analysed, boolean codeLevel,
+                                  dev.logast.export.Deploys deploys) throws IOException {
         Path r = repo.toAbsolutePath().normalize();
         RepoExport.Options opts = new RepoExport.Options(root -> classpath(root, cacheDir.resolve(slug(r, root)), classpathFile, noBuilds),
-                flyway, envs, helmRender, analysed).withCodeLevel(codeLevel);
+                flyway, envs, helmRender, analysed).withCodeLevel(codeLevel).withDeploys(deploys);
         return RepoExport.export(r, name, McpCmd.build(), opts, outDir);
     }
 

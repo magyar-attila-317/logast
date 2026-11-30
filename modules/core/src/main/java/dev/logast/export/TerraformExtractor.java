@@ -46,6 +46,24 @@ public final class TerraformExtractor implements Extractor {
         this(useTerragrunt, binary());
     }
 
+    private List<Deploys.Target> targets;
+    private java.util.function.Predicate<String> ignored = p -> false;
+
+    /**
+     * #350: read these (declared in repos.yaml, or what the repo's workflows deploy) instead of what is found; a plain
+     * root module is read only so, found ones are listed as candidates.
+     */
+    public TerraformExtractor withTargets(List<Deploys.Target> targets) {
+        this.targets = targets;
+        return this;
+    }
+
+    /** #350: paths ({@code ignore:} in repos.yaml) left out of what is found. */
+    public TerraformExtractor ignoring(java.util.function.Predicate<String> ignored) {
+        this.ignored = ignored;
+        return this;
+    }
+
     /** @param terragrunt the terragrunt binary to run */
     TerraformExtractor(boolean useTerragrunt, String terragrunt) {
         this.useTerragrunt = useTerragrunt;
@@ -187,9 +205,59 @@ public final class TerraformExtractor implements Extractor {
         }
     }
 
-    /** Whether the repo has Terragrunt units. */
+    /** Whether the repo has Terragrunt units or (#348) plain Terraform root modules. */
     public static boolean applies(Path root) {
-        return !units(root).isEmpty();
+        return !units(root).isEmpty() || !plainRoots(root).isEmpty();
+    }
+
+    private static final Pattern ROOT_BLOCK = Pattern.compile("(?m)^\\s*(provider\\s+\"|backend\\s+\")");
+
+    /**
+     * #348: folders of plain Terraform that are a root module: a {@code provider} or {@code backend} block in their
+     * {@code .tf} files, not a module a Terragrunt unit or another root calls, not inside a cache or vendored folder.
+     */
+    static List<Path> plainRoots(Path root) {
+        List<Path> dirs;
+        try (Stream<Path> s = Files.walk(root)) {
+            dirs = s.filter(p -> p.getFileName().toString().endsWith(".tf") && Files.isRegularFile(p))
+                    .filter(p -> root.relativize(p).toString().split("/").length > 0 && java.util.Arrays.stream(root.relativize(p).toString().split("/"))
+                            .noneMatch(seg -> seg.equals(".terraform") || seg.equals(".terragrunt-cache") || seg.equals("node_modules")
+                                    || seg.equals(".git")))
+                    .filter(p -> ROOT_BLOCK.matcher(read(p)).find())
+                    .map(Path::getParent).distinct().sorted().toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        if (dirs.isEmpty()) {
+            return dirs;
+        }
+        java.util.Set<Path> called = new java.util.HashSet<>();
+        for (Path unit : units(root)) {   // a Terragrunt unit's module is read through the unit
+            Matcher m = Pattern.compile("source\\s*=\\s*\"([^\"]+)\"").matcher(read(unit));
+            if (m.find()) {
+                Path mod = module(root, unit, m.group(1));
+                if (mod != null) {
+                    called.add(mod.toAbsolutePath().normalize());
+                }
+            }
+        }
+        for (Path d : dirs) {   // a local module another root calls is read through that root
+            for (Path f : tfFiles(d)) {
+                Matcher m = Pattern.compile("(?s)\\bmodule\\s+\"[^\"]+\"\\s*\\{[^}]*?\\bsource\\s*=\\s*\"(\\.{1,2}/[^\"]+)\"").matcher(read(f));
+                while (m.find()) {
+                    called.add(d.resolve(m.group(1)).toAbsolutePath().normalize());
+                }
+            }
+        }
+        return dirs.stream().filter(d -> !called.contains(d.toAbsolutePath().normalize())).toList();
+    }
+
+    private static List<Path> tfFiles(Path dir) {
+        try (Stream<Path> s = Files.list(dir)) {
+            return s.filter(f -> f.getFileName().toString().endsWith(".tf")).sorted().toList();
+        } catch (IOException e) {
+            return List.of();
+        }
     }
 
     /** Every {@code terragrunt.hcl} with a {@code terraform} block (a unit, not a file others include). */
@@ -229,10 +297,45 @@ public final class TerraformExtractor implements Extractor {
 
     @Override
     public void extract(Path root, FactSink out) {
-        List<Path> units = units(root);
+        if (targets != null) {
+            extractTargets(root, out);
+            return;
+        }
+        List<Path> units = units(root).stream().filter(u -> !ignored.test(rel(root, u))).toList();
+        extractUnits(root, units, unit -> env(root, unit), Map.of("source", "found"), out);
+        for (Path dir : plainRoots(root)) {   // #350: a plain root module is read when declared or deployed, never on a guess
+            if (!ignored.test(rel(root, dir))) {
+                problems.add((rel(root, dir).isEmpty() ? "." : rel(root, dir)) + ": Terraform root module not declared or deployed by a "
+                        + "workflow: not read (declare it under deploy: in repos.yaml, or ignore: it)");
+            }
+        }
+    }
+
+    /** #350: the declared or deployed roots and Terragrunt folders, each with its environment and var files. */
+    private void extractTargets(Path root, FactSink out) {
+        Map<String, Long> envsPerDir = targets.stream().filter(t -> t.tool().equals("terraform"))
+                .collect(java.util.stream.Collectors.groupingBy(Deploys.Target::path, java.util.stream.Collectors.counting()));
+        for (Deploys.Target t : targets) {
+            if (t.tool().equals("terragrunt")) {
+                Path dir = root.resolve(t.path()).toAbsolutePath().normalize();
+                List<Path> units = units(root).stream().filter(u -> u.getParent().toAbsolutePath().normalize().startsWith(dir)).toList();
+                extractUnits(root, units, unit -> t.env() != null ? t.env() : env(root, unit), t.origin(), out);
+                continue;
+            }
+            Path dir = root.resolve(t.path());
+            try {
+                plainRoot(root, dir, t, envsPerDir.getOrDefault(t.path(), 1L) > 1, out);
+            } catch (IOException | RuntimeException e) {
+                problems.add(rel(root, dir) + ": " + e.getMessage());
+            }
+        }
+    }
+
+    private void extractUnits(Path root, List<Path> units, java.util.function.Function<Path, String> envOf, Map<String, Object> origin,
+                              FactSink out) {
         // #185: the renders (each a terragrunt process) run side by side, with progress; the facts are written in order
         Map<Path, java.util.concurrent.Future<Map<String, Object>>> renders = new LinkedHashMap<>();
-        var pool = useTerragrunt ? java.util.concurrent.Executors.newFixedThreadPool(threads()) : null;
+        var pool = useTerragrunt && !units.isEmpty() ? java.util.concurrent.Executors.newFixedThreadPool(threads()) : null;
         if (pool != null) {
             for (Path unit : units) {
                 renders.put(unit, pool.submit(() -> render(unit)));
@@ -241,7 +344,7 @@ public final class TerraformExtractor implements Extractor {
         }
         int done = 0;
         for (Path unit : units) {
-            String env = env(root, unit);
+            String env = envOf.apply(unit);
             try {
                 Map<String, Object> rendered = null;
                 if (pool != null) {
@@ -255,15 +358,46 @@ public final class TerraformExtractor implements Extractor {
                         problems.add(rel(root, unit) + ": " + e.getCause());
                     }
                 }
-                unit(root, unit, env, rendered, out);
+                unit(root, unit, env, rendered, origin, out);
             } catch (IOException | RuntimeException e) {
                 problems.add(rel(root, unit) + ": " + e.getMessage());
             }
         }
     }
 
+    /**
+     * #348: a plain root module: variables from their defaults, {@code terraform.tfvars}, {@code *.auto.tfvars}, then
+     * (#350) the target's var files in order, as {@code terraform -var-file} applies them.
+     *
+     * @param perEnv the same folder is read for several environments: each its own unit
+     */
+    private void plainRoot(Path root, Path dir, Deploys.Target t, boolean perEnv, FactSink out) throws IOException {
+        String env = t.env();
+        Map<String, Object> inputs = new LinkedHashMap<>();
+        List<Path> tfvars = new ArrayList<>();
+        if (Files.isRegularFile(dir.resolve("terraform.tfvars"))) {
+            tfvars.add(dir.resolve("terraform.tfvars"));
+        }
+        try (Stream<Path> s = Files.list(dir)) {
+            s.filter(f -> f.getFileName().toString().endsWith(".auto.tfvars")).sorted().forEach(tfvars::add);
+        }
+        t.files().forEach(f -> tfvars.add(root.resolve(f)));
+        for (Path f : tfvars) {
+            inputs.putAll(parse(read(f), Map.of()));
+        }
+        String unitId = "tf-unit:" + rel(root, dir) + (perEnv && env != null ? "@" + env : "");
+        Map<String, Object> ua = new TreeMap<>(t.origin());
+        ua.put("layout", "terraform");
+        ua.put("module", rel(root, dir));
+        if (env != null) {
+            ua.put("env", env);
+        }
+        out.node(new Node(unitId, "tf-unit", env, ua, Evidence.at(rel(root, dir), null)));
+        module(root, dir, inputs, env, unitId, 0, out);
+    }
+
     @SuppressWarnings("unchecked")
-    private void unit(Path root, Path unit, String env, Map<String, Object> rendered, FactSink out) throws IOException {
+    private void unit(Path root, Path unit, String env, Map<String, Object> rendered, Map<String, Object> origin, FactSink out) throws IOException {
         Map<String, Object> inputs = new LinkedHashMap<>();
         String source;
         String inputsFrom;
@@ -290,7 +424,7 @@ public final class TerraformExtractor implements Extractor {
         }
         Path module = module(root, unit, source);
         String unitId = "tf-unit:" + rel(root, unit.getParent());
-        Map<String, Object> ua = new TreeMap<>();
+        Map<String, Object> ua = new TreeMap<>(origin);
         ua.put("env", env);
         ua.put("inputsFrom", inputsFrom);
         if (module != null) {
@@ -333,6 +467,10 @@ public final class TerraformExtractor implements Extractor {
             for (var block : type.getValue().entrySet()) {
                 Map<String, Object> body = block.getValue() instanceof Map<?, ?> b ? (Map<String, Object>) b : Map.of();
                 Evidence at = blockLine(root, files, "resource", type.getKey(), block.getKey());
+                if (type.getKey().equals("splunk_saved_searches")) {   // #348: an alert: what it searches, when, what it does
+                    alert(block.getKey(), body, vars, env, unitId, at, out);
+                    continue;
+                }
                 String name = known(body.get("name")) ? String.valueOf(body.get("name")) : block.getKey();
                 if (type.getKey().equals("azurerm_key_vault_secret")) {
                     String vault = vaultName(String.valueOf(body.get("key_vault_id")), resources, data);
@@ -371,7 +509,7 @@ public final class TerraformExtractor implements Extractor {
                 out.edge(Edge.extracted(unitId, "defines", id, null, at).inEnv(env));
             }
         }
-        if (depth == 0 && parsed.get("module") instanceof Map<?, ?> modules) {   // one level of local submodules
+        if (depth < 3 && parsed.get("module") instanceof Map<?, ?> modules) {   // local submodules (#348: a module per alert, calling a shared one)
             for (var m : ((Map<String, Object>) modules).entrySet()) {
                 if (!(m.getValue() instanceof Map<?, ?> body)) {
                     continue;
@@ -410,6 +548,75 @@ public final class TerraformExtractor implements Extractor {
         Map<String, Object> out = new TreeMap<>();
         tags.forEach((k, v) -> out.put(k, v == null ? null : dev.logast.facts.Secrets.clean(k, String.valueOf(v))));
         return out;
+    }
+
+    /** A resource attribute: as hcl4j evaluated it, else (#348) the module input a {@code var.x} names. */
+    private static Object value(Map<String, Object> body, String key, Map<String, Object> vars) {
+        Object v = body.get(key);
+        if (v != null && String.valueOf(v).matches("^var\\.[A-Za-z0-9_-]+$")) {
+            return vars.get(String.valueOf(v).substring(4));
+        }
+        return v;
+    }
+
+    private static final Pattern SPL_FIELD = Pattern.compile("(?<![|\\w])([A-Za-z_][A-Za-z0-9_.]*)=(\"([^\"]*)\"|[^\\s|\"]+)");
+
+    /**
+     * #348: a Splunk saved search: {@code alert:splunk:<name>} with its schedule (a cron, so schedule() and runs()
+     * answer for it), the search, the {@code field=value} terms of its base search (index, service, …: what the KB links
+     * it to), whether it is disabled, its description, actions and app.
+     */
+    @SuppressWarnings("unchecked")
+    private void alert(String label, Map<String, Object> body, Map<String, Object> vars, String env, String unitId, Evidence at,
+                       FactSink out) {
+        Object nameV = value(body, "name", vars);
+        String name = known(nameV) ? String.valueOf(nameV) : label;
+        Map<String, Object> attrs = new TreeMap<>();
+        attrs.put("type", "splunk_saved_searches");
+        Object cron = value(body, "cron_schedule", vars);
+        if (known(cron)) {
+            attrs.put("schedule", String.valueOf(cron));
+            attrs.put("scheduleFormat", "unix");
+        }
+        Object search = value(body, "search", vars);
+        if (search != null && !String.valueOf(search).isBlank()) {
+            String spl = String.valueOf(search).strip();
+            attrs.put("search", dev.logast.facts.Secrets.clean("search", spl));
+            String base = spl.contains("|") ? spl.substring(0, spl.indexOf('|')) : spl;
+            Map<String, String> fields = new TreeMap<>();
+            Matcher m = SPL_FIELD.matcher(base);
+            while (m.find()) {
+                fields.putIfAbsent(m.group(1), m.group(3) != null ? m.group(3) : m.group(2));
+            }
+            if (!fields.isEmpty()) {
+                attrs.put("fields", fields);
+            }
+        }
+        Object disabled = value(body, "disabled", vars);
+        if (disabled instanceof Boolean b) {
+            attrs.put("disabled", b);
+        } else if (known(disabled)) {
+            attrs.put("disabled", Boolean.parseBoolean(String.valueOf(disabled)));
+        }
+        Object description = value(body, "description", vars);
+        if (known(description)) {
+            attrs.put("description", String.valueOf(description));
+        }
+        Object actions = vars.get("actions") instanceof List<?> l ? l : value(body, "actions", vars);
+        if (actions instanceof List<?> l && !l.isEmpty()) {
+            attrs.put("actions", l.stream().map(String::valueOf).toList());
+        } else if (known(actions)) {
+            attrs.put("actions", List.of(String.valueOf(actions).split("\\s*,\\s*")));
+        }
+        Object app = body.get("acl") instanceof Map<?, ?> acl ? acl.get("app") : body.get("acl") instanceof List<?> acls && !acls.isEmpty()
+                && acls.getFirst() instanceof Map<?, ?> acl0 ? acl0.get("app") : null;
+        app = app != null && String.valueOf(app).matches("^var\\.[A-Za-z0-9_-]+$") ? vars.get(String.valueOf(app).substring(4)) : app;
+        if (known(app)) {
+            attrs.put("app", String.valueOf(app));
+        }
+        String id = "alert:splunk:" + name;
+        out.node(new Node(id, "alert", env, attrs, at));
+        out.edge(Edge.extracted(unitId, "defines", id, null, at).inEnv(env));
     }
 
     /** A value hcl4j evaluated: not null, not a reference or a type it left as an object. */

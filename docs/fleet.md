@@ -267,6 +267,55 @@ repos:
 - Service developers register a clone of the fleet repo (`logast fleet create <name> --dir <clone>`) and join it; the
   README says how. Extending the fleet by its git URL and listing a GitHub org: #146; rolling out: [below](#rolling-out-the-policy-236).
 
+### What a repo deploys
+
+Which helmfiles, charts and Terraform a repo deploys, and to which environment, comes from evidence, never from a file's
+name (#350). In this order:
+
+1. **Declared**: the repo's entry in `repos.yaml` (always wins for that tool family: Helm or Terraform).
+2. **Deployed**: what its GitHub workflows run: `helmfile … apply|sync|deploy|diff|template` (`-f`, `-e`),
+   `helm upgrade|install` of a chart in the repo (`-f` values), `terraform apply|plan` (`-chdir`, `-var-file`),
+   `terragrunt [run-all] apply|plan` (`--working-dir`), from the step's `working-directory` and `cd`, over the job's
+   matrix and the workflow's choice inputs. The environment is the command's `-e`, else the job's `environment:`. A path
+   made only at run time is said on the fleet line, not guessed.
+3. **Found**: a folder's `helmfile.yaml` and Terragrunt units are read as before. Anything else that only looks like a
+   deployment (`helmfile-prod.yaml`, `helmfile-example.yml`, a folder with a `provider` block) is listed on the fleet
+   line, not read: declare it, or `ignore:` it.
+
+```yaml
+repos:
+  - url: git@github.com:org/k8s.git
+    deploy:
+      - helmfile: helmfile.yaml            # helmfile -f helmfile.yaml -e <env>
+        envs: [prod, ppe, rtl]
+      - helmfile: helmfile-{env}.yaml      # a helmfile per environment (-e only if it declares the environment)
+        envs: [prod, ppe, rtl]
+      - helm: charts/orders                # a standalone chart: helm template -f values.yaml -f values-prod.yaml
+        values: [values.yaml, "values-{env}.yaml"]
+        envs: [prod, ppe]
+    ignore: ["docs/**", "**/*-example.y*ml"]
+
+  - url: git@github.com:org/observability.git
+    deploy:
+      - terraform: splunk/alerts/*/terraform
+        varFiles: [common.tfvars, "{env}.tfvars"]
+        envs: [prod, ppe]
+      - terragrunt: live/{env}/**          # every unit under live/<env>; the folder is the environment
+```
+
+- Paths are from the repo's root and take wildcards: `*` and `?` within a name, `**` across folders. `{env}` is filled
+  from `envs:` (or `env:`); without them, the folder it matches is the environment. Inside `[…]` quote a value with
+  `{env}` (YAML reads `{` there as a map).
+- `values` are from the chart's folder, `varFiles` from the root module's, applied in order (later wins). A declared
+  file that is missing, or a pattern that matches nothing, is said on the fleet line; that environment is not read.
+- Every `release` and `tf-unit` fact says where it came from: `source` (`declared`, `deployed`, `found`) and `via`
+  (`repos.yaml`, or the workflow, job and line).
+- A changed declaration exports the repo again. For one repo outside a fleet: `logast export <repo> --out-dir <dir>
+  --deploy <file>`, the file holding `deploy:` and `ignore:` as above.
+- A render of 10k+ lines is fine: it is read into facts per resource (workloads, jobs, services, topics, secrets), not
+  kept as text. What fails is a render the tool can't do there (a remote chart repo out of reach, values encrypted for
+  a key it has not): the fleet line names the file and the tool's last error.
+
 ## Rolling out the policy (#236)
 
 The fleet repo says what the policy is; each service repo says whether it takes part and which policy version it runs.

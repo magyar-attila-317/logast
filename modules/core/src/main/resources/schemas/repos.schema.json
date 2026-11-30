@@ -52,6 +52,117 @@
                     "orchestration.job_definition"
                   ]
                 ]
+              },
+              "deploy": {
+                "type": "array",
+                "description": "#350: what the repo deploys, when its workflows don't show it; this wins over what logast finds. Paths from the repo's root take wildcards (*, **, ?) and {env}: filled from envs, or, without them, the folder it matches is the environment. Quote {env} inside [...] lists.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "helmfile": {
+                      "type": "string",
+                      "description": "A helmfile: helmfile -f <file> [-e <env>]",
+                      "examples": [
+                        "helmfile.yaml",
+                        "helmfile-{env}.yaml"
+                      ]
+                    },
+                    "helm": {
+                      "type": "string",
+                      "description": "A standalone chart folder: helm template with its values files",
+                      "examples": [
+                        "charts/orders"
+                      ]
+                    },
+                    "terraform": {
+                      "type": "string",
+                      "description": "A Terraform root module folder",
+                      "examples": [
+                        "splunk/alerts/*/terraform"
+                      ]
+                    },
+                    "terragrunt": {
+                      "type": "string",
+                      "description": "A folder of Terragrunt units (every unit under it)",
+                      "examples": [
+                        "live/{env}/**"
+                      ]
+                    },
+                    "envs": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The environments it deploys"
+                    },
+                    "env": {
+                      "type": "string",
+                      "description": "The one environment it deploys"
+                    },
+                    "values": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "helm: values files from the chart's folder, in order (later wins)",
+                      "examples": [
+                        [
+                          "values.yaml",
+                          "values-{env}.yaml"
+                        ]
+                      ]
+                    },
+                    "varFiles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "terraform: var files from the root module's folder, in order (later wins)",
+                      "examples": [
+                        [
+                          "common.tfvars",
+                          "{env}.tfvars"
+                        ]
+                      ]
+                    }
+                  },
+                  "oneOf": [
+                    {
+                      "required": [
+                        "helmfile"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "helm"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "terraform"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "terragrunt"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "ignore": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "#350: paths (wildcards) whose helmfiles and Terraform logast neither reads nor lists",
+                "examples": [
+                  [
+                    "docs/**",
+                    "**/*-example.y*ml"
+                  ]
+                ]
               }
             },
             "required": [

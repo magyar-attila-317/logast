@@ -141,6 +141,51 @@ final class Identity {
         return out;
     }
 
+    /** The search fields that name the service a log line comes from, in the order they are tried. */
+    private static final List<String> SERVICE_FIELDS = List.of("service", "service_name", "app", "application", "appname");
+
+    /**
+     * #348: an alert watches the service its search names: a field of its base search ({@code service="orders-service"})
+     * equal to a service's name, its application name ({@code spring.application.name}) or the repo it is built from. Only
+     * when exactly one service matches.
+     */
+    static List<Map.Entry<Edge, KnowledgeBase.Fact<Node>>> alertWatches(List<KnowledgeBase.Fact<Node>> nodes,
+                                                                       Map<String, List<KnowledgeBase.Fact<Edge>>> out) {
+        Map<String, java.util.Set<String>> byName = new HashMap<>();
+        for (KnowledgeBase.Fact<Node> n : nodes) {
+            Node s = n.fact();
+            if (s.kind().equals("service")) {
+                byName.computeIfAbsent(s.id().substring("service:".length()).toLowerCase(java.util.Locale.ROOT), k -> new java.util.TreeSet<>()).add(s.id());
+                if (s.attrs().get("application") != null) {
+                    byName.computeIfAbsent(String.valueOf(s.attrs().get("application")).toLowerCase(java.util.Locale.ROOT), k -> new java.util.TreeSet<>()).add(s.id());
+                }
+            } else if (s.kind().equals("repo")) {
+                for (var e : out.getOrDefault(s.id(), List.of())) {
+                    if (e.fact().kind().equals("has") && e.fact().to().startsWith("service:")) {
+                        byName.computeIfAbsent(s.id().substring("repo:".length()).toLowerCase(java.util.Locale.ROOT), k -> new java.util.TreeSet<>()).add(e.fact().to());
+                    }
+                }
+            }
+        }
+        List<Map.Entry<Edge, KnowledgeBase.Fact<Node>>> result = new ArrayList<>();
+        for (KnowledgeBase.Fact<Node> n : nodes) {
+            Node a = n.fact();
+            if (!a.kind().equals("alert") || !(a.attrs().get("fields") instanceof Map<?, ?> fields)) {
+                continue;
+            }
+            for (String f : SERVICE_FIELDS) {
+                Object v = fields.get(f);
+                java.util.Set<String> match = v == null ? null : byName.get(String.valueOf(v).toLowerCase(java.util.Locale.ROOT));
+                if (match != null && match.size() == 1) {
+                    result.add(Map.entry(new Edge(a.id(), "watches", match.iterator().next(), a.env(), Map.of("field", f + "=" + v),
+                            Provenance.INFERRED, 0.85, "identity:alert-" + f, null, a.evidence()), n));
+                    break;
+                }
+            }
+        }
+        return result;
+    }
+
     static Edge edge(Link l) {
         return new Edge(l.service(), "deployed-as", l.workload(), l.env(), Map.of(), Provenance.INFERRED, l.confidence(),
                 "identity:" + l.via(), null, l.workloadFact().fact().evidence());

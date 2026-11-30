@@ -339,6 +339,13 @@ final class Fleet implements Callable<Integer> {
             }
         }
         kbExport.repoRows = asked;
+        Map<String, dev.logast.export.Deploys> deploys = new java.util.TreeMap<>();   // #350
+        for (FleetRepos.Repo r : FleetRepos.list(dir)) {
+            if (!r.deploys().isEmpty()) {
+                deploys.put(r.name(), r.deploys());
+            }
+        }
+        kbExport.repoDeploys = deploys;
         for (String t : FleetKnowledgeBase.neededRows(dir.resolve("kb"))) {   // #215: what the fleet's mappings say they need
             if (!rows.contains(t)) {
                 rows.add(t);

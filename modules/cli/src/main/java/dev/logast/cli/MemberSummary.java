@@ -48,7 +48,8 @@ final class MemberSummary {
             parts.add("TypeORM");
         }
         if (has(roots, "terraform")) {
-            parts.add(with("Terraform", c == null ? List.of() : List.of(n(c.nodes("resource"), "resource"), n(c.nodes("secret"), "secret"))));
+            parts.add(with("Terraform", c == null ? List.of() : List.of(n(c.nodes("resource"), "resource"), n(c.nodes("secret"), "secret"),
+                    n(c.nodes("alert"), "alert"))));   // #348
         }
         if (has(roots, "workflows")) {
             parts.add(with("workflows", c == null ? List.of() : List.of(n(c.nodes("workflow"), "workflow"))));

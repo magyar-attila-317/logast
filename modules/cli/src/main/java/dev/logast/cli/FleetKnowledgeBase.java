@@ -78,6 +78,9 @@ final class FleetKnowledgeBase {
     /** #216: the f.rows each repo of repos.yaml asks for ({@code f.rows:}): repo name → tables. */
     Map<String, List<String>> repoRows = Map.of();
 
+    /** #350: what each repo of repos.yaml declares it deploys ({@code deploy:}, {@code ignore:}): repo name → declaration. */
+    Map<String, dev.logast.export.Deploys> repoDeploys = Map.of();
+
     /** A member's Flyway options: --f.flyway's, with the f.rows repos.yaml asks of it (which run its migrations alone too). */
     dev.logast.export.Export.FlywayOptions flywayOptions(String member) {
         List<String> own = repoRows.getOrDefault(member, List.of());
@@ -90,7 +93,9 @@ final class FleetKnowledgeBase {
     }
 
     private String kbOptions(String member) throws IOException {
-        return KbExport.optionsKey(McpCmd.build(), flywayOptions(member), f.classpathFile, f.noBuilds);   // a new logast build re-exports
+        String deploy = repoDeploys.getOrDefault(member, dev.logast.export.Deploys.NONE).key();   // #350: a changed declaration re-exports
+        return KbExport.optionsKey(McpCmd.build(), flywayOptions(member), f.classpathFile, f.noBuilds)   // a new logast build re-exports
+                + (deploy.isEmpty() ? "" : "; " + deploy);
     }
 
     /** One member's facts into {@code kb/<member>/}, unless its commit and the options are those of its last export. */
@@ -172,7 +177,8 @@ final class FleetKnowledgeBase {
             Path ar = analysedRoot == null ? null : analysedRoot.toAbsolutePath().normalize();
             dev.logast.export.RepoExport.Result r = KbExport.repo(root, name, out, dir.resolve(".cache/kb-classpath").resolve(name),
                     f.classpathFile, f.noBuilds, fly, List.of(), List.of(),
-                    rootDir -> analysed != null && rootDir.toAbsolutePath().normalize().equals(ar) ? analysed : null);
+                    rootDir -> analysed != null && rootDir.toAbsolutePath().normalize().equals(ar) ? analysed : null, false,
+                    repoDeploys.getOrDefault(name, dev.logast.export.Deploys.NONE));
             String files = "knowledge base: " + r.files().size() + " facts file(s)";
             if (r.problems().isEmpty()) {
                 // #205: what its migrations needed from other repos goes into the stamp: a change of that exports it again

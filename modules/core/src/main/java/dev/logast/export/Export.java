@@ -152,8 +152,14 @@ public final class Export {
     /** #182: {@code rootPrefix} the helmfile's folder in the repo; {@code repoFacts} also the repo's workflows. */
     public static List<String> helm(Path root, String repo, String version, List<String> envs, List<String> render, Path rendered,
                                     Writer out, String rootPrefix, boolean repoFacts) throws IOException {
+        return helm(root, repo, version, envs, render, rendered, out, rootPrefix, repoFacts, null);
+    }
+
+    /** #350: {@code targets} the declared or deployed helmfiles and charts (null: the folder's helmfile). */
+    public static List<String> helm(Path root, String repo, String version, List<String> envs, List<String> render, Path rendered,
+                                    Writer out, String rootPrefix, boolean repoFacts, List<Deploys.Target> targets) throws IOException {
         Path r = root.toAbsolutePath().normalize();
-        HelmExtractor hx = new HelmExtractor(envs, render, rendered);
+        HelmExtractor hx = new HelmExtractor(envs, render, rendered).withTargets(targets);
         try (FactWriter fw = new FactWriter(out, Header.of(HelmExtractor.ID, version, repo != null ? repo : NamedFleet.serviceName(r),
                 NamedFleet.commit(r)))) {
             dev.logast.facts.FactSink w = dev.logast.facts.FactSinks.rooted(fw, rootPrefix);
@@ -173,8 +179,14 @@ public final class Export {
 
     /** #182: {@code repoFacts} also the repo's workflows. */
     public static List<String> terraform(Path root, String repo, String version, Writer out, boolean repoFacts) throws IOException {
+        return terraform(root, repo, version, out, repoFacts, null, p -> false);
+    }
+
+    /** #350: {@code targets} the declared or deployed roots (null: what is found), {@code ignored} paths left out of it. */
+    public static List<String> terraform(Path root, String repo, String version, Writer out, boolean repoFacts,
+                                         List<Deploys.Target> targets, java.util.function.Predicate<String> ignored) throws IOException {
         Path r = root.toAbsolutePath().normalize();
-        TerraformExtractor tx = new TerraformExtractor();
+        TerraformExtractor tx = new TerraformExtractor().withTargets(targets).ignoring(ignored);
         try (FactWriter w = new FactWriter(out, Header.of(TerraformExtractor.ID, version, repo != null ? repo : NamedFleet.serviceName(r),
                 NamedFleet.commit(r)))) {
             tx.extract(r, w);

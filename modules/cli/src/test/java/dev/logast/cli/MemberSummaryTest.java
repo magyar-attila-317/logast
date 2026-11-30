@@ -51,6 +51,22 @@ class MemberSummaryTest {
                 .isEqualTo("Java: 2 endpoints, 1 job, 2 tables, 1 topic/queue · workflows: 1 workflow · Flyway ran: 1 table in 2 environments");
     }
 
+    /** #348: a plain Terraform root module (no Terragrunt) is read, and its alerts are counted. */
+    @Test
+    void plainTerraformAndItsAlerts() throws IOException {
+        Path repo = tmp.resolve("monitoring");
+        Files.createDirectories(repo.resolve("alerts"));
+        Files.writeString(repo.resolve("alerts/providers.tf"), "provider \"splunk\" {\n  url = var.url\n}\n");
+        assertThat(MemberSummary.of(repo, null)).isEqualTo("Terraform");
+        Path facts = Files.createDirectories(tmp.resolve("kb/monitoring"));
+        Evidence at = Evidence.at("alerts/main.tf", 1);
+        try (Writer w = Files.newBufferedWriter(facts.resolve("repo.terraform.jsonl")); FactWriter out = new FactWriter(w, Header.of("terraform", "test", "monitoring", "abc"))) {
+            out.node(new Node("alert:splunk:Orders - No feed", "alert", "prod", Map.of(), at));
+            out.node(new Node("alert:splunk:Orders - Errors", "alert", "ppe", Map.of(), at));
+        }
+        assertThat(MemberSummary.of(repo, facts)).isEqualTo("Terraform: 2 alerts");
+    }
+
     @Test
     void aRepoWithNothingLogastReads() throws IOException {
         Path repo = Files.createDirectories(tmp.resolve("notes"));

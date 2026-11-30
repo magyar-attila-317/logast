@@ -101,7 +101,9 @@ public final class KnowledgeBase {
             in.computeIfAbsent(fe.fact().to(), k -> new ArrayList<>()).add(fe);
         }
         ambiguous.addAll(r.getValue());
-        for (var pr : Identity.profileRuns(nodes(), r.getKey())) {   // #211: the workload that starts a profile's job
+        List<Map.Entry<Edge, Fact<Node>>> inferred = new ArrayList<>(Identity.profileRuns(nodes(), r.getKey()));   // #211
+        inferred.addAll(Identity.alertWatches(nodes(), out));   // #348: the service an alert's search names
+        for (var pr : inferred) {
             Edge edge = decide(pr.getKey(), pr.getValue().header());
             if (edge == null) {
                 continue;

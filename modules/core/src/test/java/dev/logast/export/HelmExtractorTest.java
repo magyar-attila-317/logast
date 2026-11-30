@@ -239,6 +239,119 @@ class HelmExtractorTest {
         return root;
     }
 
+    private Path fake(String name, String script, Path calls, Path root) throws IOException {
+        Path fake = tmp.resolve(name);
+        Files.writeString(fake, script.replace("CALLS", calls.toString()).replace("RENDERED", root.resolve("rendered").toString()));
+        fake.toFile().setExecutable(true);
+        return fake;
+    }
+
+    /**
+     * #350: a helmfile per environment is read because repos.yaml says so ({@code helmfile-{env}.yaml}), not because of
+     * its name: without the declaration it is only listed, like a {@code helmfile-example.yml}. {@code -e} is passed
+     * only to the file that declares that environment.
+     */
+    @Test
+    void aHelmfilePerEnvironmentIsReadWhenDeclared() throws IOException, InterruptedException {
+        org.junit.jupiter.api.Assumptions.assumeTrue(Files.isExecutable(Path.of("/bin/sh")), "needs a POSIX shell");
+        Path root = repo();
+        Files.delete(root.resolve("helmfile.yaml"));
+        Files.writeString(root.resolve("helmfile-dev.yaml"), "releases:\n  - name: platform\n    chart: ./charts/platform\n");
+        Files.writeString(root.resolve("helmfile-prod.yaml"), "environments:\n  prod:\n    values: [values/prod/common.yaml]\n"
+                + "releases:\n  - name: platform\n    chart: ./charts/platform\n");
+        Files.writeString(root.resolve("helmfile-example.yml"), "releases:\n  - name: demo\n    chart: ./charts/platform\n");
+
+        List<String> found = new ArrayList<>();
+        assertThat(RepoExport.roots(root, Deploys.NONE, found)).noneMatch(r -> r.kind().equals("helm"));
+        assertThat(found).as("listed, not read").anyMatch(p -> p.startsWith("helmfile-dev.yaml: helmfile not declared"))
+                .anyMatch(p -> p.startsWith("helmfile-example.yml: helmfile not declared"));
+
+        List<String> problems = new ArrayList<>();
+        Deploys d = new Deploys(List.of(new Deploys.Entry("helmfile", "helmfile-{env}.yaml", List.of("dev", "prod"), List.of())), List.of());
+        List<RepoExport.Root> roots = RepoExport.roots(root, d, problems);
+        assertThat(problems).as("a declaration: nothing else of Helm is listed").isEmpty();
+        List<Deploys.Target> targets = roots.stream().filter(r -> r.kind().equals("helm")).findFirst().orElseThrow().targets();
+        assertThat(targets).extracting(t -> t.path() + " " + t.env() + " " + t.helmfileEnv())
+                .containsExactly("helmfile-dev.yaml dev null", "helmfile-prod.yaml prod prod");
+
+        Path calls = tmp.resolve("calls.txt");
+        Path helmfile = fake("helmfile", """
+                #!/bin/sh
+                echo "$*" >> CALLS
+                name=$(basename "$2"); env=${name#helmfile-}; env=${env%.yaml}
+                case "$*" in
+                  *" list "*) echo '[{"name":"platform","chart":"./charts/platform","namespace":"shop","enabled":true}]' ;;
+                  *template*) cat "RENDERED/$env.yaml" ;;
+                esac
+                """, calls, root);
+        Collect c = new Collect();
+        HelmExtractor hx = new HelmExtractor(List.of(), List.of(), null, helmfile.toString()).withTargets(targets, null);
+        hx.extract(root, c);
+        assertThat(hx.problems()).isEmpty();
+        assertThat(Files.readAllLines(calls)).containsExactly(
+                "-f " + root.resolve("helmfile-dev.yaml") + " list --output json",
+                "-f " + root.resolve("helmfile-dev.yaml") + " template --selector name=platform",
+                "-f " + root.resolve("helmfile-prod.yaml") + " -e prod list --output json",
+                "-f " + root.resolve("helmfile-prod.yaml") + " -e prod template --selector name=platform");
+        assertThat(c.node("deployment:orders", "prod").attrs()).containsEntry("replicas", 2);
+        assertThat(c.node("deployment:orders", "dev")).isNotNull();
+        assertThat(c.node("release:platform", "prod").evidence().file()).isEqualTo("helmfile-prod.yaml");
+        assertThat(c.node("release:platform", "prod").attrs()).containsEntry("source", "declared").containsEntry("via", "repos.yaml");
+    }
+
+    /** #350: a standalone chart, its values files in the declared order ({@code helm template -f a -f b}, later wins). */
+    @Test
+    void aStandaloneChartWithCascadingValues() throws IOException, InterruptedException {
+        org.junit.jupiter.api.Assumptions.assumeTrue(Files.isExecutable(Path.of("/bin/sh")), "needs a POSIX shell");
+        Path root = repo();
+        Files.delete(root.resolve("helmfile.yaml"));
+        Path chart = root.resolve("charts/platform");
+        Files.writeString(chart.resolve("values.yaml"), "replicas: 1\n");
+        Files.writeString(chart.resolve("values-prod.yaml"), "replicas: 2\n");
+        List<String> problems = new ArrayList<>();
+        Deploys d = new Deploys(List.of(new Deploys.Entry("helm", "charts/platform", List.of("prod", "dev"),
+                List.of("values.yaml", "values-{env}.yaml"))), List.of());
+        List<Deploys.Target> targets = d.declared(root, "helm", problems);
+        assertThat(problems).as("no values-dev.yaml: that environment is not read, and said so")
+                .containsExactly("helm charts/platform (dev): no charts/platform/values-dev.yaml (declared in repos.yaml): not read");
+        Path calls = tmp.resolve("calls.txt");
+        Path helm = fake("helm", """
+                #!/bin/sh
+                echo "$*" >> CALLS
+                last=$(eval echo \\${$#}); env=$(basename "$last" .yaml); env=${env#values-}
+                cat "RENDERED/$env.yaml"
+                """, calls, root);
+        Collect c = new Collect();
+        HelmExtractor hx = new HelmExtractor(List.of(), List.of(), null, "no-helmfile").withTargets(targets, helm.toString());
+        hx.extract(root, c);
+        assertThat(hx.problems()).isEmpty();
+        assertThat(Files.readAllLines(calls)).containsExactly("template platform " + chart + " -f " + chart.resolve("values.yaml")
+                + " -f " + chart.resolve("values-prod.yaml"));
+        assertThat(c.node("deployment:orders", "prod").attrs()).containsEntry("replicas", 2);
+        assertThat(c.node("release:platform", "prod").attrs()).containsEntry("chart", "charts/platform")
+                .containsEntry("values", List.of("charts/platform/values.yaml", "charts/platform/values-prod.yaml"));
+    }
+
+    /** #350: a render of 10k+ lines (hundreds of workloads) is read in seconds, as facts per resource. */
+    @Test
+    void aLargeRenderIsReadAsFacts() throws IOException {
+        Path root = repo();
+        StringBuilder big = new StringBuilder();
+        for (int i = 0; i < 300; i++) {
+            big.append(manifests("prod", "1.0." + i, "orders.example.com", "0 3 * * *").replace("name: orders\n", "name: orders-" + i + "\n"));
+        }
+        assertThat(big.toString().lines().count()).isGreaterThan(10_000);
+        Files.writeString(root.resolve("rendered/prod.yaml"), big.toString());
+        Collect c = new Collect();
+        long start = System.nanoTime();
+        HelmExtractor hx = new HelmExtractor(List.of("prod"), List.of(), root.resolve("rendered"));
+        hx.extract(root, c);
+        long ms = (System.nanoTime() - start) / 1_000_000;
+        assertThat(hx.problems()).isEmpty();
+        assertThat(c.nodes).filteredOn(n -> n.kind().equals("deployment")).hasSize(300);
+        assertThat(ms).as("milliseconds").isLessThan(20_000);
+    }
+
     @Test
     void eachEnvironmentsManifestsBecomeFacts() throws IOException {
         Path root = repo();

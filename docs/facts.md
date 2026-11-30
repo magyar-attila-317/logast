@@ -60,6 +60,7 @@ Extractors share these, so joins and tools can rely on them; their names are bui
 | `call` | service:transport target | `call:orders:http GET /shipments/{id}` |
 | `bean` | service:class | `bean:shipping:com.example.ExportJobExecutor` |
 | `profile` | service:profile | `profile:shipping:nightly-export` |
+| `alert` | source:name, an alert a monitoring tool runs on a schedule (#348) | `alert:splunk:Orders - No feed - PROD` |
 | `trigger` | service:name, a Quartz trigger whose job logast could not resolve (#340) | `trigger:billing:weekly-a` |
 | `property` | service:key | `property:orders:shipping.url` |
 | `table`, `column`, `row` | schema.table(.column), table:key | `table:billing.invoice` |
@@ -218,6 +219,13 @@ logast export ~/src/deploy --rendered out/                              # out/<e
 ```
 
 - **Environments**: `--env`, else the helmfile's `environments:`.
+- **What is read** (#350): what the fleet's `repos.yaml` declares (`deploy:`), else what the repo's workflows deploy
+  (`helmfile … apply|sync|diff`, `helm upgrade|install` of a chart in the repo), else a folder's `helmfile.yaml`. Other
+  helmfiles (`helmfile-prod.yaml`, `helmfile-example.yml`) are listed on the fleet line, not read: a name is no evidence.
+  A declared helmfile per environment (`helmfile-{env}.yaml`) gets `-e` only when it declares that environment; a
+  declared standalone chart is rendered with `helm template` and its values files in order. See
+  [fleet.md](fleet.md#what-a-repo-deploys). Every `release` says where it came from: `source` (declared, deployed,
+  found) and `via` (repos.yaml, or the workflow, job and line).
 - **Rendered**: the releases whose chart is in the repo, plus `--helm-render` ones (third-party charts that carry your
   topics, users or dashboards). Every release, rendered or not, is a `release:<name>` fact with its chart, version and
   namespace. `helm` and `helmfile` must be on `PATH` (or use `--rendered`).
@@ -255,8 +263,22 @@ environment, without the `terragrunt` or `terraform` CLIs: no state, no credenti
   the classic root `terragrunt.hcl` (remote state, shared arguments) is no unit. The environment is a folder named like
   one (`dev`, `rtl`, `ppe`, `uat`, `staging`, `prod`, …) anywhere in the path, else, under
   `terragrunt/<subscription>/<region>/<env>/…`, the segment after the region. The module is the folder the unit's `source` names: relative, absolute, under `get_parent_terragrunt_dir()` or
-  `get_repo_root()`, or `terraform/<module>`; a module in another repo (`git::`, a registry) is named, not read; one level of
-  local submodules (`module` blocks with a `./` source) is followed with the block's arguments as variables.
+  `get_repo_root()`, or `terraform/<module>`; a module in another repo (`git::`, a registry) is named, not read; local
+  submodules (`module` blocks with a `./` or `../` source) are followed, three levels deep, with the block's arguments as
+  variables.
+- **Plain Terraform** (#348, #350): a root module (no Terragrunt) is read when `repos.yaml` declares it (`deploy:` →
+  `terraform:`) or a workflow runs `terraform apply|plan` in it (`-chdir`, `cd`, `working-directory`); a folder that
+  only looks like one (a `provider` or `backend` block, called by no unit or root) is listed on the fleet line, not
+  read. A root is `tf-unit:<path>` (`tf-unit:<path>@<env>` when it is read for several environments), `layout:
+  terraform`, read the same way: its variables' defaults, over them `terraform.tfvars`, `*.auto.tfvars`, then the
+  declared or applied var files in order. Its environment is the declared one or the workflow's (`environment:`, the
+  matrix value), never a file's name. Declared Terragrunt folders (`terragrunt: live/{env}/**`) take theirs from the path.
+- **Alerts** (#348): a Splunk saved search (`splunk_saved_searches`) is `alert:splunk:<name>` with its `schedule`
+  (`cron_schedule`, `scheduleFormat: unix`, so `schedule()` and `runs()` answer for it), the `search`, the `fields` of
+  its base search (`index`, `service`, …: the terms before the first `|`), `disabled`, `description`, `actions` and
+  `app`. A value written as `var.x` in the shared alert module is the calling module's argument. When the KB loads, an
+  alert `watches` the service its search names (`service`, `service_name`, `app`, `application`): a service of that
+  name, application name (`spring.application.name`) or repo, when exactly one matches (inferred, `identity:alert-<field>`).
 - **Facts** per environment: `resource:<type>:<name>` for every resource (`location`, `sku_name`, `tags`, …); a Key
   Vault secret is `secret:<vault>/<name>`, the id the Helm facts use, with `content_type`, `expiration_date`, `tags`,
   and its vault `has` it; `tf-unit:<path>` `defines` them. Evidence: the module file and the line of the block.

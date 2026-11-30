@@ -369,7 +369,7 @@ public final class CodeMode {
             if (!env.isBlank() && f.fact().env() != null && !f.fact().env().equals(env)) {
                 continue;
             }
-            if (!f.fact().kind().equals("job")) {   // what starts a job may be an endpoint or a listener: no gap in the facts
+            if (!f.fact().kind().equals("job") && !f.fact().kind().equals("alert")) {   // an endpoint or a listener: no gap in the facts
                 String what = notAJob(f.fact().kind());
                 if (!out.contains(what)) {
                     out.add(what);
@@ -452,7 +452,8 @@ public final class CodeMode {
             notes.add(id + ": not in the facts");
         }
         for (var f : kb.node(id)) {
-            if (!env.isBlank() && f.fact().env() != null && !f.fact().env().equals(env) || !f.fact().kind().equals("job")) {
+            if (!env.isBlank() && f.fact().env() != null && !f.fact().env().equals(env)
+                    || !f.fact().kind().equals("job") && !f.fact().kind().equals("alert")) {
                 continue;   // an endpoint or a listener runs when called: no times, and no gap in the facts either
             }
             List<Schedules.Schedule> own = Schedules.all(f, env.isBlank() ? null : env);

@@ -24,15 +24,21 @@ public final class FleetRepos {
 
     /**
      * @param branch null: the repo's default branch
-     * @param rows   #216: tables whose rows its Flyway migrations seed and that become facts ({@code schema.table})
+     * @param rows    #216: tables whose rows its Flyway migrations seed and that become facts ({@code schema.table})
+     * @param deploys #350: what it deploys ({@code deploy:}) and the paths to leave out ({@code ignore:})
      */
-    public record Repo(String name, String url, String branch, List<String> rows) {
+    public record Repo(String name, String url, String branch, List<String> rows, dev.logast.export.Deploys deploys) {
         public Repo(String name, String url, String branch) {
             this(name, url, branch, List.of());
         }
 
+        public Repo(String name, String url, String branch, List<String> rows) {
+            this(name, url, branch, rows, dev.logast.export.Deploys.NONE);
+        }
+
         public Repo {
             rows = rows == null ? List.of() : List.copyOf(rows);
+            deploys = deploys == null ? dev.logast.export.Deploys.NONE : deploys;
         }
     }
 
@@ -46,7 +52,7 @@ public final class FleetRepos {
         return name.isEmpty() ? null : name;
     }
 
-    /** The repos of repos.yaml; empty without the file. An entry is a URL, or {url, name?, branch?, rows?}. */
+    /** The repos of repos.yaml; empty without the file. An entry is a URL, or {url, name?, branch?, rows?, deploy?, ignore?}. */
     public static List<Repo> list(Path fleet) {
         JsonNode n = read(fleet);
         List<Repo> out = new ArrayList<>();
@@ -71,7 +77,10 @@ public final class FleetRepos {
             } else {
                 r.forEach(t -> rows.add(t.asText().strip()));
             }
-            out.add(new Repo(name, url.strip(), branch, rows));
+            List<String> problems = new ArrayList<>();
+            dev.logast.export.Deploys deploys = e.isObject() ? dev.logast.export.Deploys.parse(e, problems) : dev.logast.export.Deploys.NONE;
+            problems.forEach(p -> System.err.println("repos.yaml " + name + ": " + p));
+            out.add(new Repo(name, url.strip(), branch, rows, deploys));
         }
         return out;
     }
@@ -131,6 +140,11 @@ public final class FleetRepos {
                 #       - url: git@github.com:your-org/orders.git
                 #         name: orders
                 #         branch: develop
+                #   - what a repo deploys, when its workflows don't show it (docs/fleet.md#what-a-repo-deploys):
+                #         deploy:
+                #           - helmfile: helmfile.yaml
+                #             envs: [prod, ppe]
+                #         ignore: ["docs/**"]
                 fleet: %s
                 repos:
                 #  - https://github.com/your-org/payments

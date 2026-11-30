@@ -26,8 +26,11 @@ public final class RepoExport {
     private static final Set<String> SKIP = Set.of(".git", "build", "target", "out", "bin", "node_modules", ".gradle", ".idea",
             ".terragrunt-cache", ".logast", "worktrees", "dist", ".cache", "kb");
 
-    /** One root of a repo and what reads it. */
-    public record Root(Path dir, String kind) {
+    /** One root of a repo and what reads it; #350 {@code targets} what is declared or deployed in it (null: what is found). */
+    public record Root(Path dir, String kind, List<Deploys.Target> targets) {
+        public Root(Path dir, String kind) {
+            this(dir, kind, null);
+        }
     }
 
     /**
@@ -35,7 +38,16 @@ public final class RepoExport {
      * @param flyway       null: no migrations run; else as {@code export --flyway}
      */
     public record Options(Function<Path, List<Path>> classpathFor, Export.FlywayOptions flyway, List<String> envs,
-                          List<String> helmRender, Function<Path, Export.Analysed> analysed, boolean codeLevel) {
+                          List<String> helmRender, Function<Path, Export.Analysed> analysed, boolean codeLevel, Deploys deploys) {
+        public Options {
+            deploys = deploys == null ? Deploys.NONE : deploys;
+        }
+
+        public Options(Function<Path, List<Path>> classpathFor, Export.FlywayOptions flyway, List<String> envs, List<String> helmRender,
+                       Function<Path, Export.Analysed> analysed, boolean codeLevel) {
+            this(classpathFor, flyway, envs, helmRender, analysed, codeLevel, Deploys.NONE);
+        }
+
         public Options(Function<Path, List<Path>> classpathFor, Export.FlywayOptions flyway, List<String> envs, List<String> helmRender) {
             this(classpathFor, flyway, envs, helmRender, root -> null);
         }
@@ -47,7 +59,12 @@ public final class RepoExport {
 
         /** #255: the same, also with the code's structure */
         public Options withCodeLevel(boolean on) {
-            return new Options(classpathFor, flyway, envs, helmRender, analysed, on);
+            return new Options(classpathFor, flyway, envs, helmRender, analysed, on, deploys);
+        }
+
+        /** #350: what repos.yaml declares the repo deploys, and the paths it ignores */
+        public Options withDeploys(Deploys d) {
+            return new Options(classpathFor, flyway, envs, helmRender, analysed, codeLevel, d);
         }
     }
 
@@ -60,6 +77,15 @@ public final class RepoExport {
 
     /** The roots of a repo, by what is in each folder (no configuration). */
     public static List<Root> roots(Path repo) {
+        return roots(repo, Deploys.NONE, new ArrayList<>());
+    }
+
+    /**
+     * #350: the roots, Helm and Terraform from evidence: what {@code deploys} declares of a family, else what the repo's
+     * workflows deploy, else what is found (a {@code helmfile.yaml}, Terragrunt units), with other candidates in
+     * {@code problems}: listed, not read.
+     */
+    public static List<Root> roots(Path repo, Deploys deploys, List<String> problems) {
         Path r = repo.toAbsolutePath().normalize();
         List<Path> dirs = new ArrayList<>();
         walk(r, dirs);
@@ -78,9 +104,32 @@ public final class RepoExport {
             }
         }
         builds.stream().sorted().forEach(b -> out.add(new Root(b, "java")));
-        for (Path d : dirs) {
-            if (HelmExtractor.helmfile(d) != null && out.stream().noneMatch(x -> x.kind().equals("helm") && d.startsWith(x.dir()))) {
-                out.add(new Root(d, "helm"));
+        List<Deploys.Target> helm = deploys.declares("helm") ? deploys.declared(r, "helm", problems) : deploys.deployed(r, "helm", problems);
+        if (!helm.isEmpty() || deploys.declares("helm")) {
+            if (!helm.isEmpty()) {
+                out.add(new Root(r, "helm", helm));
+            }
+        } else {
+            for (Path d : dirs) {
+                Path hf = HelmExtractor.helmfile(d);
+                if (hf != null && !deploys.ignored(Deploys.rel(r, hf)) && out.stream().noneMatch(x -> x.kind().equals("helm") && d.startsWith(x.dir()))) {
+                    out.add(new Root(d, "helm"));
+                }
+            }
+            for (Path d : dirs) {   // other helmfiles: listed, not read (#350: a name is no evidence)
+                try (Stream<Path> s = Files.list(d)) {
+                    for (Path f : s.filter(Files::isRegularFile).sorted().toList()) {
+                        String n = f.getFileName().toString();
+                        String rel = Deploys.rel(r, f);
+                        if (n.startsWith("helmfile") && n.matches(".*\\.ya?ml(\\.gotmpl)?") && !f.equals(HelmExtractor.helmfile(d))
+                                && !deploys.ignored(rel)) {
+                            problems.add(rel + ": helmfile not declared or deployed by a workflow: not read "
+                                    + "(declare it under deploy: in repos.yaml, or ignore: it)");
+                        }
+                    }
+                } catch (IOException e) {
+                    // an unreadable folder: nothing in it
+                }
             }
         }
         for (Path d : dirs) {   // #222: a Node.js package using TypeORM, not inside another one
@@ -88,7 +137,11 @@ public final class RepoExport {
                 out.add(new Root(d, "node"));
             }
         }
-        if (TerraformExtractor.applies(r)) {
+        List<Deploys.Target> tf = deploys.declares("terraform") ? deploys.declared(r, "terraform", problems)
+                : deploys.deployed(r, "terraform", problems);
+        if (!tf.isEmpty()) {
+            out.add(new Root(r, "terraform", tf));
+        } else if (!deploys.declares("terraform") && TerraformExtractor.applies(r)) {
             out.add(new Root(r, "terraform"));
         }
         if (WorkflowExtractor.applies(r) || AnsibleRunners.applies(r)) {
@@ -126,7 +179,7 @@ public final class RepoExport {
         List<Path> files = new ArrayList<>();
         List<String> problems = new ArrayList<>();
         boolean repoFactsDone = false;
-        for (Root root : roots(r)) {
+        for (Root root : roots(r, opts.deploys(), problems)) {
             String rel = r.relativize(root.dir()).toString().replace('\\', '/');
             String prefix = rel.isEmpty() ? null : rel;
             String slug = (rel.isEmpty() ? "repo" : rel.replace('/', '_')) + (root.kind().equals("java") ? "" : "." + root.kind());
@@ -142,8 +195,8 @@ public final class RepoExport {
                         repoFactsDone |= repoFacts;
                     }
                     case "helm" -> problems.addAll(prefixed(rel, Export.helm(root.dir(), repoName, version, opts.envs(), opts.helmRender(),
-                            null, w, prefix, false)));
-                    case "terraform" -> problems.addAll(Export.terraform(r, repoName, version, w, false));
+                            null, w, prefix, false, root.targets())));
+                    case "terraform" -> problems.addAll(Export.terraform(r, repoName, version, w, false, root.targets(), opts.deploys()::ignored));
                     case "node" -> problems.addAll(prefixed(rel, Export.node(root.dir(), repoName, version, opts.flyway(), w, prefix)));
                     default -> {
                         if (!repoFactsDone) {
