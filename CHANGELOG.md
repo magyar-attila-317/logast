@@ -5,6 +5,10 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+- `logast mcp config --install <client|file> [--scope global|local]` (#359): writes the server entry into the client's
+  configuration: opencode, claude-code, claude-desktop, cursor, vscode, windsurf, gemini, codex, or any `mcpServers`
+  JSON file. Only that entry changes, the old file is kept as `.bak`, a file with comments is left alone.
+
 - `logast mcp` (#358): `--kb github:<owner>/<repo>[/<path>][@<ref>]` (also in `LOGAST_KB` and `kb.paths`) reads a
   knowledge base from a GitHub branch without a clone: downloaded into `~/.cache/logast/kb/`, checked at start and then
   at most every 30 minutes when a question comes (a conditional request; nothing in between), the last copy used

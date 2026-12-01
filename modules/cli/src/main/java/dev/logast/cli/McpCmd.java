@@ -195,41 +195,48 @@ final class McpCmd implements Callable<Integer> {
                 + "command array; default: ${DEFAULT-VALUE})")
         String client;
 
+        @Option(names = "--install", paramLabel = "<client|file>", description = "Write the entry into the client's configuration "
+                + "instead of printing it (#359): opencode, claude-code, claude-desktop, cursor, vscode, windsurf, gemini, codex, or "
+                + "a .json file with mcpServers; only this entry is added or replaced, the old file kept as .bak")
+        String install;
+        @Option(names = "--scope", defaultValue = "global", description = "With --install: global (your user's configuration) or "
+                + "local (this project's: opencode.json, .mcp.json, .cursor/, .vscode/, .gemini/; default: ${DEFAULT-VALUE})")
+        String scope;
+
         @Override
         public Integer call() throws IOException {
+            List<String> command = new ArrayList<>(List.of("logast", "mcp"));
+            for (String p : kb) {
+                command.add("--kb");
+                command.add(dev.logast.kb.RemoteKb.is(p) ? p.strip() : Path.of(p).toAbsolutePath().normalize().toString());
+            }
+            boolean codeMode = !tools;   // #201: code mode answered better on a real fleet: the default entry
+            if (codeMode) {
+                command.add("--code-mode");
+            }
+            if (log != null) {
+                Path f = log.isEmpty() ? Path.of(System.getProperty("java.io.tmpdir"), codeMode ? "logast-mcp-code.log" : "logast-mcp.log")
+                        : Path.of(log);
+                command.add("--log");
+                command.add(f.toAbsolutePath().normalize().toString());
+            }
+            if (install != null) {
+                return McpInstall.current().install(install, scope, name, command);
+            }
             ObjectMapper json = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
             ObjectNode root = json.createObjectNode();
-            ArrayNode args;
             switch (client) {
-                case "mcp-servers" -> {
-                    ObjectNode server = root.putObject("mcpServers").putObject(name);
-                    server.put("command", "logast");
-                    args = server.putArray("args").add("mcp");
-                }
+                case "mcp-servers" -> root.putObject("mcpServers").set(name, McpInstall.entry("mcpServers", command));
                 case "opencode" -> {
                     // OpenCode's own shape (https://opencode.ai/docs/mcp-servers/): servers under mcp.servers, type local,
                     // the executable and its arguments in one command array; it rejects command + args
                     root.put("$schema", "https://opencode.ai/config.json");
-                    ObjectNode server = root.putObject("mcp").putObject("servers").putObject(name);
-                    server.put("type", "local");
-                    args = server.putArray("command").add("logast").add("mcp");
+                    root.putObject("mcp").putObject("servers").set(name, McpInstall.entry("opencode", command));
                 }
                 default -> {
                     System.err.println("--client must be mcp-servers or opencode, was " + client);
                     return 2;
                 }
-            }
-            for (String p : kb) {
-                args.add("--kb").add(dev.logast.kb.RemoteKb.is(p) ? p.strip() : Path.of(p).toAbsolutePath().normalize().toString());
-            }
-            boolean codeMode = !tools;   // #201: code mode answered better on a real fleet: the default entry
-            if (codeMode) {
-                args.add("--code-mode");
-            }
-            if (log != null) {
-                Path f = log.isEmpty() ? Path.of(System.getProperty("java.io.tmpdir"), codeMode ? "logast-mcp-code.log" : "logast-mcp.log")
-                        : Path.of(log);
-                args.add("--log").add(f.toAbsolutePath().normalize().toString());
             }
             System.out.println(json.writeValueAsString(root));
             return 0;

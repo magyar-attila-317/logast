@@ -78,6 +78,30 @@ client's MCP configuration. `logast` must be on the `PATH` the client starts it 
 OpenCode reads a different shape and does not start an `mcpServers` entry: `--client opencode` prints it (`mcp.servers`,
 `"type": "local"`, the executable and its arguments in one `command` array) for `opencode.json`.
 
+**Or let it write the entry** (#359): `--install <client>` adds it to the client's configuration, `--scope global`
+(default: your user's) or `--scope local` (the project in the current folder):
+
+| `--install` | global | local |
+|---|---|---|
+| `opencode` | `~/.config/opencode/opencode.json` (`mcp.servers`) | `./opencode.json` |
+| `claude-code` | `claude mcp add-json --scope user` | `./.mcp.json` |
+| `claude-desktop` | `claude_desktop_config.json` in Claude's app folder | – |
+| `cursor` | `~/.cursor/mcp.json` | `./.cursor/mcp.json` |
+| `vscode` | `code --add-mcp` (your profile) | `./.vscode/mcp.json` (`servers`) |
+| `windsurf` | `~/.codeium/windsurf/mcp_config.json` | – |
+| `gemini` | `~/.gemini/settings.json` | `./.gemini/settings.json` |
+| `codex` | `codex mcp add` | – |
+| a `.json` path | its `mcpServers` | |
+
+```bash
+logast mcp config --kb github:my-org/my-company-logast@kb --install opencode
+```
+
+Only that entry (`--name`, default `logast-kb`) is added or replaced; every other server and setting stays, and the old
+file is kept as `<file>.bak`. Run again, it says the entry is unchanged. A file with comments is not rewritten (they would
+be lost): the entry is printed to add by hand. Where the client owns its file (Claude Code, Codex, VS Code's profile),
+its own command writes it. Restart the client (or reload its MCP servers) afterwards.
+
 To see what the server does (the facts it loaded, the questions and answers, `query <ms>` timings, errors), add `--log` (#210): the entry then has
 the server append its stderr and every message in (`> `) and out (`< `) to `logast-mcp-code.log` in the temp folder (`logast-mcp.log` with `--tools`), or to
 `--log <file>`. Clients start the server without a shell, so a `2>>file` written into `args` does not redirect: it
