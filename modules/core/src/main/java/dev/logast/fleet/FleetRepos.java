@@ -28,8 +28,15 @@ public final class FleetRepos {
      * @param deploys #350: what it deploys ({@code deploy:}) and the paths to leave out ({@code ignore:}); #351 with the
      *                fleet's {@code defaults:} that match it
      * @param tags    #351: labels a {@code defaults:} entry can match ({@code tags:})
+     * @param description #356: what the repo is, in the team's words ({@code description:}); null when not given
+     * @param title       #356: its name for people ({@code title:}, spaces allowed); {@code name} stays the id
      */
-    public record Repo(String name, String url, String branch, List<String> rows, dev.logast.export.Deploys deploys, List<String> tags) {
+    public record Repo(String name, String url, String branch, List<String> rows, dev.logast.export.Deploys deploys, List<String> tags,
+                       String description, String title) {
+        public Repo(String name, String url, String branch, List<String> rows, dev.logast.export.Deploys deploys, List<String> tags) {
+            this(name, url, branch, rows, deploys, tags, null, null);
+        }
+
         public Repo(String name, String url, String branch, List<String> rows, dev.logast.export.Deploys deploys) {
             this(name, url, branch, rows, deploys, List.of());
         }
@@ -46,6 +53,8 @@ public final class FleetRepos {
             rows = rows == null ? List.of() : List.copyOf(rows);
             deploys = deploys == null ? dev.logast.export.Deploys.NONE : deploys;
             tags = tags == null ? List.of() : List.copyOf(tags);
+            description = description == null || description.isBlank() ? null : description.strip();
+            title = title == null || title.isBlank() ? null : title.strip();
         }
     }
 
@@ -59,7 +68,7 @@ public final class FleetRepos {
         return name.isEmpty() ? null : name;
     }
 
-    /** The repos of repos.yaml; empty without the file. An entry is a URL, or {url, name?, branch?, rows?, deploy?, ignore?}. */
+    /** The repos of repos.yaml; empty without the file. An entry is a URL, or {url, name?, title?, description?, branch?, rows?, deploy?, ignore?}. */
     public static List<Repo> list(Path fleet) {
         JsonNode n = read(fleet);
         List<Repo> out = new ArrayList<>();
@@ -89,7 +98,13 @@ public final class FleetRepos {
             if (url.isBlank()) {
                 continue;
             }
-            String name = e.isObject() && e.hasNonNull("name") ? e.get("name").asText() : nameOf(url);
+            String name = e.isObject() && e.hasNonNull("name") ? e.get("name").asText().strip() : nameOf(url);
+            if (!validName(name)) {   // #356: the name is a folder under .cache/repos and kb/, and every fact's repo id
+                System.err.println("repos.yaml: " + url.strip() + " left out: its name \"" + name + "\" is not an id (letters, digits, "
+                        + "'.', '-', '_'); e.g. name: " + suggestName(name) + (e.isObject() && e.hasNonNull("name") && !e.hasNonNull("title")
+                        ? ", title: " + name : ""));
+                continue;
+            }
             String branch = e.isObject() && e.hasNonNull("branch") ? e.get("branch").asText() : null;
             List<String> rows = new ArrayList<>();
             JsonNode r = e.path("rows");
@@ -115,9 +130,24 @@ public final class FleetRepos {
                     deploys = deploys.over(d.deploys());
                 }
             }
-            out.add(new Repo(name, url.strip(), branch, rows, deploys, tags));
+            String description = e.isObject() && e.path("description").isTextual() ? e.get("description").asText() : null;
+            String title = e.isObject() && e.path("title").isTextual() ? e.get("title").asText() : null;
+            out.add(new Repo(name, url.strip(), branch, rows, deploys, tags, description, title));
         }
         return out;
+    }
+
+    private static final java.util.regex.Pattern ID = java.util.regex.Pattern.compile("[A-Za-z0-9._-]+");
+
+    /** #356: a repo's name is a folder and an id: letters, digits, '.', '-', '_'; not "." or "..". */
+    public static boolean validName(String name) {
+        return name != null && ID.matcher(name).matches() && !name.equals(".") && !name.equals("..");
+    }
+
+    /** A valid name close to {@code name}: lower case, runs of other characters as one '-'. */
+    static String suggestName(String name) {
+        String s = name.strip().toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9._-]+", "-").replaceAll("^[-.]+|[-.]+$", "");
+        return s.isEmpty() ? "repo" : s;
     }
 
     /** #351: a {@code defaults:} entry: repos whose name matches {@code name} (a glob) and that carry every one of {@code tags}. */

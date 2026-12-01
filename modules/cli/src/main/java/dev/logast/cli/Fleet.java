@@ -40,7 +40,7 @@ import java.util.concurrent.Callable;
         + "`logast fleet add <name> <repos…>` registers repos without touching them (#132): their scans write only to the "
         + "fleet folder. The earlier form `logast fleet <service roots…>` still scans the given roots.",
         subcommands = {FleetCommands.Create.class, FleetCommands.Init.class, FleetCommands.Join.class, FleetCommands.Leave.class,
-                FleetCommands.Add.class, FleetCommands.Remove.class, FleetCommands.ListFleets.class, FleetCommands.Tidy.class, FleetRollout.TagPolicy.class, FleetRollout.Run.class})
+                FleetCommands.Add.class, FleetCommands.Remove.class, FleetCommands.ListFleets.class, FleetCommands.Tidy.class, FleetCommands.Sync.class, FleetRollout.TagPolicy.class, FleetRollout.Run.class})
 final class Fleet implements Callable<Integer> {
     @Parameters(description = "A fleet's name; or (the earlier form) service roots, or a text file with one root per line (prefix it with @)")
     List<String> services = new ArrayList<>();

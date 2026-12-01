@@ -35,7 +35,22 @@
               },
               "name": {
                 "type": "string",
-                "description": "Its name in the fleet (default: the repo's)"
+                "description": "Its id in the fleet (default: the repo's): a folder under .cache/repos and kb/, and the repo of every fact, so letters, digits, '.', '-', '_' only; a name for people goes in title",
+                "pattern": "^[A-Za-z0-9._-]+$"
+              },
+              "title": {
+                "type": "string",
+                "description": "#356: its name for people (spaces allowed): the knowledge base's repo:<name> node and summary show it",
+                "examples": [
+                  "Settlement Service"
+                ]
+              },
+              "description": {
+                "type": "string",
+                "description": "#356: what the repo is, in a sentence: the knowledge base's repo:<name> node carries it (it wins over the README's first paragraph and the GitHub description)",
+                "examples": [
+                  "Runs the nightly settlement pipelines and exposes their status API"
+                ]
               },
               "branch": {
                 "type": "string",

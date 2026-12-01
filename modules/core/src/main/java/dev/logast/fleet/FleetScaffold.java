@@ -152,6 +152,8 @@ public final class FleetScaffold {
                 3. **Decide the company settings** in `company.yaml`: its suggestions part shows what the repos agree on
                    ("3 of 3 members use it": uncomment the line). Every service that names this fleet follows it.
                 4. **Commit and push.** The workflow refreshes the report on every push to main and on weekday mornings.
+                5. **After `logast update`**: `logast fleet sync` here brings the schemas and the workflow's logast
+                   version (`LOGAST_REF`) in step; commit what it changed.
 
                 ## The knowledge base (`kb/`)
 
@@ -280,6 +282,9 @@ public final class FleetScaffold {
                       - name: Refresh the fleet
                         # --no-builds: the members' build scripts never run here, next to a token that reads every repo;
                         # the scan is source-only (survey quality). The overview goes to the run's summary page.
+                        env:
+                          # #356: reads each member's GitHub description and topics for its repo node in kb/
+                          GH_TOKEN: ${{ secrets.LOGAST_REPOS_TOKEN || github.token }}
                         run: |
                           set -o pipefail
                           { echo '```'; logast fleet . --refresh --kb --no-builds --classpath-file .cache/classpath.txt; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"

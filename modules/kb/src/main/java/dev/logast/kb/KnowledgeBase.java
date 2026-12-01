@@ -357,6 +357,24 @@ public final class KnowledgeBase {
     public String summary() {
         StringBuilder sb = new StringBuilder();
         sb.append(files.size()).append(" facts files, ").append(repos.size()).append(" repos: ").append(String.join(", ", repos)).append('\n');
+        List<String> described = new ArrayList<>();   // #356: what each repo is, where its repo node says
+        nodes.forEach((id, l) -> {
+            if (id.startsWith("repo:") && l.getFirst().fact().kind().equals("repo")) {
+                Map<String, Object> a = l.getFirst().fact().attrs();
+                Object d = a.get("description") != null ? a.get("description") : a.get("githubDescription") != null
+                        ? a.get("githubDescription") : a.get("readme");
+                if (d != null || a.get("title") != null) {
+                    String text = d == null ? "" : d.toString();
+                    described.add("  " + id.substring("repo:".length()) + (a.get("title") != null ? " (" + a.get("title") + ")" : "")
+                            + (text.isEmpty() ? "" : ": " + (text.length() <= 120 ? text : text.substring(0, 119) + "…"))
+                            + (Boolean.TRUE.equals(a.get("archived")) ? " [archived]" : ""));
+                }
+            }
+        });
+        if (!described.isEmpty()) {
+            sb.append("what the repos are (describe repo:<name> for more):\n");
+            described.forEach(d -> sb.append(d).append('\n'));
+        }
         if (!writtenBy.isEmpty()) {
             sb.append("written by: ").append(String.join(", ", writtenBy.entrySet().stream()
                     .map(e -> "logast " + e.getKey() + " (" + e.getValue() + " files)").toList())).append('\n');

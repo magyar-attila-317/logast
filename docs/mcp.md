@@ -164,7 +164,7 @@ the client's per-server `excludeTools`/`includeTools` (Gemini CLI and clients bu
 
 | tool | asks |
 |---|---|
-| `summary` | what is loaded: files, repos, nodes and edges by kind |
+| `summary` | what is loaded: files, repos (with what each is, from its `repo:` node, #356), nodes and edges by kind |
 | `find` | nodes whose id or attributes contain a text, optionally of one kind (`job`, `table`, `endpoint`, …) |
 | `describe` | one node: attributes, evidence, edges in and out |
 | `neighbors` | a node's edges by direction (out: what it does, in: what points at it) and kind (`calls`, `reads`, `writes`, `runs`, …) |

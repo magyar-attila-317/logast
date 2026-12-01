@@ -5,6 +5,17 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+## 0.7.4
+
+- Fleet knowledge base (#356): every member of repos.yaml gets a `repo:<name>` node with what describes it: a new
+  `title:` (a name for people, spaces allowed) and `description:` in its repos.yaml entry, its README's first paragraph, and GitHub's description, topics and `archived`
+  flag (with a token). `summary` lists what each repo is. The workflow `fleet init` writes passes the token.
+  A repos.yaml `name` must be an id (letters, digits, `.`, `-`, `_`): it is a folder under `.cache/repos/` and `kb/`;
+  an entry with another name is left out with a suggestion (`../x` no longer reaches outside `.cache/repos/`).
+- `logast fleet sync` (#357): brings a fleet repo in step with this logast after `logast update`: every schema its
+  files use (`schemas/`, `kb/schemas/`, now with knowledge and mapping), the schema lines on those files, and the
+  workflow's `LOGAST_REF` (a release's tag). `fleet init` writes all of them too, also onto files it kept.
+
 ## 0.7.3
 
 - `logast mcp config` (#201): writes a code-mode entry by default (`api`, `query`, `logast_docs`); `--tools` writes the

@@ -76,7 +76,7 @@ final class FleetCommands {
 
         @Override
         public Integer call() throws Exception {
-            if (!FleetHome.validName(name) || Set.of("create", "init", "join", "leave", "add", "remove", "list", "tidy").contains(name)) {
+            if (!FleetHome.validName(name) || Set.of("create", "init", "join", "leave", "add", "remove", "list", "tidy", "sync").contains(name)) {
                 Out.warn("fleet init: " + name + " is not a fleet name (letters, digits, '.', '-', '_'; not a subcommand)");
                 return 2;
             }
@@ -98,19 +98,64 @@ final class FleetCommands {
                     default -> f + ": refreshes the report on push; Pages stays off until LOGAST_PAGES is true (README)";
                 });
             });
+            FleetSchemas.sync(at, null, true);   // #357: every schema, and the modelines on the files it kept too
+            System.out.println("  schemas/, kb/schemas/  the JSON schemas the IDE checks these files against (after `logast update`: `logast fleet sync`)");
             System.out.println("next: list the repos in " + FleetRepos.FILE + ", then `logast fleet . --refresh` here; commit and push");
             return 0;
         }
 
-        /** The logast commit the workflow builds: this one's, else main. */
+        /** The logast commit the workflow builds: this one's (a release's tag, else its commit), else main. */
         static String logastRef() {
             try {
-                String v = new Main.Version().getVersion()[0];
-                java.util.regex.Matcher m = java.util.regex.Pattern.compile("([0-9a-f]{7,40})(?:-dirty)?\\)").matcher(v);
-                return m.find() ? m.group(1) : "main";
+                return ref(new Main.Version().getVersion()[0]);
             } catch (Exception e) {
                 return "main";
             }
+        }
+
+        /** #357: {@code logast 0.7.3 (v0.7.3)} → v0.7.3; {@code (v0.7.3-2-gabc1234-dirty)} or {@code (abc1234)} → the commit. */
+        static String ref(String version) {
+            java.util.regex.Matcher tag = java.util.regex.Pattern.compile("\\((v\\d+(?:\\.\\d+)*)\\)$").matcher(version.strip());
+            if (tag.find()) {
+                return tag.group(1);
+            }
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("([0-9a-f]{7,40})(?:-dirty)?\\)").matcher(version);
+            return m.find() ? m.group(1) : "main";
+        }
+    }
+
+    @Command(name = "sync", description = "Bring a fleet repo in step with this logast (#357): its JSON schemas (schemas/, "
+            + "kb/schemas/), the lines that name them in company.yaml, repos.yaml, the worksheet, kb/knowledge*.yml and kb/mappings/*.yaml, "
+            + "and the workflow's LOGAST_REF; run it after `logast update`, then commit")
+    static final class Sync implements Callable<Integer> {
+        @Option(names = "--dir", defaultValue = ".", description = "The fleet repo (default: the current folder)")
+        Path dir;
+        @Option(names = "--check", description = "Write nothing; exit 1 when something is out of step")
+        boolean check;
+
+        @Override
+        public Integer call() throws Exception {
+            Path at = dir.toAbsolutePath().normalize();
+            if (!Files.isRegularFile(at.resolve(FleetRepos.FILE)) && !Files.isRegularFile(at.resolve(dev.logast.CentralVocabulary.COMPANY))) {
+                Out.warn("fleet sync: " + at + " is not a fleet repo (no " + FleetRepos.FILE + " or company.yaml): `logast fleet init <name>` makes one");
+                return 2;
+            }
+            FleetSchemas.Result r = FleetSchemas.sync(at, Init.logastRef(), !check);
+            if (!r.changed()) {
+                System.out.println("fleet: in step with this logast (" + Init.logastRef() + ")");
+                return 0;
+            }
+            String verb = check ? "out of step: " : "updated: ";
+            r.files().forEach(f -> System.out.println("  " + verb + f));
+            if (r.ref() != null) {
+                System.out.println("  " + verb + FleetSchemas.WORKFLOW + " LOGAST_REF " + r.ref());
+            }
+            if (check) {
+                System.out.println("run `logast fleet sync` and commit");
+                return 1;
+            }
+            System.out.println("review with `git diff`, then commit");
+            return 0;
         }
     }
 

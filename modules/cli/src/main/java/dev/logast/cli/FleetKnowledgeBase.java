@@ -237,6 +237,37 @@ final class FleetKnowledgeBase {
         return notes;
     }
 
+    /** The GitHub API, for the repo nodes (#356); tests replace it. */
+    java.util.function.Function<java.net.URI, String> githubFetch = null;
+
+    /**
+     * #356: a {@code repo:<name>} node for every repos.yaml member worked on, every run (its description, README or
+     * GitHub text may change without a new commit); a file is rewritten only when its content changed.
+     */
+    void repoMeta(Path dir, Path kbDir, Map<String, Path> members) throws IOException {
+        String token = dev.logast.fleet.RepoMeta.token(System.getenv());
+        var fetch = githubFetch != null ? githubFetch : dev.logast.fleet.RepoMeta.githubFetch(token);
+        int written = 0;
+        int fromGithub = 0;
+        for (dev.logast.fleet.FleetRepos.Repo r : dev.logast.fleet.FleetRepos.list(dir)) {
+            Path root = members.get(r.name());
+            if (root == null || !Files.isDirectory(root)) {
+                continue;
+            }
+            var gh = dev.logast.fleet.RepoMeta.github(r.url(), fetch).orElse(null);
+            fromGithub += gh == null ? 0 : 1;
+            if (dev.logast.fleet.RepoMeta.write(kbDir.resolve(r.name()), r, root, McpCmd.build(),
+                    dev.logast.fleet.NamedFleet.commit(root), gh)) {
+                written++;
+            }
+        }
+        if (written > 0) {
+            System.err.println("   " + Ansi.dim("repo descriptions: " + written + " updated" + (githubFetch == null && token == null
+                    ? " (GitHub's not looked up: no GH_TOKEN, GITHUB_TOKEN or LOGAST_REPOS_TOKEN)"
+                    : fromGithub > 0 ? "; " + fromGithub + " with GitHub's description" : "")));
+        }
+    }
+
     void knowledgeBase(Path dir, Map<String, Path> members, FleetLog log) throws IOException {
         Map<String, Path> all = members;
         members = f.work(members);
@@ -292,6 +323,7 @@ final class FleetKnowledgeBase {
         if (f.flyway) {
             dependencyRounds(dir, all, log);   // #223: every member whose migrations need what was exported
         }
+        repoMeta(dir, kbDir, members);
         List<String> mapped = KbExport.mappings(kbDir);
         if (!mapped.isEmpty()) {
             System.err.println("   " + Ansi.dim("kb/mappings:"));

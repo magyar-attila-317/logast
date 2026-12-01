@@ -107,6 +107,10 @@ What the export could not read goes into `export-problems.jsonl` (#354): one `ex
 it names. The MCP server's `summary` lists them per repo, and an answer that touches one (the question names a word of its
 text, or the question or answer names its repo) ends with it: facts missing there are missing, not absent.
 
+In a fleet (`logast fleet … --kb`), each member also gets a `repo:<name>` node (#356, `kb/<member>/repo-meta.jsonl`):
+what describes the repo, from repos.yaml's `description:`, its README's first prose paragraph and GitHub's description,
+topics and `archived` flag; a source that says nothing is left out ([fleet.md](fleet.md)).
+
 ## What `logast export` writes
 
 `logast export <service> [--out facts.jsonl] [--repo <name>]` scans the service (read-only, as `scan` does) and writes

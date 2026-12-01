@@ -235,13 +235,21 @@ fleet folder as `fleet create --dir .` makes it, plus
 
 | file | what it is |
 |---|---|
-| `repos.yaml` | the members by repo URL (`https://…`, `git@…`; an entry may name a `branch`, a `name`, and the `rows` its migrations seed that become facts) |
+| `repos.yaml` | the members by repo URL (`https://…`, `git@…`; an entry may name a `branch`, a `name` (its id: a folder and every fact's repo, so letters, digits, `.`, `-`, `_` only; an entry with another name is left out, #356), a `title` (its name for people, spaces allowed) and a `description` (what the repo is; both go into the knowledge base, #356), and the `rows` its migrations seed that become facts) |
 | `README.md` | what the owner does, and what service developers run |
 | `.github/workflows/logast-fleet.yml` | on push to main/master, weekday mornings and by hand: builds logast at the commit that scaffolded it (`LOGAST_REF`), clones the repos, runs `logast fleet . --refresh --kb --no-builds --classpath-file .cache/classpath.txt`, commits `kb/` when it changed, writes the overview to the run's summary and keeps `report/` as the run's artifact; publishes it to GitHub Pages only when the repository variable `LOGAST_PAGES` is `true` |
 | `.gitignore` | `.cache/`, `services/`, `report/`, `members.yaml`: generated, never committed |
 | `classpath/build.gradle.kts` | the libraries the workflow resolves the members' code against (common Spring ones; add your company's): `gradle -p classpath writeClasspath` writes `.cache/classpath.txt` |
+| `schemas/`, `kb/schemas/` | the JSON schemas the IDE checks `company.yaml`, `repos.yaml`, the vocabulary worksheet, `kb/knowledge*.yml` and `kb/mappings/*.yaml` against; each of those files names its schema on its first two lines (#357) |
 
-Existing files are kept. `logast fleet <path> --refresh` (`.` in the fleet repo) clones each repo of `repos.yaml` shallow
+Existing files are kept; only the two lines that name a schema are added to them.
+
+**After `logast update`**, run `logast fleet sync` in the fleet repo and commit what it changed (#357): it writes this
+logast's schemas, puts the schema lines on the files above (nothing else in them changes) and sets the workflow's
+`LOGAST_REF` to this logast (a release's tag, else its commit), so the nightly run uses the logast you have.
+`logast fleet sync --check` writes nothing and exits 1 when something is out of step.
+
+`logast fleet <path> --refresh` (`.` in the fleet repo) clones each repo of `repos.yaml` shallow
 (newest commit of its branch) into `.cache/repos/<name>`, or fetches and resets an existing clone, registers it as an
 added member and scans it read-only. A folder with `repos.yaml` is a fleet even without `members.yaml` (a fresh checkout).
 
@@ -426,6 +434,7 @@ connects an MCP client to all of it ([mcp.md](mcp.md)).
 | in `kb/` | what | who writes it |
 |---|---|---|
 | `<member>/*.jsonl` | each member's facts, one file per root | `--kb` (replaced every run) |
+| `<member>/repo-meta.jsonl` | #356: the `repo:<member>` node: `url`, `branch`, `tags`, `title`, `description` (repos.yaml), `readme` (the README's first paragraph), `githubDescription`, `topics`, `archived` (GitHub, when `GH_TOKEN`, `GITHUB_TOKEN` or `LOGAST_REPOS_TOKEN` is set and the repo is on github.com) | `--kb` (every run; rewritten only when it changed) |
 | `mapped/*.jsonl` | what the mappings make of them | `--kb` |
 | `knowledge.yml` | glossary, abbreviations, other names of services, decisions | you (`fleet init` writes a commented one) |
 | `mappings/*.yaml` | company-specific facts (a scheduler's job rows as jobs, …) | you |
