@@ -57,69 +57,75 @@ public final class KbPaths {
         return resolve(options, env, System.err);
     }
 
-    /** {@code options}: paths or {@code github:} specs (Path or String); {@code log}: where a remote's downloads are said. */
+    /** {@code options}: paths or remote specs (Path or String); {@code log}: where a remote's downloads are said. */
     public static Resolved resolve(List<?> options, Env env, java.io.PrintStream log) {
-        Resolved r = local(options, env);
+        Raw r = raw(options, env);
         List<Path> paths = new ArrayList<>();
         List<RemoteKb> remotes = new ArrayList<>();
-        for (Path p : r.paths()) {
-            String s = p.toString();
-            int at = s.indexOf(RemoteKb.PREFIX);
-            if (at >= 0) {   // expand made it absolute: the spec is what follows the folder it was resolved against
-                RemoteKb k = RemoteKb.of(s.substring(at), env, log);
+        for (String s : r.items()) {
+            if (RemoteKb.is(s)) {   // #358, #360: kept as a string: a Path would fold the // of ssh://
+                RemoteKb k = RemoteKb.of(s.strip(), env, log);
                 remotes.add(k);
                 paths.add(k.dir());
             } else {
-                paths.add(p);
+                paths.add(expand(env, s));
             }
         }
         return new Resolved(paths, r.source(), remotes);
     }
 
-    private static Resolved local(List<?> options, Env env) {
+    private record Raw(List<String> items, String source) {
+    }
+
+    private static Raw raw(List<?> options, Env env) {
         if (options != null && !options.isEmpty()) {
-            return new Resolved(options.stream().map(p -> expand(env, p.toString())).toList(), "--kb");
+            return new Raw(options.stream().map(Object::toString).toList(), "--kb");
         }
         String e = env.env().get(ENV);
         if (e != null && !e.isBlank()) {
-            List<Path> out = new ArrayList<>();
+            List<String> out = new ArrayList<>();
             String[] parts = e.split(File.pathSeparator);
             for (int i = 0; i < parts.length; i++) {
                 String part = parts[i];
-                if (File.pathSeparator.equals(":") && part.strip().equals("github") && i + 1 < parts.length) {
-                    part = part + ":" + parts[++i];   // #358: github:owner/repo, split at its own colon
+                // #358, #360: a remote (github:…, git@host:…, ssh://…, a ref's #, a :path) has colons of its own: what follows
+                // belongs to it until a local path (/… or ~…) starts
+                if (File.pathSeparator.equals(":") && startsRemote(part.strip())) {
+                    while (i + 1 < parts.length && (parts[i + 1].startsWith("//") || !(parts[i + 1].startsWith("/") || parts[i + 1].startsWith("~")))) {
+                        part = part + ":" + parts[++i];
+                    }
                 }
                 if (!part.isBlank()) {
-                    out.add(expand(env, part));
+                    out.add(part);
                 }
             }
-            return new Resolved(out, ENV);
+            return new Raw(out, ENV);
         }
         Path config = env.configFile();
         if (Files.isRegularFile(config)) {
             try {
                 JsonNode paths = new ObjectMapper(new YAMLFactory()).readTree(config.toFile()).path("kb").path("paths");
-                List<Path> out = new ArrayList<>();
+                List<String> out = new ArrayList<>();
                 if (paths.isArray()) {
-                    paths.forEach(p -> out.add(expand(env, p.asText())));
+                    paths.forEach(p -> out.add(p.asText()));
                 } else if (!paths.asText("").isBlank()) {
-                    out.add(expand(env, paths.asText()));
+                    out.add(paths.asText());
                 }
                 if (!out.isEmpty()) {
-                    return new Resolved(out, "kb.paths in " + config);
+                    return new Raw(out, "kb.paths in " + config);
                 }
             } catch (IOException ex) {
-                return new Resolved(List.of(), "unreadable " + config + ": " + ex.getMessage());
+                return new Raw(List.of(), "unreadable " + config + ": " + ex.getMessage());
             }
         }
-        return new Resolved(List.of(), "none");
+        return new Raw(List.of(), "none");
+    }
+
+    private static boolean startsRemote(String part) {
+        return part.equals("github") || part.startsWith("git@") || List.of("ssh", "http", "https", "file", "git+https", "git+http").contains(part);
     }
 
     private static Path expand(Env env, String path) {
         String p = path.strip();
-        if (RemoteKb.is(p)) {
-            return Path.of(p);   // kept as written: resolve() turns it into its local copy
-        }
         return (p.equals("~") || p.startsWith("~/") ? env.home().resolve(p.equals("~") ? "" : p.substring(2)) : Path.of(p))
                 .toAbsolutePath().normalize();
     }

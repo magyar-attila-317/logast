@@ -5,6 +5,14 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+## 0.7.6
+
+- Remote knowledge base (#360): `github:<host>/<owner>/<repo>@<ref>` reaches a GitHub Enterprise host (its own API,
+  `GH_ENTERPRISE_TOKEN` or `gh auth token --hostname`); before, the host was read as the owner and the request went to
+  github.com. A git URL (`git@host:org/repo.git#<ref>[:<path>]`, `ssh://`, `https://….git`, `file://`) reads the
+  folder over plain git (SSH), as a shallow sparse clone in logast's cache. The fleet's repo nodes ask an Enterprise
+  host for their description too, with `GH_ENTERPRISE_TOKEN` (which the fleet workflow now sets).
+
 ## 0.7.5
 
 - `logast mcp config --install <client|file> [--scope global|local]` (#359): writes the server entry into the client's

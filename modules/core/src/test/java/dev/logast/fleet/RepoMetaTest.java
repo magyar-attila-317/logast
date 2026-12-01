@@ -59,6 +59,16 @@ class RepoMetaTest {
         assertThat(RepoMeta.github("https://github.com/org/orders", u -> null)).as("no token or a failed call: nothing").isEmpty();
         assertThat(RepoMeta.github("https://github.com/org/orders", u -> "not json")).isEmpty();
         assertThat(RepoMeta.github("https://gitlab.com/org/orders", u -> { throw new AssertionError("not GitHub"); })).isEmpty();
+        AtomicReference<URI> ghe = new AtomicReference<>();
+        assertThat(RepoMeta.github("git@git.example.org:team/orders.git", u -> null, u -> {
+            ghe.set(u);
+            return "{\"description\": \"Order intake\"}";
+        })).map(RepoMeta.Gh::description).contains("Order intake");
+        assertThat(ghe.get()).as("#360: an Enterprise Server's own API").hasToString("https://git.example.org/api/v3/repos/team/orders");
+        assertThat(RepoMeta.github("https://acme.ghe.com/team/orders.git", u -> null, u -> { ghe.set(u); return null; })).isEmpty();
+        assertThat(ghe.get()).hasToString("https://api.acme.ghe.com/repos/team/orders");
+        assertThat(RepoMeta.github("git@git.example.org:team/orders.git", u -> "{}", null)).as("no Enterprise token: not asked").isEmpty();
+        assertThat(RepoMeta.enterpriseToken(java.util.Map.of("GH_ENTERPRISE_TOKEN", "e"))).isEqualTo("e");
         assertThat(RepoMeta.token(java.util.Map.of("GITHUB_TOKEN", "a", "LOGAST_REPOS_TOKEN", "b"))).isEqualTo("a");
         assertThat(RepoMeta.token(java.util.Map.of())).isNull();
     }

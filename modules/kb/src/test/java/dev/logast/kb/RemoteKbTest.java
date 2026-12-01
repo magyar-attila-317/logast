@@ -164,9 +164,97 @@ class RemoteKbTest {
         assertThat(plain.dir()).isEqualTo(tmp.resolve("org/fleet/_default/kb/kb"));
         RemoteKb deep = new RemoteKb("github:org/fleet/data/kb@release/2026", tmp, null, Clock.systemUTC(), System.err);
         assertThat(deep.dir()).isEqualTo(tmp.resolve("org/fleet/release_2026/data_kb/kb"));
-        assertThatThrownBy(() -> new RemoteKb("github:org", tmp, null, Clock.systemUTC(), System.err)).hasMessageContaining("github:<owner>/<repo>");
+        assertThatThrownBy(() -> new RemoteKb("github:org", tmp, null, Clock.systemUTC(), System.err)).hasMessageContaining("<owner>/<repo>");
         assertThatThrownBy(() -> new RemoteKb("github:org/fleet/../x", tmp, null, Clock.systemUTC(), System.err)).hasMessageContaining("may not leave");
         assertThat(new RemoteKb("github:org/fleet@kb", tmp, new FakeGitHub(), Clock.systemUTC(), System.err).status()).contains("not downloaded yet");
+    }
+
+    /** #360: an Enterprise host's API, its own cache folder, and an error that says how to get in (or around). */
+    @Test
+    void anEnterpriseHostIsAskedThroughItsOwnApi() throws IOException {
+        assertThat(RemoteKb.apiBase(null)).isEqualTo("https://api.github.com");
+        assertThat(RemoteKb.apiBase("git.example.org")).isEqualTo("https://git.example.org/api/v3");
+        assertThat(RemoteKb.apiBase("acme.ghe.com")).isEqualTo("https://api.acme.ghe.com");
+
+        FakeGitHub gh = new FakeGitHub();
+        gh.archives.put("aaaaaaaaaaaa", zip("t", Map.of("kb/a.jsonl", FACTS)));
+        List<URI> hosts = new ArrayList<>();
+        RemoteKb.Http viaHost = (u, h) -> {
+            hosts.add(u);
+            return gh.get(u, h);
+        };
+        RemoteKb kb = new RemoteKb("github:git.example.org/42-Team/fleet@master", tmp, viaHost, Clock.systemUTC(), System.err);
+        kb.refresh(true);
+        assertThat(hosts).extracting(URI::toString).containsExactly("https://git.example.org/api/v3/repos/42-Team/fleet/commits/master",
+                "https://git.example.org/api/v3/repos/42-Team/fleet/zipball/aaaaaaaaaaaa");
+        assertThat(kb.dir()).isEqualTo(tmp.resolve("git.example.org/42-Team/fleet/master/kb/kb"));
+        assertThat(kb.dir().resolve("a.jsonl")).isRegularFile();
+
+        ByteArrayOutputStream said = new ByteArrayOutputStream();
+        RemoteKb denied = new RemoteKb("github:git.example.org/42-Team/other@master", tmp, (u, h) -> new RemoteKb.Response(401, new byte[0], Map.of()),
+                Clock.systemUTC(), new PrintStream(said, true, StandardCharsets.UTF_8));
+        denied.refresh(true);
+        assertThat(said.toString(StandardCharsets.UTF_8)).contains("git.example.org answered 401 for 42-Team/other@master",
+                "GH_ENTERPRISE_TOKEN", "gh auth login --hostname git.example.org", "--kb git@git.example.org:42-Team/other.git#master");
+        assertThat(RemoteKb.is("git@git.example.org:42-Team/other.git#master")).isTrue();
+        assertThat(RemoteKb.is("https://git.example.org/42-Team/other.git")).isTrue();
+        assertThat(RemoteKb.is("/home/me/kb")).isFalse();
+    }
+
+    private static String git(Path dir, String... args) throws IOException {
+        List<String> a = new ArrayList<>(List.of("-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "init.defaultBranch=main"));
+        a.addAll(List.of(args));
+        return RemoteKb.git(dir, a);
+    }
+
+    /** #360: over plain git (SSH in real life; file:// here): a sparse clone of the folder, updated when the commit moved. */
+    @Test
+    void aGitUrlIsKeptAsASparseCloneOfTheFolder() throws IOException {
+        Path origin = Files.createDirectories(tmp.resolve("origin"));
+        git(origin, "init", "--quiet");
+        Files.createDirectories(origin.resolve("kb/orders"));
+        Files.writeString(origin.resolve("kb/orders/repo.jsonl"), FACTS);
+        Files.writeString(origin.resolve("README.md"), "not the kb\n");
+        Files.createDirectories(origin.resolve("services"));
+        Files.writeString(origin.resolve("services/big.json"), "{}");
+        git(origin, "add", "-A");
+        git(origin, "commit", "--quiet", "-m", "one");
+        git(origin, "branch", "kb");
+
+        Moving clock = new Moving();
+        ByteArrayOutputStream said = new ByteArrayOutputStream();
+        String url = "file://" + origin.toAbsolutePath();
+        RemoteKb kb = new RemoteKb(url + "#kb", tmp.resolve("cache"), null, RemoteKb::git, clock, new PrintStream(said, true, StandardCharsets.UTF_8));
+        kb.refresh(true);
+        assertThat(kb.dir().resolve("orders/repo.jsonl")).hasContent(FACTS.strip());
+        assertThat(kb.dir().getParent().resolve("services")).as("only kb/ is checked out").doesNotExist();
+        assertThat(said.toString(StandardCharsets.UTF_8)).contains(url + "#kb: commit ");
+        assertThat(kb.status()).startsWith(url + "#kb: commit ");
+
+        Files.writeString(kb.dir().resolve("knowledge.proposed.yml"), "flows: {}\n");   // this machine's own
+        git(origin, "checkout", "--quiet", "kb");
+        Files.createDirectories(origin.resolve("kb/billing"));
+        Files.writeString(origin.resolve("kb/billing/repo.jsonl"), FACTS.replace("orders", "billing"));
+        git(origin, "add", "-A");
+        git(origin, "commit", "--quiet", "-m", "two");
+        said.reset();
+        clock.now = clock.now.plus(Duration.ofMinutes(10));
+        kb.refresh(false);
+        assertThat(kb.dir().resolve("billing")).as("not due yet").doesNotExist();
+        clock.now = clock.now.plus(Duration.ofMinutes(25));
+        kb.refresh(false);
+        assertThat(kb.dir().resolve("billing/repo.jsonl")).isRegularFile();
+        assertThat(kb.dir().resolve("knowledge.proposed.yml")).hasContent("flows: {}");
+        clock.now = clock.now.plus(Duration.ofMinutes(31));
+        said.reset();
+        kb.refresh(false);
+        assertThat(said.toString(StandardCharsets.UTF_8)).as("unchanged: nothing said").isEmpty();
+
+        RemoteKb wrong = new RemoteKb(url + "#nope", tmp.resolve("cache"), null, RemoteKb::git, clock, new PrintStream(said, true, StandardCharsets.UTF_8));
+        wrong.refresh(true);
+        assertThat(wrong.status()).contains("not downloaded yet", "has no nope");
+        RemoteKb otherPath = new RemoteKb(url + "#kb:services", tmp.resolve("cache"), null, RemoteKb::git, clock, System.err);
+        assertThat(otherPath.dir().getFileName()).hasToString("services");
     }
 
     @Test
@@ -179,6 +267,11 @@ class RemoteKbTest {
         KbPaths.Resolved fromOption = KbPaths.resolve(List.of("github:org/fleet@kb"), new KbPaths.Env(Map.of("XDG_CACHE_HOME",
                 tmp.resolve("xdg").toString()), tmp.resolve("home")));
         assertThat(fromOption.paths()).containsExactly(tmp.resolve("xdg/logast/kb/org/fleet/kb/kb/kb"));
+
+        KbPaths.Resolved git = KbPaths.resolve(List.of(), new KbPaths.Env(Map.of(KbPaths.ENV,
+                "git@git.example.org:team/fleet.git#kb:" + tmp.resolve("local") + ":ssh://git@h.example.org/t/f.git#kb"), tmp.resolve("home")));
+        assertThat(git.remotes()).extracting(RemoteKb::spec).containsExactly("git@git.example.org:team/fleet.git#kb", "ssh://git@h.example.org/t/f.git#kb");
+        assertThat(git.paths()).contains(tmp.resolve("local"));
 
         Path config = Files.createDirectories(tmp.resolve("home/.config/logast")).resolve("config.yaml");
         Files.writeString(config, "kb:\n  paths:\n    - github:org/fleet@kb\n");

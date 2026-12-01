@@ -41,6 +41,8 @@ public final class RepoMeta {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern GITHUB = Pattern.compile("^(?:https://(?:[^@/]+@)?github\\.com/|git@github\\.com:|ssh://git@github\\.com/)"
             + "([^/]+)/([^/]+?)(?:\\.git)?/?$");
+    /** #360: any host (an Enterprise Server's, a *.ghe.com) in the same URL forms. */
+    private static final Pattern HOSTED = Pattern.compile("^(?:https://(?:[^@/]+@)?|ssh://git@|git@)([^/:@]+)[:/]([^/]+)/([^/]+?)(?:\\.git)?/?$");
 
     /** What GitHub says of a repo. */
     public record Gh(String description, List<String> topics, boolean archived) {
@@ -114,12 +116,30 @@ public final class RepoMeta {
      * {@code fetch} returns the API's JSON for a URI, or null.
      */
     public static Optional<Gh> github(String url, Function<URI, String> fetch) {
+        return github(url, fetch, null);
+    }
+
+    /**
+     * #360: {@code enterprise} (a fetch with an Enterprise token; null: none) also asks the repo's own host, as an
+     * Enterprise Server ({@code https://<host>/api/v3}) or a {@code *.ghe.com} ({@code https://api.<host>}).
+     */
+    public static Optional<Gh> github(String url, Function<URI, String> fetch, Function<URI, String> enterprise) {
         String slug = githubSlug(url);
-        if (slug == null) {
+        String api = slug == null ? null : "https://api.github.com/repos/" + slug;
+        Function<URI, String> f = fetch;
+        if (slug == null && enterprise != null) {
+            Matcher m = HOSTED.matcher(url.strip());
+            if (m.matches()) {
+                String host = m.group(1).toLowerCase(java.util.Locale.ROOT);
+                api = (host.endsWith(".ghe.com") ? "https://api." + host : "https://" + host + "/api/v3") + "/repos/" + m.group(2) + "/" + m.group(3);
+                f = enterprise;
+            }
+        }
+        if (api == null) {
             return Optional.empty();
         }
         try {
-            String body = fetch.apply(URI.create("https://api.github.com/repos/" + slug));
+            String body = f.apply(URI.create(api));
             if (body == null) {
                 return Optional.empty();
             }
@@ -155,6 +175,17 @@ public final class RepoMeta {
     }
 
     /** The token the GitHub lookup uses: GH_TOKEN, else GITHUB_TOKEN, else LOGAST_REPOS_TOKEN; null when none is set. */
+    /** #360: the Enterprise token: GH_ENTERPRISE_TOKEN, else GITHUB_ENTERPRISE_TOKEN; null when none. */
+    public static String enterpriseToken(Map<String, String> env) {
+        for (String k : List.of("GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN")) {
+            String v = env.get(k);
+            if (v != null && !v.isBlank()) {
+                return v;
+            }
+        }
+        return null;
+    }
+
     public static String token(Map<String, String> env) {
         for (String k : List.of("GH_TOKEN", "GITHUB_TOKEN", "LOGAST_REPOS_TOKEN")) {
             String v = env.get(k);

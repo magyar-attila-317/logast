@@ -285,6 +285,8 @@ public final class FleetScaffold {
                         env:
                           # #356: reads each member's GitHub description and topics for its repo node in kb/
                           GH_TOKEN: ${{ secrets.LOGAST_REPOS_TOKEN || github.token }}
+                          # #360: the same token for repos on an Enterprise host (this workflow's own server, …)
+                          GH_ENTERPRISE_TOKEN: ${{ secrets.LOGAST_REPOS_TOKEN || github.token }}
                         run: |
                           set -o pipefail
                           { echo '```'; logast fleet . --refresh --kb --no-builds --classpath-file .cache/classpath.txt; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"

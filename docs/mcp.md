@@ -66,6 +66,17 @@ of that branch, tag or commit (default: the repo's default branch), e.g. `--kb g
 - `knowledge.proposed.yml` and `knowledge.decisions.yml` the server writes there stay on this machine across updates
   (move what you approve into the fleet repo's `knowledge.yml`).
 
+**GitHub Enterprise** (#360): put the host first, `github:git.example.org/my-org/my-company-logast@kb`. An Enterprise
+Server is asked at `https://<host>/api/v3`, a data-residency `*.ghe.com` at `https://api.<host>`; the token is
+`GH_ENTERPRISE_TOKEN`, else `GITHUB_ENTERPRISE_TOKEN`, else `gh auth token --hostname <host>`.
+
+**Over SSH (or any git server)** (#360): a git URL instead, `<url>[#<ref>][:<path>]`, e.g.
+`--kb git@git.example.org:my-org/my-company-logast.git#kb`. logast keeps a shallow clone of only that folder in its cache
+(`~/.cache/logast/kb/git/…`; you never touch it), asks `git ls-remote` on the same schedule, and fetches when the commit
+moved. It uses your SSH key, agent and `~/.ssh/config`; git runs without prompts (a key with a passphrase must be in the
+agent: on a Mac `ssh-add --apple-use-keychain ~/.ssh/<key>` once). `ssh://`, `https://….git` (git's stored credentials)
+and `file://` URLs work the same way.
+
 ## 3. Add it to your MCP client
 
 ```bash

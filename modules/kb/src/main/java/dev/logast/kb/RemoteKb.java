@@ -44,7 +44,15 @@ public final class RemoteKb {
     public static final Duration INTERVAL = Duration.ofMinutes(30);
     static final List<String> LOCAL = List.of("knowledge.proposed.yml", "knowledge.decisions.yml");
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Pattern SPEC = Pattern.compile("github:([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)((?:/[^@]+)?)(?:@(.+))?");
+    /** #360: an optional host first (a segment with a dot: GitHub owners have none), then owner, repo, path, ref. */
+    private static final Pattern SPEC = Pattern.compile("github:(?:([A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+(?::\\d+)?)/)?([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)((?:/[^@]+)?)(?:@(.+))?");
+    /** #360: a git URL (ssh, https, file), then {@code #<ref>} and {@code :<path>} (a ref has no ':'). */
+    private static final Pattern GIT = Pattern.compile("((?:git@|ssh://|https?://|git\\+https?://|file://)[^#]+?)(?:#([^:]*))?(?::([^:/][^:]*))?");
+
+    /** #360: runs git (stdout returned; a failure throws with what git said). */
+    public interface GitRunner {
+        String run(Path dir, List<String> args) throws IOException;
+    }
 
     /** An HTTP GET: status, body and response headers (lower-case names). */
     public interface Http {
@@ -55,6 +63,9 @@ public final class RemoteKb {
     }
 
     private final String spec;
+    private final String host;     // null: github.com
+    private final String gitUrl;   // #360: set: plain git instead of the GitHub API
+    private final GitRunner git;
     private final String owner;
     private final String repo;
     private final String path;
@@ -66,43 +77,71 @@ public final class RemoteKb {
     private String failure;
 
     RemoteKb(String spec, Path cacheRoot, Http http, Clock clock, PrintStream log) {
-        Matcher m = SPEC.matcher(spec.strip());
-        if (!m.matches()) {
-            throw new IllegalArgumentException(spec + ": not github:<owner>/<repo>[/<path>][@<ref>]");
-        }
+        this(spec, cacheRoot, http, null, clock, log);
+    }
+
+    RemoteKb(String spec, Path cacheRoot, Http http, GitRunner git, Clock clock, PrintStream log) {
         this.spec = spec.strip();
-        this.owner = m.group(1);
-        this.repo = m.group(2);
-        String p = m.group(3).replaceAll("^/+|/+$", "");
+        Matcher m = SPEC.matcher(this.spec);
+        Matcher g = GIT.matcher(this.spec);
+        String p;
+        if (m.matches()) {
+            this.host = m.group(1) == null || m.group(1).equalsIgnoreCase("github.com") ? null : m.group(1).toLowerCase(java.util.Locale.ROOT);
+            this.gitUrl = null;
+            this.owner = m.group(2);
+            this.repo = m.group(3);
+            p = m.group(4);
+            this.ref = m.group(5) == null || m.group(5).isBlank() ? null : m.group(5).strip();
+        } else if (g.matches()) {
+            this.host = null;
+            this.gitUrl = g.group(1);
+            this.owner = null;
+            this.repo = null;
+            p = g.group(3) == null ? "" : g.group(3);
+            this.ref = g.group(2) == null || g.group(2).isBlank() ? null : g.group(2).strip();
+        } else {
+            throw new IllegalArgumentException(spec + ": not github:[<host>/]<owner>/<repo>[/<path>][@<ref>] or a git URL[#<ref>][:<path>]");
+        }
+        p = p.replaceAll("^/+|/+$", "");
         this.path = p.isEmpty() ? "kb" : p;
-        this.ref = m.group(4) == null || m.group(4).isBlank() ? null : m.group(4).strip();
         if (path.contains("..")) {
             throw new IllegalArgumentException(spec + ": the path may not leave the repo");
         }
-        this.cache = cacheRoot.resolve(owner).resolve(repo).resolve(ref == null ? "_default" : ref.replaceAll("[^A-Za-z0-9._-]", "_"))
-                .resolve(path.replace('/', '_'));
+        String refDir = ref == null ? "_default" : ref.replaceAll("[^A-Za-z0-9._-]", "_");
+        this.cache = (gitUrl != null ? cacheRoot.resolve("git").resolve(gitUrl.replaceAll("^[a-z+]+://|^git@", "").replaceAll("[^A-Za-z0-9._-]+", "_"))
+                : (host == null ? cacheRoot : cacheRoot.resolve(host.replace(':', '_'))).resolve(owner).resolve(repo))
+                .resolve(refDir).resolve(path.replace('/', '_'));
         this.http = http;
+        this.git = git;
         this.clock = clock;
         this.log = log;
     }
 
     /** Whether {@code s} names a remote knowledge base. */
     public static boolean is(String s) {
-        return s != null && s.strip().startsWith(PREFIX);
+        if (s == null) {
+            return false;
+        }
+        String t = s.strip();
+        return t.startsWith(PREFIX) || t.startsWith("git@") || t.startsWith("ssh://") || t.startsWith("git+http") || t.startsWith("file://")
+                || (t.startsWith("http") && t.matches("https?://[^#]+\\.git(?:[#:].*)?"));
     }
 
     /** A remote knowledge base with the real GitHub API, the user's token and the user cache folder. */
     public static RemoteKb of(String spec, KbPaths.Env env, PrintStream log) {
         Http[] client = new Http[1];   // the token (maybe `gh auth token`) is looked up on the first request, not before
+        String[] host = new String[1];
         Http lazy = (uri, headers) -> {
             synchronized (client) {
                 if (client[0] == null) {
-                    client[0] = github(token(env.env()));
+                    client[0] = github(token(env.env(), host[0]));
                 }
             }
             return client[0].get(uri, headers);
         };
-        return new RemoteKb(spec, cacheRoot(env), lazy, Clock.systemUTC(), log);
+        RemoteKb k = new RemoteKb(spec, cacheRoot(env), lazy, RemoteKb::git, Clock.systemUTC(), log);
+        host[0] = k.host;
+        return k;
     }
 
     /** {@code $XDG_CACHE_HOME/logast/kb}, else {@code ~/.cache/logast/kb}. */
@@ -113,7 +152,15 @@ public final class RemoteKb {
 
     /** The folder the facts are read from (it may not exist before the first download). */
     public Path dir() {
-        return cache.resolve("kb");
+        return gitUrl != null ? cache.resolve("clone").resolve(path) : cache.resolve("kb");
+    }
+
+    /** #360: the API of the host: api.github.com, {@code api.<name>.ghe.com} (data residency), else {@code https://<host>/api/v3} (Enterprise Server). */
+    static String apiBase(String host) {
+        if (host == null || host.equals("github.com")) {
+            return "https://api.github.com";
+        }
+        return host.endsWith(".ghe.com") ? "https://api." + host : "https://" + host + "/api/v3";
     }
 
     public String spec() {
@@ -129,6 +176,10 @@ public final class RemoteKb {
             return;
         }
         try {
+            if (gitUrl != null) {
+                refreshGit(state, now);
+                return;
+            }
             Map<String, String> h = new LinkedHashMap<>();
             h.put("Accept", "application/vnd.github.sha");
             if (state.hasNonNull("etag") && Files.isDirectory(dir())) {
@@ -142,8 +193,11 @@ public final class RemoteKb {
                 return;
             }
             if (head.status() != 200) {
-                throw new IOException("GitHub answered " + head.status() + " for " + owner + "/" + repo + (ref == null ? "" : "@" + ref)
-                        + (head.status() == 404 || head.status() == 401 ? " (no such repo or ref, or no access: set GH_TOKEN or `gh auth login`)" : ""));
+                throw new IOException((host == null ? "GitHub" : host) + " answered " + head.status() + " for " + owner + "/" + repo
+                        + (ref == null ? "" : "@" + ref) + (head.status() == 404 || head.status() == 401 || head.status() == 403
+                        ? " (no such repo or ref, or no access: " + (host == null ? "set GH_TOKEN or run `gh auth login`"
+                        : "set GH_ENTERPRISE_TOKEN or run `gh auth login --hostname " + host + "`; with SSH only, use the git URL: "
+                        + "--kb git@" + host + ":" + owner + "/" + repo + ".git" + (ref == null ? "" : "#" + ref)) + ")" : ""));
             }
             String sha = new String(head.body(), StandardCharsets.UTF_8).strip();
             if (!sha.equals(state.path("sha").asText(null)) || !Files.isDirectory(dir())) {
@@ -232,7 +286,88 @@ public final class RemoteKb {
     }
 
     private String api(String rest) {
-        return "https://api.github.com/repos/" + owner + "/" + repo + "/" + rest;
+        return apiBase(host) + "/repos/" + owner + "/" + repo + "/" + rest;
+    }
+
+    /**
+     * #360: plain git: {@code git ls-remote} says the ref's commit (one short call); the first time a shallow, sparse
+     * clone of only {@code <path>/}, later a shallow fetch and reset when the commit moved. Files the server wrote
+     * there (proposals, decisions) are untracked and stay.
+     */
+    private void refreshGit(ObjectNode state, Instant now) throws IOException {
+        Path clone = cache.resolve("clone");
+        String want = ref == null ? "HEAD" : ref;
+        String sha;
+        if (want.matches("[0-9a-f]{40}")) {
+            sha = want;
+        } else {
+            String out = git.run(null, List.of("ls-remote", gitUrl, want));
+            String line = out.lines().filter(l -> !l.isBlank()).filter(l -> ref == null || l.endsWith("refs/heads/" + ref)
+                    || l.endsWith("refs/tags/" + ref) || l.endsWith("refs/tags/" + ref + "^{}") || l.endsWith("\t" + ref)).reduce((a, b) -> b).orElse(null);
+            if (line == null) {
+                throw new IOException(gitUrl + " has no " + want);
+            }
+            sha = line.split("\\s+")[0];
+        }
+        String have = Files.isDirectory(clone.resolve(".git")) ? git.run(clone, List.of("rev-parse", "HEAD")).strip() : null;
+        if (have == null) {
+            delete(clone);
+            Files.createDirectories(cache);
+            List<String> args = new java.util.ArrayList<>(List.of("clone", "--quiet", "--depth", "1", "--filter=blob:none", "--sparse"));
+            if (ref != null && !ref.matches("[0-9a-f]{40}")) {
+                args.addAll(List.of("--branch", ref));
+            }
+            args.addAll(List.of(gitUrl, clone.toString()));
+            git.run(null, args);
+            git.run(clone, List.of("sparse-checkout", "set", path));
+            have = git.run(clone, List.of("rev-parse", "HEAD")).strip();
+            log.println("logast mcp: " + spec + ": commit " + abbrev(have) + " (" + path + "/)");
+        } else if (!have.equals(sha)) {
+            git.run(clone, List.of("fetch", "--quiet", "--depth", "1", "origin", want.matches("[0-9a-f]{40}") ? sha : want));
+            git.run(clone, List.of("reset", "--quiet", "--hard", "FETCH_HEAD"));
+            have = git.run(clone, List.of("rev-parse", "HEAD")).strip();
+            log.println("logast mcp: " + spec + ": commit " + abbrev(have) + " (" + path + "/)");
+        }
+        if (!Files.isDirectory(dir())) {
+            throw new IOException(gitUrl + (ref == null ? "" : "#" + ref) + " has no " + path + "/ folder");
+        }
+        state.put("sha", have);
+        state.put("checkedAt", now.toString());
+        save(state);
+        failure = null;
+    }
+
+    /** git with no prompt (a passphrase or password it would ask for fails instead: stdin is the MCP protocol). */
+    static String git(Path dir, List<String> args) throws IOException {
+        List<String> cmd = new java.util.ArrayList<>(List.of("git"));
+        if (dir != null) {
+            cmd.addAll(List.of("-C", dir.toString()));
+        }
+        cmd.addAll(args);
+        ProcessBuilder pb = new ProcessBuilder(cmd).redirectInput(ProcessBuilder.Redirect.from(new java.io.File(
+                System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT).contains("win") ? "NUL" : "/dev/null")));
+        pb.environment().put("GIT_TERMINAL_PROMPT", "0");
+        pb.environment().putIfAbsent("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
+        Path err = Files.createTempFile("logast-git", ".err");
+        pb.redirectError(err.toFile());
+        try {
+            Process p = pb.start();
+            byte[] out = p.getInputStream().readAllBytes();
+            if (!p.waitFor(120, TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+                throw new IOException("git " + args.getFirst() + " took longer than 2 minutes");
+            }
+            if (p.exitValue() != 0) {
+                String said = Files.readString(err).lines().filter(l -> !l.isBlank() && !l.startsWith("warning:")).findFirst().orElse("");
+                throw new IOException("git " + args.getFirst() + " failed: " + said);
+            }
+            return new String(out, StandardCharsets.UTF_8);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("interrupted", e);
+        } finally {
+            Files.deleteIfExists(err);
+        }
     }
 
     private static String enc(String s) {
@@ -288,14 +423,24 @@ public final class RemoteKb {
 
     /** The token: GH_TOKEN, else GITHUB_TOKEN, else what {@code gh auth token} prints; null without any. */
     static String token(Map<String, String> env) {
-        for (String k : List.of("GH_TOKEN", "GITHUB_TOKEN")) {
+        return token(env, null);
+    }
+
+    /** #360: for an Enterprise host: GH_ENTERPRISE_TOKEN, GITHUB_ENTERPRISE_TOKEN, then {@code gh auth token --hostname <host>}. */
+    static String token(Map<String, String> env, String host) {
+        List<String> vars = host == null ? List.of("GH_TOKEN", "GITHUB_TOKEN") : List.of("GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN");
+        for (String k : vars) {
             String v = env.get(k);
             if (v != null && !v.isBlank()) {
                 return v.strip();
             }
         }
         try {
-            Process p = new ProcessBuilder("gh", "auth", "token").redirectErrorStream(false).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            List<String> cmd = new java.util.ArrayList<>(List.of("gh", "auth", "token"));
+            if (host != null) {
+                cmd.addAll(List.of("--hostname", host));
+            }
+            Process p = new ProcessBuilder(cmd).redirectErrorStream(false).redirectError(ProcessBuilder.Redirect.DISCARD).start();
             if (!p.waitFor(5, TimeUnit.SECONDS)) {
                 p.destroyForcibly();
                 return null;

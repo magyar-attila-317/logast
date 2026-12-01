@@ -247,6 +247,8 @@ final class FleetKnowledgeBase {
     void repoMeta(Path dir, Path kbDir, Map<String, Path> members) throws IOException {
         String token = dev.logast.fleet.RepoMeta.token(System.getenv());
         var fetch = githubFetch != null ? githubFetch : dev.logast.fleet.RepoMeta.githubFetch(token);
+        String enterpriseToken = dev.logast.fleet.RepoMeta.enterpriseToken(System.getenv());   // #360
+        var enterprise = githubFetch != null ? githubFetch : enterpriseToken == null ? null : dev.logast.fleet.RepoMeta.githubFetch(enterpriseToken);
         int written = 0;
         int fromGithub = 0;
         for (dev.logast.fleet.FleetRepos.Repo r : dev.logast.fleet.FleetRepos.list(dir)) {
@@ -254,7 +256,7 @@ final class FleetKnowledgeBase {
             if (root == null || !Files.isDirectory(root)) {
                 continue;
             }
-            var gh = dev.logast.fleet.RepoMeta.github(r.url(), fetch).orElse(null);
+            var gh = dev.logast.fleet.RepoMeta.github(r.url(), fetch, enterprise).orElse(null);
             fromGithub += gh == null ? 0 : 1;
             if (dev.logast.fleet.RepoMeta.write(kbDir.resolve(r.name()), r, root, McpCmd.build(),
                     dev.logast.fleet.NamedFleet.commit(root), gh)) {
