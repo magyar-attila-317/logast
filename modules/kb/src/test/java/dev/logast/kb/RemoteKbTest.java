@@ -235,6 +235,23 @@ class RemoteKbTest {
     }
 
     /** #360: over plain git (SSH in real life; file:// here): a sparse clone of the folder, updated when the commit moved. */
+    /** #363: the colon of an scp-like URL is the URL's, not a :path; .git@ref reads like github:…@ref. */
+    @Test
+    void anScpLikeUrlKeepsItsColon() {
+        assertThat(RemoteKb.gitParts("git@git.example.org:my-org/fleet.git#main")).containsExactly("git@git.example.org:my-org/fleet.git", "main", null);
+        assertThat(RemoteKb.gitParts("git@git.example.org:my-org/fleet.git@main")).containsExactly("git@git.example.org:my-org/fleet.git", "main", null);
+        assertThat(RemoteKb.gitParts("git@git.example.org:my-org/fleet.git")).containsExactly("git@git.example.org:my-org/fleet.git", null, null);
+        assertThat(RemoteKb.gitParts("git@git.example.org:my-org/fleet.git#kb:out/kb")).containsExactly("git@git.example.org:my-org/fleet.git", "kb", "out/kb");
+        assertThat(RemoteKb.gitParts("git@git.example.org:my-org/fleet.git:out/kb")).containsExactly("git@git.example.org:my-org/fleet.git", null, "out/kb");
+        assertThat(RemoteKb.gitParts("git@ssh.github.com:my-org/fleet.git@kb")).containsExactly("git@ssh.github.com:my-org/fleet.git", "kb", null);
+        assertThat(RemoteKb.gitParts("ssh://git@git.example.org:2222/my-org/fleet#kb")).containsExactly("ssh://git@git.example.org:2222/my-org/fleet", "kb", null);
+        assertThat(RemoteKb.gitParts("https://git.example.org/my-org/fleet.git@kb")).containsExactly("https://git.example.org/my-org/fleet.git", "kb", null);
+        assertThat(RemoteKb.is("https://git.example.org/my-org/fleet.git@kb")).isTrue();
+        assertThat(RemoteKb.gitParts("github:org/repo")).isNull();
+        RemoteKb k = new RemoteKb("git@git.example.org:my-org/fleet.git@main", tmp, null, null, new Moving(), new PrintStream(new ByteArrayOutputStream(), true));
+        assertThat(k.dir()).isEqualTo(tmp.resolve("git/git.example.org_my-org_fleet.git/main/kb/clone/kb"));
+    }
+
     @Test
     void aGitUrlIsKeptAsASparseCloneOfTheFolder() throws IOException {
         Path origin = Files.createDirectories(tmp.resolve("origin"));

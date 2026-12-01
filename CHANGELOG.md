@@ -5,6 +5,15 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+## 0.7.7
+
+- `mcp config --client opencode` / `--install opencode` (#362): OpenCode 1 gets the server directly under `mcp` (with
+  `enabled: true`), OpenCode 2 under `mcp.servers`, as `opencode --version` says; 0.7.5–0.7.6 wrote OpenCode 2's shape
+  only, which OpenCode 1 rejects. Installing again moves the entry (and drops an emptied `mcp.servers`).
+  `opencode1` / `opencode2` choose the version by hand.
+- Remote knowledge base over SSH (#363): `git@host:org/repo.git#<ref>` was cut at its colon (git was asked for
+  `git@host`); `….git@<ref>` is read as the ref too.
+
 ## 0.7.6
 
 - `logast mcp` on a company machine (#361): every HTTPS request (remote knowledge base, repo descriptions, remote policy,

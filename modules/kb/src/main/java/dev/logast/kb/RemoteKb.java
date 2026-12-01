@@ -46,8 +46,7 @@ public final class RemoteKb {
     private static final ObjectMapper JSON = new ObjectMapper();
     /** #360: an optional host first (a segment with a dot: GitHub owners have none), then owner, repo, path, ref. */
     private static final Pattern SPEC = Pattern.compile("github:(?:([A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+(?::\\d+)?)/)?([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)((?:/[^@]+)?)(?:@(.+))?");
-    /** #360: a git URL (ssh, https, file), then {@code #<ref>} and {@code :<path>} (a ref has no ':'). */
-    private static final Pattern GIT = Pattern.compile("((?:git@|ssh://|https?://|git\\+https?://|file://)[^#]+?)(?:#([^:]*))?(?::([^:/][^:]*))?");
+    private static final Pattern GIT_START = Pattern.compile("(?:git@|ssh://|https?://|git\\+https?://|file://).+");
 
     /** #360: runs git (stdout returned; a failure throws with what git said). */
     public interface GitRunner {
@@ -84,7 +83,7 @@ public final class RemoteKb {
     RemoteKb(String spec, Path cacheRoot, Http http, GitRunner git, Clock clock, PrintStream log) {
         this.spec = spec.strip();
         Matcher m = SPEC.matcher(this.spec);
-        Matcher g = GIT.matcher(this.spec);
+        String[] g = gitParts(this.spec);
         String p;
         if (m.matches()) {
             this.host = m.group(1) == null || m.group(1).equalsIgnoreCase("github.com") ? null : m.group(1).toLowerCase(java.util.Locale.ROOT);
@@ -93,13 +92,13 @@ public final class RemoteKb {
             this.repo = m.group(3);
             p = m.group(4);
             this.ref = m.group(5) == null || m.group(5).isBlank() ? null : m.group(5).strip();
-        } else if (g.matches()) {
+        } else if (g != null) {
             this.host = null;
-            this.gitUrl = g.group(1);
+            this.gitUrl = g[0];
             this.owner = null;
             this.repo = null;
-            p = g.group(3) == null ? "" : g.group(3);
-            this.ref = g.group(2) == null || g.group(2).isBlank() ? null : g.group(2).strip();
+            p = g[2] == null ? "" : g[2];
+            this.ref = g[1] == null || g[1].isBlank() ? null : g[1].strip();
         } else {
             throw new IllegalArgumentException(spec + ": not github:[<host>/]<owner>/<repo>[/<path>][@<ref>] or a git URL[#<ref>][:<path>]");
         }
@@ -118,6 +117,36 @@ public final class RemoteKb {
         this.log = log;
     }
 
+    /**
+     * #360, #363: a git URL, then {@code #<ref>} and {@code :<path>}: {url, ref, path} (null parts left out), null when not
+     * a git URL. The colon of an scp-like URL ({@code git@host:org/repo.git}) belongs to the URL: a {@code :<path>} is
+     * only read after {@code #<ref>} or after {@code .git}. {@code .git@<ref>} (as in {@code github:…@<ref>}) is a ref too.
+     */
+    static String[] gitParts(String spec) {
+        if (!GIT_START.matcher(spec).matches()) {
+            return null;
+        }
+        String url = spec;
+        String ref = null;
+        String path = null;
+        int hash = spec.indexOf('#');
+        if (hash >= 0) {
+            url = spec.substring(0, hash);
+            String rest = spec.substring(hash + 1);
+            int colon = rest.indexOf(':');
+            ref = colon < 0 ? rest : rest.substring(0, colon);
+            path = colon < 0 ? null : rest.substring(colon + 1);
+        } else {
+            Matcher m = Pattern.compile("(.+?\\.git)(?:@([^/:@]+))?(?::(.+))?").matcher(spec);
+            if (m.matches()) {
+                url = m.group(1);
+                ref = m.group(2);
+                path = m.group(3);
+            }
+        }
+        return url.length() > "git@".length() ? new String[]{url, ref, path} : null;
+    }
+
     /** Whether {@code s} names a remote knowledge base. */
     public static boolean is(String s) {
         if (s == null) {
@@ -125,7 +154,7 @@ public final class RemoteKb {
         }
         String t = s.strip();
         return t.startsWith(PREFIX) || t.startsWith("git@") || t.startsWith("ssh://") || t.startsWith("git+http") || t.startsWith("file://")
-                || (t.startsWith("http") && t.matches("https?://[^#]+\\.git(?:[#:].*)?"));
+                || (t.startsWith("http") && t.matches("https?://[^#]+\\.git(?:[#:@].*)?"));
     }
 
     /** A remote knowledge base with the real GitHub API, the user's token and the user cache folder. */

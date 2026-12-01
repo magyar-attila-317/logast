@@ -43,6 +43,8 @@ final class McpInstall {
     private final String os;
     private final Runner runner;
     private final PrintStream out;
+    /** What {@code opencode --version} prints; null without OpenCode (tests replace it). */
+    java.util.function.Supplier<String> opencodeVersion = McpInstall::probeOpencode;
 
     McpInstall(Path home, Path cwd, Map<String, String> env, String os, Runner runner, PrintStream out) {
         this.home = home;
@@ -106,7 +108,10 @@ final class McpInstall {
     Target target(String client, boolean local, String name, List<String> command) throws IOException {
         Path xdg = env.get("XDG_CONFIG_HOME") != null && !env.get("XDG_CONFIG_HOME").isBlank() ? Path.of(env.get("XDG_CONFIG_HOME")) : home.resolve(".config");
         return switch (client) {
-            case "opencode" -> new Target(opencodeFile(local ? cwd : xdg.resolve("opencode")), "opencode", null);
+            case "opencode", "opencode1", "opencode2" -> {
+                Path f = opencodeFile(local ? cwd : xdg.resolve("opencode"));
+                yield new Target(f, client.equals("opencode") ? opencodeShape(f) : client.equals("opencode1") ? "opencode" : "opencode2", null);
+            }
             case "claude-code" -> local ? new Target(cwd.resolve(".mcp.json"), "mcpServers", null)
                     : new Target(null, null, List.of(List.of("claude", "mcp", "remove", "--scope", "user", name),
                     List.of("claude", "mcp", "add-json", "--scope", "user", name, entry("mcpServers", command).toString())));
@@ -138,6 +143,49 @@ final class McpInstall {
         };
     }
 
+    /**
+     * OpenCode 1 reads servers directly under {@code mcp}, OpenCode 2 under {@code mcp.servers} (each rejects the other's):
+     * the installed one says which ({@code opencode --version}); without it, a file that already has {@code mcp.servers}
+     * entries of other servers is OpenCode 2's; else OpenCode 1 (the stable line). {@code file}: may be null.
+     */
+    String opencodeShape(Path file) {
+        String v = opencodeVersion.get();
+        java.util.regex.Matcher m = v == null ? null : java.util.regex.Pattern.compile("(\\d+)\\.\\d+").matcher(v);
+        if (m != null && m.find()) {
+            return Integer.parseInt(m.group(1)) >= 2 ? "opencode2" : "opencode";
+        }
+        try {
+            if (file != null && Files.isRegularFile(file) && LENIENT.readTree(file.toFile()).at("/mcp/servers") instanceof ObjectNode servers) {
+                for (var it = servers.fields(); it.hasNext(); ) {
+                    if (it.next().getValue().has("type")) {
+                        return "opencode2";
+                    }
+                }
+            }
+        } catch (IOException e) {
+            // unreadable: the default
+        }
+        return "opencode";
+    }
+
+    private static String probeOpencode() {
+        try {
+            Process p = new ProcessBuilder(dev.logast.kb.Tools.find("opencode"), "--version").redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .redirectInput(ProcessBuilder.Redirect.from(new java.io.File(System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT).contains("win") ? "NUL" : "/dev/null"))).start();
+            byte[] b = p.getInputStream().readAllBytes();
+            if (!p.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+                return null;
+            }
+            return p.exitValue() == 0 ? new String(b, StandardCharsets.UTF_8).strip() : null;
+        } catch (IOException e) {
+            return null;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        }
+    }
+
     /** opencode.jsonc when that is the one there, else opencode.json. */
     private static Path opencodeFile(Path dir) {
         Path jsonc = dir.resolve("opencode.jsonc");
@@ -147,9 +195,12 @@ final class McpInstall {
     /** The entry in a shape: command + args (mcpServers; servers adds type stdio), or OpenCode's one command array. */
     static ObjectNode entry(String shape, List<String> command) {
         ObjectNode e = JSON.createObjectNode();
-        if (shape.equals("opencode")) {
+        if (shape.startsWith("opencode")) {
             e.put("type", "local");
             command.forEach(e.putArray("command")::add);
+            if (shape.equals("opencode")) {
+                e.put("enabled", true);   // OpenCode 1; OpenCode 2 has `disabled` instead
+            }
             return e;
         }
         if (shape.equals("servers")) {
@@ -188,18 +239,28 @@ final class McpInstall {
             root = o;
         } else {
             root = JSON.createObjectNode();
-            if (shape.equals("opencode")) {
+            if (shape.startsWith("opencode")) {
                 root.put("$schema", "https://opencode.ai/config.json");
             }
         }
-        ObjectNode servers = shape.equals("opencode") ? obj(obj(root, "mcp"), "servers") : obj(root, shape);
-        ObjectNode want = entry(shape, command);
-        if (want.equals(servers.get(name))) {
+        ObjectNode original = root.deepCopy();
+        ObjectNode servers = container(root, shape);
+        boolean replaced = servers.has(name);
+        servers.set(name, entry(shape, command));
+        if (shape.equals("opencode") && root.path("mcp").get("servers") instanceof ObjectNode v2) {
+            // the OpenCode 2 place (logast 0.7.5/0.7.6 wrote there): OpenCode 1 would read "servers" as a server
+            replaced |= v2.remove(name) != null;
+            if (v2.isEmpty()) {
+                ((ObjectNode) root.get("mcp")).remove("servers");
+            }
+        } else if (shape.equals("opencode2") && root.path("mcp").path(name).has("type")) {
+            ((ObjectNode) root.get("mcp")).remove(name);
+            replaced = true;
+        }
+        if (root.equals(original)) {
             out.println(file + ": " + name + " is already there, unchanged");
             return 0;
         }
-        boolean replaced = servers.has(name);
-        servers.set(name, want);
         Files.createDirectories(file.toAbsolutePath().getParent());
         if (before != null) {
             Files.copy(file, file.resolveSibling(file.getFileName() + ".bak"), StandardCopyOption.REPLACE_EXISTING);
@@ -211,10 +272,19 @@ final class McpInstall {
     }
 
     private static String path(String shape) {
-        return shape.equals("opencode") ? "mcp.servers" : shape;
+        return shape.equals("opencode") ? "mcp" : shape.equals("opencode2") ? "mcp.servers" : shape;
     }
 
-    private static ObjectNode obj(ObjectNode parent, String key) {
+    /** Where the entries of a shape live in the file, made when missing. */
+    static ObjectNode container(ObjectNode root, String shape) {
+        return switch (shape) {
+            case "opencode" -> obj(root, "mcp");
+            case "opencode2" -> obj(obj(root, "mcp"), "servers");
+            default -> obj(root, shape);
+        };
+    }
+
+    static ObjectNode obj(ObjectNode parent, String key) {
         JsonNode n = parent.get(key);
         if (n instanceof ObjectNode o) {
             return o;

@@ -73,7 +73,7 @@ Server is asked at `https://<host>/api/v3`, a data-residency `*.ghe.com` at `htt
 `GH_ENTERPRISE_TOKEN`, else `GITHUB_ENTERPRISE_TOKEN`, else `gh auth token --hostname <host>`.
 
 **Over SSH (or any git server)** (#360): a git URL instead, `<url>[#<ref>][:<path>]`, e.g.
-`--kb git@git.example.org:my-org/my-company-logast.git#kb`. logast keeps a shallow clone of only that folder in its cache
+`--kb git@git.example.org:my-org/my-company-logast.git#kb` (`….git@kb` works too; a folder other than `kb/`: `#kb:<path>`). logast keeps a shallow clone of only that folder in its cache
 (`~/.cache/logast/kb/git/…`; you never touch it), asks `git ls-remote` on the same schedule, and fetches when the commit
 moved. It uses your SSH key, agent and `~/.ssh/config`; git runs without prompts (a key with a passphrase must be in the
 agent: on a Mac `ssh-add --apple-use-keychain ~/.ssh/<key>` once). `ssh://`, `https://….git` (git's stored credentials)
@@ -99,15 +99,18 @@ logast mcp config --kb github:my-org/my-company-logast@kb    # or: no clone (#35
 prints the server entry in the `mcpServers` shape most clients read (`command` + `args`, stdio); paste it into your
 client's MCP configuration. `logast` must be on the `PATH` the client starts it with (else use its full path; a client
 started from the Dock or an IDE does not have your shell's `PATH`).
-OpenCode reads a different shape and does not start an `mcpServers` entry: `--client opencode` prints it (`mcp.servers`,
-`"type": "local"`, the executable and its arguments in one `command` array) for `opencode.json`.
+OpenCode reads a different shape and does not start an `mcpServers` entry: `--client opencode` prints it for
+`opencode.json` (`"type": "local"`, the executable and its arguments in one `command` array). OpenCode 1 reads servers
+directly under `mcp` (with `"enabled": true`), OpenCode 2 under `mcp.servers`, and each rejects the other's (#362): the
+installed `opencode --version` decides; without OpenCode, a file whose `mcp.servers` already holds servers is taken as
+OpenCode 2's, else OpenCode 1. `--client opencode1` / `opencode2` (and `--install opencode1` / `opencode2`) choose.
 
 **Or let it write the entry** (#359): `--install <client>` adds it to the client's configuration, `--scope global`
 (default: your user's) or `--scope local` (the project in the current folder):
 
 | `--install` | global | local |
 |---|---|---|
-| `opencode` | `~/.config/opencode/opencode.json` (`mcp.servers`) | `./opencode.json` |
+| `opencode` | `~/.config/opencode/opencode.json` (`mcp`, or `mcp.servers` for OpenCode 2) | `./opencode.json` |
 | `claude-code` | `claude mcp add-json --scope user` | `./.mcp.json` |
 | `claude-desktop` | `claude_desktop_config.json` in Claude's app folder | – |
 | `cursor` | `~/.cursor/mcp.json` | `./.cursor/mcp.json` |

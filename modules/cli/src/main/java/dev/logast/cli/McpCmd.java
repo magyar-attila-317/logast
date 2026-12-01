@@ -196,8 +196,9 @@ final class McpCmd implements Callable<Integer> {
                 + "mode, in the temp folder)")
         String log;
         @Option(names = "--client", defaultValue = "mcp-servers", description = "The configuration shape: mcp-servers "
-                + "(command + args under mcpServers, most clients) or opencode (opencode.json: mcp.servers, type local, one "
-                + "command array; default: ${DEFAULT-VALUE})")
+                + "(command + args under mcpServers, most clients) or opencode (opencode.json: type local, one command array, under mcp "
+                + "for OpenCode 1, mcp.servers for 2: the installed one decides; opencode1, opencode2 choose; "
+                + "default: ${DEFAULT-VALUE})")
         String client;
 
         @Option(names = "--install", paramLabel = "<client|file>", description = "Write the entry into the client's configuration "
@@ -242,14 +243,15 @@ final class McpCmd implements Callable<Integer> {
             ObjectNode root = json.createObjectNode();
             switch (client) {
                 case "mcp-servers" -> root.putObject("mcpServers").set(name, McpInstall.entry("mcpServers", command));
-                case "opencode" -> {
-                    // OpenCode's own shape (https://opencode.ai/docs/mcp-servers/): servers under mcp.servers, type local,
-                    // the executable and its arguments in one command array; it rejects command + args
+                case "opencode", "opencode1", "opencode2" -> {
+                    // OpenCode's own shape (https://opencode.ai/docs/mcp-servers/): type local, the executable and its
+                    // arguments in one command array (it rejects command + args); OpenCode 1 under mcp, 2 under mcp.servers
+                    String shape = client.equals("opencode") ? McpInstall.current().opencodeShape(null) : client.equals("opencode1") ? "opencode" : client;
                     root.put("$schema", "https://opencode.ai/config.json");
-                    root.putObject("mcp").putObject("servers").set(name, McpInstall.entry("opencode", command));
+                    McpInstall.container(root, shape).set(name, McpInstall.entry(shape, command));
                 }
                 default -> {
-                    System.err.println("--client must be mcp-servers or opencode, was " + client);
+                    System.err.println("--client must be mcp-servers, opencode (opencode1, opencode2 to choose the version), was " + client);
                     return 2;
                 }
             }

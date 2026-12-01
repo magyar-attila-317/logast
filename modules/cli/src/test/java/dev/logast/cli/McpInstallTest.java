@@ -25,11 +25,53 @@ class McpInstallTest {
     final ByteArrayOutputStream said = new ByteArrayOutputStream();
     static final List<String> CMD = List.of("logast", "mcp", "--kb", "github:org/fleet@kb", "--code-mode");
 
+    String opencode = "2.4.3";
+
     McpInstall installer(String os) {
-        return new McpInstall(tmp.resolve("home"), tmp.resolve("project"), Map.of(), os, c -> {
+        McpInstall i = new McpInstall(tmp.resolve("home"), tmp.resolve("project"), Map.of(), os, c -> {
             ran.add(c);
             return 0;
         }, new PrintStream(said, true, StandardCharsets.UTF_8));
+        i.opencodeVersion = () -> opencode;
+        return i;
+    }
+
+    /** OpenCode 1 reads servers directly under mcp (and would take mcp.servers for a server named "servers"); 2 under mcp.servers. */
+    @Test
+    void openCode1GetsItsServersDirectlyUnderMcpAndLosesTheVersion2Entry() throws IOException {
+        opencode = "1.19.6";
+        Path global = tmp.resolve("home/.config/opencode/opencode.json");
+        Files.createDirectories(global.getParent());
+        // what logast 0.7.5/0.7.6 wrote, next to the user's own server
+        Files.writeString(global, "{\"mcp\": {\"mine\": {\"type\": \"remote\", \"url\": \"https://x\"}, "
+                + "\"servers\": {\"logast-kb\": {\"type\": \"local\", \"command\": [\"logast\"]}}}}");
+        assertThat(installer("Mac OS X").install("opencode", "global", "logast-kb", CMD)).isZero();
+        JsonNode j = read(global);
+        assertThat(j.at("/mcp/servers").isMissingNode()).as(j.toString()).isTrue();
+        assertThat(j.at("/mcp/mine/type").asText()).isEqualTo("remote");
+        assertThat(j.at("/mcp/logast-kb").toString())
+                .isEqualTo("{\"type\":\"local\",\"command\":[\"logast\",\"mcp\",\"--kb\",\"github:org/fleet@kb\",\"--code-mode\"],\"enabled\":true}");
+        assertThat(said.toString(StandardCharsets.UTF_8)).contains("replaced under mcp");
+        said.reset();
+        assertThat(installer("Linux").install("opencode", "global", "logast-kb", CMD)).isZero();
+        assertThat(said.toString(StandardCharsets.UTF_8)).contains("already there, unchanged");
+
+        // without OpenCode on the machine: a file with other mcp.servers entries is OpenCode 2's, else 1
+        opencode = null;
+        McpInstall i = installer("Linux");
+        assertThat(i.opencodeShape(global)).isEqualTo("opencode");
+        Path two = tmp.resolve("two.json");
+        Files.writeString(two, "{\"mcp\": {\"servers\": {\"other\": {\"type\": \"local\", \"command\": [\"x\"]}}}}");
+        assertThat(i.opencodeShape(two)).isEqualTo("opencode2");
+        assertThat(i.opencodeShape(null)).isEqualTo("opencode");
+
+        // OpenCode 2 again: the flat entry moves under mcp.servers
+        opencode = "opencode 2.4.3";
+        assertThat(installer("Linux").install("opencode", "global", "logast-kb", CMD)).isZero();
+        j = read(global);
+        assertThat(j.at("/mcp/logast-kb").isMissingNode()).isTrue();
+        assertThat(j.at("/mcp/servers/logast-kb/type").asText()).isEqualTo("local");
+        assertThat(j.at("/mcp/mine/type").asText()).as("not logast's: left where it is").isEqualTo("remote");
     }
 
     static JsonNode read(Path f) throws IOException {
