@@ -5,6 +5,8 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+## 0.7.5
+
 - `logast mcp config --install <client|file> [--scope global|local]` (#359): writes the server entry into the client's
   configuration: opencode, claude-code, claude-desktop, cursor, vscode, windsurf, gemini, codex, or any `mcpServers`
   JSON file. Only that entry changes, the old file is kept as `.bak`, a file with comments is left alone.
