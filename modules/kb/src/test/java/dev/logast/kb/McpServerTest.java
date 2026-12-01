@@ -156,6 +156,18 @@ class McpServerTest {
                 .contains("NOT READ by the export", "deploys: 1 problem(s)");
     }
 
+    /** #358: where a remote knowledge base stands ends the summary and code mode's api. */
+    @Test
+    void theSummarySaysWhereARemoteKnowledgeBaseStands() throws IOException {
+        List<Path> files = files();
+        for (boolean codeMode : List.of(false, true)) {
+            McpServer server = new McpServer(() -> files, "1", new PrintStream(new ByteArrayOutputStream(), true), null, codeMode)
+                    .withNotes(() -> List.of("github:org/fleet@kb: commit aaaaaaa, checked 3 min ago"));
+            assertThat(answer(server, codeMode ? "api" : "summary", "{}")).as(codeMode ? "api" : "summary")
+                    .contains("github:org/fleet@kb: commit aaaaaaa, checked 3 min ago");
+        }
+    }
+
     private static String answer(McpServer server, String tool, String args) {
         return server.handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool
                 + "\",\"arguments\":" + args + "}}").at("/result/content/0/text").asText();

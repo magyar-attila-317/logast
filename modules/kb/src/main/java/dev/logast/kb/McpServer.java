@@ -53,6 +53,19 @@ public final class McpServer {
 
     private Docs docs;
 
+    private Supplier<List<String>> notes = List::of;
+
+    /** #358: lines the summary (and code mode's api) ends with: where a remote knowledge base stands. */
+    public McpServer withNotes(Supplier<List<String>> notes) {
+        this.notes = notes;
+        return this;
+    }
+
+    private String noted(String text) {
+        List<String> n = notes.get();
+        return n.isEmpty() ? text : text.stripTrailing() + "\n" + String.join("\n", n) + "\n";
+    }
+
     /** #330: logast's own documentation for the {@code logast_docs} tool; without it the tool says it has none. */
     public McpServer withDocs(Docs docs) {
         this.docs = docs;
@@ -442,7 +455,7 @@ public final class McpServer {
         }
         KnowledgeBase k = kb();
         return switch (name) {
-            case "api" -> text(CodeMode.api(k, a.path("kind").asText(null)), false);
+            case "api" -> text(noted(CodeMode.api(k, a.path("kind").asText(null))), false);
             case "query" -> {
                 String code = a.path("code").asText("");
                 if (code.isBlank()) {
@@ -487,7 +500,7 @@ public final class McpServer {
                     + "~/.config/logast/config.yaml; `logast export` writes them.", true);
         }
         String answer = switch (name) {
-            case "summary" -> filter(k.summary(), a.path("text").asText(null));
+            case "summary" -> filter(noted(k.summary()), a.path("text").asText(null));
             case "find" -> k.find(a.path("text").asText(), a.path("kind").asText(null), a.path("limit").asInt(30));
             case "describe" -> k.describe(a.path("id").asText(), a.path("limit").asInt(50));
             case "neighbors" -> k.neighbors(a.path("id").asText(), a.path("direction").asText(null), kinds(a.path("kinds")),

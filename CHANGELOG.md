@@ -5,6 +5,11 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+- `logast mcp` (#358): `--kb github:<owner>/<repo>[/<path>][@<ref>]` (also in `LOGAST_KB` and `kb.paths`) reads a
+  knowledge base from a GitHub branch without a clone: downloaded into `~/.cache/logast/kb/`, checked at start and then
+  at most every 30 minutes when a question comes (a conditional request; nothing in between), the last copy used
+  offline; `summary` says which commit is loaded. Token: `GH_TOKEN`, `GITHUB_TOKEN` or `gh auth token`.
+
 ## 0.7.4
 
 - Fleet knowledge base (#356): every member of repos.yaml gets a `repo:<name>` node with what describes it: a new

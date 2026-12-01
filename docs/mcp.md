@@ -51,10 +51,26 @@ The first of these that is set wins:
 Every `*.jsonl` file below a folder is read. A file that changes (a `git pull` of the fleet repo) is read again on the
 next question: no restart.
 
+**Without a clone** (#358): an entry `github:<owner>/<repo>[/<path>][@<ref>]` reads the `<path>` folder (default `kb`)
+of that branch, tag or commit (default: the repo's default branch), e.g. `--kb github:my-org/my-company-logast@kb`:
+
+- the server downloads it (the GitHub API's zipball, only that folder kept) into `~/.cache/logast/kb/<owner>/<repo>/…`
+  (`$XDG_CACHE_HOME` when set) and reads it like a local folder;
+- the token is `GH_TOKEN`, else `GITHUB_TOKEN`, else what `gh auth token` prints, so a private repo works for whoever
+  can read it;
+- at start, and then when a question comes and the last check is older than 30 minutes, one conditional request asks
+  for the branch's commit: unchanged costs nothing and logs nothing; a new commit is downloaded and read on that question.
+  Nothing runs between questions, and nothing runs once the client closes the server;
+- offline, or when GitHub fails, the last copy is used; `summary` (and code mode's `api`) end with the commit loaded,
+  when it was checked, and the failure, if any;
+- `knowledge.proposed.yml` and `knowledge.decisions.yml` the server writes there stay on this machine across updates
+  (move what you approve into the fleet repo's `knowledge.yml`).
+
 ## 3. Add it to your MCP client
 
 ```bash
 logast mcp config --kb ~/src/my-company-logast/kb
+logast mcp config --kb github:my-org/my-company-logast@kb    # or: no clone (#358)
 ```
 
 prints the server entry in the `mcpServers` shape most clients read (`command` + `args`, stdio); paste it into your

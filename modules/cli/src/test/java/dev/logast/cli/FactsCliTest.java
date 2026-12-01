@@ -84,6 +84,14 @@ class FactsCliTest {
                 .isEqualTo("[\"mcp\",\"--kb\",\"" + tmp.toAbsolutePath().normalize() + "\"]");
     }
 
+    /** #358: a github: knowledge base is written into the entry as given, not as a local path. */
+    @Test
+    void mcpConfigKeepsAGithubKnowledgeBaseAsWritten() throws IOException {
+        Run r = run("mcp", "config", "--kb", "github:org/fleet@kb");
+        assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(r.out()).at("/mcpServers/logast-kb/args").toString())
+                .isEqualTo("[\"mcp\",\"--kb\",\"github:org/fleet@kb\",\"--code-mode\"]");
+    }
+
     /** OpenCode reads its own shape (mcp.servers, type local, one command array) and ignores the mcpServers entry. */
     @Test
     void mcpConfigForOpenCode() throws IOException {

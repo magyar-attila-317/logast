@@ -27,9 +27,9 @@ import java.util.concurrent.Callable;
         + "repos: who writes a table, what an endpoint calls, which entrypoints run a profile (docs/mcp.md)",
         subcommands = {McpCmd.Config.class, McpCmd.ReviewPage.class, McpCmd.Vocabulary.class})
 final class McpCmd implements Callable<Integer> {
-    @Option(names = "--kb", description = "A facts file or a folder of them (repeatable; default: LOGAST_KB, else kb.paths "
-            + "in ~/.config/logast/config.yaml)")
-    List<Path> kb = new ArrayList<>();
+    @Option(names = "--kb", description = "A facts file or a folder of them, or github:<owner>/<repo>[/<path>][@<ref>] (#358: "
+            + "downloaded, no clone; repeatable; default: LOGAST_KB, else kb.paths in ~/.config/logast/config.yaml)")
+    List<String> kb = new ArrayList<>();
     @Option(names = "--code-mode", description = "Offer two tools instead of twenty (#201): api (the facts API, what is "
             + "loaded, examples) and query (a read-only JavaScript program over the facts, run in a sandbox)")
     boolean codeMode;
@@ -42,15 +42,19 @@ final class McpCmd implements Callable<Integer> {
     public Integer call() throws IOException {
         java.io.OutputStream file = log == null ? null : open(log);
         java.io.PrintStream err = file == null ? System.err : new java.io.PrintStream(tee(System.err, file), true, StandardCharsets.UTF_8);
-        KbPaths.Resolved r = KbPaths.resolve(kb, KbPaths.Env.current());
+        KbPaths.Resolved r = KbPaths.resolve(kb, KbPaths.Env.current(), err);
         err.println("logast mcp " + build() + ": facts from " + r.source() + ": " + r.paths() + (codeMode ? " (code mode)" : ""));
+        r.refresh(true);   // #358: a remote knowledge base is checked once at start, then at most every 30 minutes
         for (Path p : r.paths()) {
             if (!java.nio.file.Files.exists(p)) {
                 err.println("logast mcp: " + p + " does not exist: no facts from it (#210)");
             }
         }
-        McpServer server = new McpServer(() -> KnowledgeBase.factFiles(r.paths()), build(), err,
-                r.paths().isEmpty() ? null : dev.logast.kb.Proposals.file(r.paths()), codeMode).withDocs(LogastDocs.installed());   // #330
+        McpServer server = new McpServer(() -> {
+            r.refresh(false);   // #358: only when due; a 304 says nothing
+            return KnowledgeBase.factFiles(r.paths());
+        }, build(), err, r.paths().isEmpty() ? null : dev.logast.kb.Proposals.file(r.paths()), codeMode).withDocs(LogastDocs.installed())   // #330
+                .withNotes(() -> r.remotes().stream().map(dev.logast.kb.RemoteKb::status).toList());
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
         Writer out = new OutputStreamWriter(System.out, StandardCharsets.UTF_8);
         if (file != null) {
@@ -172,9 +176,9 @@ final class McpCmd implements Callable<Integer> {
     @Command(name = "config", description = "Print the server entry to add to an MCP client's configuration (the common "
             + "mcpServers JSON shape, or OpenCode's with --client opencode)")
     static final class Config implements Callable<Integer> {
-        @Option(names = "--kb", description = "Facts files or folders the entry names (default: none, then the server "
-                + "reads LOGAST_KB or kb.paths)")
-        List<Path> kb = new ArrayList<>();
+        @Option(names = "--kb", description = "Facts files or folders the entry names, or github:<owner>/<repo>[/<path>][@<ref>] "
+                + "(#358; default: none, then the server reads LOGAST_KB or kb.paths)")
+        List<String> kb = new ArrayList<>();
         @Option(names = "--name", defaultValue = "logast-kb", description = "The server's name in the client (default: ${DEFAULT-VALUE})")
         String name;
         @Option(names = "--tools", description = "The entry starts the server with its twenty tools instead of code mode "
@@ -215,8 +219,8 @@ final class McpCmd implements Callable<Integer> {
                     return 2;
                 }
             }
-            for (Path p : kb) {
-                args.add("--kb").add(p.toAbsolutePath().normalize().toString());
+            for (String p : kb) {
+                args.add("--kb").add(dev.logast.kb.RemoteKb.is(p) ? p.strip() : Path.of(p).toAbsolutePath().normalize().toString());
             }
             boolean codeMode = !tools;   // #201: code mode answered better on a real fleet: the default entry
             if (codeMode) {
@@ -235,8 +239,8 @@ final class McpCmd implements Callable<Integer> {
     @Command(name = "review", description = "A local page to approve or reject inferred links and the LLM's proposals; "
             + "decisions go to knowledge.decisions.yml (docs/mcp.md)")
     static final class ReviewPage implements Callable<Integer> {
-        @Option(names = "--kb", description = "Facts files or folders (default: LOGAST_KB, else kb.paths)")
-        List<Path> kb = new ArrayList<>();
+        @Option(names = "--kb", description = "Facts files or folders, or github:<owner>/<repo>[/<path>][@<ref>] (default: LOGAST_KB, else kb.paths)")
+        List<String> kb = new ArrayList<>();
         @Option(names = "--by", description = "Who decides (default: the user name)")
         String by;
         @Option(names = "--port", defaultValue = "0", description = "Port (0 = any free port)")
@@ -247,6 +251,7 @@ final class McpCmd implements Callable<Integer> {
         @Override
         public Integer call() throws Exception {
             KbPaths.Resolved r = KbPaths.resolve(kb, KbPaths.Env.current());
+            r.refresh(true);
             if (r.paths().isEmpty()) {
                 Out.warn("no facts: give --kb <folder>, or set LOGAST_KB or kb.paths");
                 return 2;
@@ -273,14 +278,15 @@ final class McpCmd implements Callable<Integer> {
     @Command(name = "vocabulary", description = "Print the knowledge.yml glossary as a vocabulary: block for logast's "
             + "company.yaml (with --company, only what that file does not have yet)")
     static final class Vocabulary implements Callable<Integer> {
-        @Option(names = "--kb", description = "Facts files or folders (default: LOGAST_KB, else kb.paths)")
-        List<Path> kb = new ArrayList<>();
+        @Option(names = "--kb", description = "Facts files or folders, or github:<owner>/<repo>[/<path>][@<ref>] (default: LOGAST_KB, else kb.paths)")
+        List<String> kb = new ArrayList<>();
         @Option(names = "--company", description = "logast's company.yaml: leave out the terms and aliases it has")
         Path company;
 
         @Override
         public Integer call() throws IOException {
             KbPaths.Resolved r = KbPaths.resolve(kb, KbPaths.Env.current());
+            r.refresh(true);
             KnowledgeBase k = KnowledgeBase.load(KnowledgeBase.factFiles(r.paths()));
             java.util.Map<String, java.util.Set<String>> existing = new java.util.LinkedHashMap<>();
             if (company != null) {
