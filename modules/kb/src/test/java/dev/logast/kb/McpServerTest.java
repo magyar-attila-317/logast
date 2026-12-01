@@ -168,6 +168,25 @@ class McpServerTest {
         }
     }
 
+    /** #361: facts from a newer logast than the server: the summary says so (kinds it does not know are missing). */
+    @Test
+    void theSummarySaysWhenTheFactsComeFromANewerLogast() throws IOException {
+        Path dir = Files.createDirectories(tmp.resolve("newer"));
+        Files.writeString(dir.resolve("orders.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"export","extractorVersion":"0.8.0 (abc1234)","repo":"orders"}}
+                {"node":{"id":"service:orders","kind":"service","attrs":{},"evidence":{"file":"build.gradle"}}}
+                """);
+        List<Path> fs = KnowledgeBase.factFiles(List.of(dir));
+        PrintStream quiet = new PrintStream(new ByteArrayOutputStream(), true);
+        for (boolean codeMode : List.of(false, true)) {
+            assertThat(answer(new McpServer(() -> fs, "0.7.6 (def5678)", quiet, null, codeMode), codeMode ? "api" : "summary", "{}"))
+                    .contains("these facts were written by logast 0.8.0, newer than this server (0.7.6 (def5678))", "logast update");
+        }
+        for (String same : List.of("0.8.0 (abc1234)", "0.10.0 (x)", "dev")) {
+            assertThat(answer(new McpServer(() -> fs, same, quiet), "summary", "{}")).as(same).doesNotContain("newer than this server");
+        }
+    }
+
     private static String answer(McpServer server, String tool, String args) {
         return server.handle("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool
                 + "\",\"arguments\":" + args + "}}").at("/result/content/0/text").asText();

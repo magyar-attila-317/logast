@@ -51,6 +51,7 @@ public final class Main {
 
     public static void main(String[] args) {
         Out.detectColor();
+        Network.install();   // #361: the proxy and the company CA for every HTTP client
         try {
             System.exit(new CommandLine(new Main()).execute(args));
         } catch (OutOfMemoryError e) {

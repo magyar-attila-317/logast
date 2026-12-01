@@ -58,9 +58,11 @@ of that branch, tag or commit (default: the repo's default branch), e.g. `--kb g
   (`$XDG_CACHE_HOME` when set) and reads it like a local folder;
 - the token is `GH_TOKEN`, else `GITHUB_TOKEN`, else what `gh auth token` prints, so a private repo works for whoever
   can read it;
-- at start, and then when a question comes and the last check is older than 30 minutes, one conditional request asks
-  for the branch's commit: unchanged costs nothing and logs nothing; a new commit is downloaded and read on that question.
-  Nothing runs between questions, and nothing runs once the client closes the server;
+- at start, and then when a question comes and the last check is older than 30 minutes (`--refresh <minutes>`, #361;
+  `0`: on every question), one conditional request asks for the branch's commit: unchanged costs nothing and logs
+  nothing; a new commit is downloaded and read on that question. Nothing runs between questions, and nothing runs once
+  the client closes the server. `logast mcp refresh [--kb …]` brings the copies up to date now (it prints the commit of
+  each, exit 1 when one failed); a running server answers from them on its next question;
 - offline, or when GitHub fails, the last copy is used; `summary` (and code mode's `api`) end with the commit loaded,
   when it was checked, and the failure, if any;
 - `knowledge.proposed.yml` and `knowledge.decisions.yml` the server writes there stay on this machine across updates
@@ -77,6 +79,16 @@ moved. It uses your SSH key, agent and `~/.ssh/config`; git runs without prompts
 agent: on a Mac `ssh-add --apple-use-keychain ~/.ssh/<key>` once). `ssh://`, `https://….git` (git's stored credentials)
 and `file://` URLs work the same way.
 
+**Behind a company proxy or TLS gateway** (#361): logast uses `https_proxy`/`HTTPS_PROXY` (and `http_proxy`,
+`ALL_PROXY`, `NO_PROXY`) as curl reads them, else the OS proxy settings (an HTTP proxy; a PAC file is not read). A server
+the JDK's certificates do not vouch for is checked again against the OS certificates (the macOS keychains, Windows' root
+store, the Linux system bundle) and the PEM files `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`,
+`CURL_CA_BUNDLE` or `LOGAST_CA_CERTS` name: a company root your browser and git trust works without importing it into
+Java. A proxy that wants a login is not supported: use the git URL form (git has its own proxy settings).
+
+**Facts from a newer logast** (#361): when the fleet's workflow runs a newer logast than yours, `summary` says so: kinds
+and attributes your version does not know are missing from the answers. `logast update`, then restart the client.
+
 ## 3. Add it to your MCP client
 
 ```bash
@@ -85,7 +97,8 @@ logast mcp config --kb github:my-org/my-company-logast@kb    # or: no clone (#35
 ```
 
 prints the server entry in the `mcpServers` shape most clients read (`command` + `args`, stdio); paste it into your
-client's MCP configuration. `logast` must be on the `PATH` the client starts it with (else use its full path).
+client's MCP configuration. `logast` must be on the `PATH` the client starts it with (else use its full path; a client
+started from the Dock or an IDE does not have your shell's `PATH`).
 OpenCode reads a different shape and does not start an `mcpServers` entry: `--client opencode` prints it (`mcp.servers`,
 `"type": "local"`, the executable and its arguments in one `command` array) for `opencode.json`.
 
@@ -107,6 +120,11 @@ OpenCode reads a different shape and does not start an `mcpServers` entry: `--cl
 ```bash
 logast mcp config --kb github:my-org/my-company-logast@kb --install opencode
 ```
+
+With `--scope global` the entry names this install's launcher by its full path (#361), so a client started from the
+Dock or an IDE finds it; a project's file (`--scope local`) keeps `logast`, as teammates' installs differ. The launcher
+finds Java without `JAVA_HOME` or a `java` on that `PATH` (`/usr/libexec/java_home`, Homebrew, SDKMAN), and the server
+finds `gh` and `git` in the Homebrew and `~/.local/bin` folders.
 
 Only that entry (`--name`, default `logast-kb`) is added or replaced; every other server and setting stays, and the old
 file is kept as `<file>.bak`. Run again, it says the entry is unchanged. A file with comments is not rewritten (they would

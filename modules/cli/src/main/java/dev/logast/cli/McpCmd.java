@@ -25,7 +25,7 @@ import java.util.concurrent.Callable;
 /** #156: an MCP server over the facts of many repos (docs/mcp.md). */
 @Command(name = "mcp", hidden = true, description = "MCP server (stdio) that answers questions over facts files of many "
         + "repos: who writes a table, what an endpoint calls, which entrypoints run a profile (docs/mcp.md)",
-        subcommands = {McpCmd.Config.class, McpCmd.ReviewPage.class, McpCmd.Vocabulary.class})
+        subcommands = {McpCmd.Config.class, McpCmd.Refresh.class, McpCmd.ReviewPage.class, McpCmd.Vocabulary.class})
 final class McpCmd implements Callable<Integer> {
     @Option(names = "--kb", description = "A facts file or a folder of them, or github:<owner>/<repo>[/<path>][@<ref>] (#358: "
             + "downloaded, no clone; repeatable; default: LOGAST_KB, else kb.paths in ~/.config/logast/config.yaml)")
@@ -37,14 +37,19 @@ final class McpCmd implements Callable<Integer> {
             + "every message in (> line) and out (< line) (#210): MCP clients start the server without a shell, so a 2>> "
             + "in their config does not work")
     Path log;
+    @Option(names = "--refresh", defaultValue = "30", paramLabel = "<minutes>", description = "#361: how often a remote "
+            + "knowledge base is checked for a new commit, at most (0: on every question; a check that finds nothing new costs "
+            + "one small request; default: ${DEFAULT-VALUE})")
+    int refresh;
 
     @Override
     public Integer call() throws IOException {
         java.io.OutputStream file = log == null ? null : open(log);
         java.io.PrintStream err = file == null ? System.err : new java.io.PrintStream(tee(System.err, file), true, StandardCharsets.UTF_8);
         KbPaths.Resolved r = KbPaths.resolve(kb, KbPaths.Env.current(), err);
+        r.remotes().forEach(k -> k.every(java.time.Duration.ofMinutes(Math.max(0, refresh))));
         err.println("logast mcp " + build() + ": facts from " + r.source() + ": " + r.paths() + (codeMode ? " (code mode)" : ""));
-        r.refresh(true);   // #358: a remote knowledge base is checked once at start, then at most every 30 minutes
+        r.refresh(true);   // #358: a remote knowledge base is checked once at start, then at most every --refresh minutes
         for (Path p : r.paths()) {
             if (!java.nio.file.Files.exists(p)) {
                 err.println("logast mcp: " + p + " does not exist: no facts from it (#210)");
@@ -199,16 +204,26 @@ final class McpCmd implements Callable<Integer> {
                 + "instead of printing it (#359): opencode, claude-code, claude-desktop, cursor, vscode, windsurf, gemini, codex, or "
                 + "a .json file with mcpServers; only this entry is added or replaced, the old file kept as .bak")
         String install;
+        @Option(names = "--refresh", paramLabel = "<minutes>", description = "The entry checks a remote knowledge base this "
+                + "often at most (#361; 0: on every question; default: the server's 30)")
+        Integer refresh;
         @Option(names = "--scope", defaultValue = "global", description = "With --install: global (your user's configuration) or "
                 + "local (this project's: opencode.json, .mcp.json, .cursor/, .vscode/, .gemini/; default: ${DEFAULT-VALUE})")
         String scope;
 
         @Override
         public Integer call() throws IOException {
-            List<String> command = new ArrayList<>(List.of("logast", "mcp"));
+            // #361: a client started from the Dock or an IDE has no shell PATH: its own config names this install's launcher;
+            // a project's config (local scope) is shared, and keeps the bare name
+            boolean global = install != null && !"local".equals(scope);
+            List<String> command = new ArrayList<>(List.of(global ? launcher() : "logast", "mcp"));
             for (String p : kb) {
                 command.add("--kb");
                 command.add(dev.logast.kb.RemoteKb.is(p) ? p.strip() : Path.of(p).toAbsolutePath().normalize().toString());
+            }
+            if (refresh != null) {
+                command.add("--refresh");
+                command.add(String.valueOf(Math.max(0, refresh)));
             }
             boolean codeMode = !tools;   // #201: code mode answered better on a real fleet: the default entry
             if (codeMode) {
@@ -240,6 +255,38 @@ final class McpCmd implements Callable<Integer> {
             }
             System.out.println(json.writeValueAsString(root));
             return 0;
+        }
+    }
+
+    /** #361: this install's start script (absolute), else {@code logast} (run from the build, not an install). */
+    static String launcher() {
+        Path home = UpdateCmd.home();
+        if (home != null) {
+            boolean win = System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT).contains("win");
+            Path l = home.resolve("bin").resolve(win ? "logast.bat" : "logast");
+            if (java.nio.file.Files.isRegularFile(l)) {
+                return l.toAbsolutePath().normalize().toString();
+            }
+        }
+        return "logast";
+    }
+
+    @Command(name = "refresh", description = "Bring the local copies of remote knowledge bases (github:…, git URLs) up to date "
+            + "now; a running server answers from them on its next question (#361)")
+    static final class Refresh implements Callable<Integer> {
+        @Option(names = "--kb", description = "Facts files or folders, or github:<owner>/<repo>[/<path>][@<ref>] (default: LOGAST_KB, else kb.paths)")
+        List<String> kb = new ArrayList<>();
+
+        @Override
+        public Integer call() {
+            KbPaths.Resolved r = KbPaths.resolve(kb, KbPaths.Env.current(), System.err);
+            if (r.remotes().isEmpty()) {
+                System.out.println("no remote knowledge base in " + r.source() + ": nothing to refresh");
+                return 0;
+            }
+            r.refresh(true);
+            r.remotes().forEach(k -> System.out.println(k.status()));
+            return r.remotes().stream().anyMatch(dev.logast.kb.RemoteKb::failed) ? 1 : 0;
         }
     }
 

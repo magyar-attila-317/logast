@@ -7,6 +7,14 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## 0.7.6
 
+- `logast mcp` on a company machine (#361): every HTTPS request (remote knowledge base, repo descriptions, remote policy,
+  the starter's repository) goes through `HTTPS_PROXY`/`NO_PROXY` or the OS proxy settings, and trusts the company root
+  certificate in the OS store (macOS keychains, Windows, the Linux bundle) or in `SSL_CERT_FILE`/`NODE_EXTRA_CA_CERTS`/
+  `LOGAST_CA_CERTS` when the JDK's own certificates reject a server.
+- `mcp config --install` with global scope writes the launcher's full path; the launcher finds Java without
+  `JAVA_HOME` or a `java` on PATH; the server finds Homebrew's `gh` and `git`: clients started from the Dock work.
+- `logast mcp --refresh <minutes>` (0: on every question) and `logast mcp refresh` (bring the copies up to date now).
+- `summary` says when the facts were written by a newer logast than the server.
 - Remote knowledge base (#360): `github:<host>/<owner>/<repo>@<ref>` reaches a GitHub Enterprise host (its own API,
   `GH_ENTERPRISE_TOKEN` or `gh auth token --hostname`); before, the host was read as the owner and the request went to
   github.com. A git URL (`git@host:org/repo.git#<ref>[:<path>]`, `ssh://`, `https://….git`, `file://`) reads the

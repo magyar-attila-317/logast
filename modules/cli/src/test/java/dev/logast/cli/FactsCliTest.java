@@ -92,6 +92,17 @@ class FactsCliTest {
                 .isEqualTo("[\"mcp\",\"--kb\",\"github:org/fleet@kb\",\"--code-mode\"]");
     }
 
+    /** #361: the entry passes the refresh interval; `mcp refresh` with only local folders has nothing to do. */
+    @Test
+    void mcpRefreshInterval() throws IOException {
+        Run r = run("mcp", "config", "--kb", "github:org/fleet@kb", "--refresh", "5");
+        assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(r.out()).at("/mcpServers/logast-kb/args").toString())
+                .isEqualTo("[\"mcp\",\"--kb\",\"github:org/fleet@kb\",\"--refresh\",\"5\",\"--code-mode\"]");
+        Run refresh = run("mcp", "refresh", "--kb", tmp.toString());
+        assertThat(refresh.exit()).isZero();
+        assertThat(refresh.out()).contains("no remote knowledge base in --kb: nothing to refresh");
+    }
+
     /** OpenCode reads its own shape (mcp.servers, type local, one command array) and ignores the mcpServers entry. */
     @Test
     void mcpConfigForOpenCode() throws IOException {

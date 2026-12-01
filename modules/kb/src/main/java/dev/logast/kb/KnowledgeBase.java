@@ -354,6 +354,30 @@ public final class KnowledgeBase {
     /** #195: logast build → facts files it wrote. */
     private final Map<String, Integer> writtenBy = new TreeMap<>();
 
+    /**
+     * #361: the logast versions that wrote facts here and are newer than {@code running} (x.y.z compared): their facts may
+     * have kinds and attributes this logast does not know. Empty when either is not a release version.
+     */
+    public List<String> newerWriters(String running) {
+        int[] me = release(running);
+        if (me == null) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>();
+        for (String by : writtenBy.keySet()) {
+            int[] v = release(by);
+            if (v != null && java.util.Arrays.compare(v, me) > 0) {
+                out.add(by.replaceAll(" .*", ""));
+            }
+        }
+        return out.stream().distinct().toList();
+    }
+
+    private static int[] release(String version) {
+        java.util.regex.Matcher m = version == null ? null : java.util.regex.Pattern.compile("^(\\d+)\\.(\\d+)\\.(\\d+)").matcher(version.strip());
+        return m == null || !m.find() ? null : new int[]{Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3))};
+    }
+
     public String summary() {
         StringBuilder sb = new StringBuilder();
         sb.append(files.size()).append(" facts files, ").append(repos.size()).append(" repos: ").append(String.join(", ", repos)).append('\n');

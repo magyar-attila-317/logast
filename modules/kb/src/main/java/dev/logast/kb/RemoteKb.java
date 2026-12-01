@@ -75,6 +75,7 @@ public final class RemoteKb {
     private final Clock clock;
     private final PrintStream log;
     private String failure;
+    private Duration interval = INTERVAL;
 
     RemoteKb(String spec, Path cacheRoot, Http http, Clock clock, PrintStream log) {
         this(spec, cacheRoot, http, null, clock, log);
@@ -163,16 +164,27 @@ public final class RemoteKb {
         return host.endsWith(".ghe.com") ? "https://api." + host : "https://" + host + "/api/v3";
     }
 
+    /** #361: how long a check holds (zero: every question asks; a 304 costs nothing). */
+    public RemoteKb every(Duration interval) {
+        this.interval = interval == null || interval.isNegative() ? INTERVAL : interval;
+        return this;
+    }
+
+    /** Whether the last check failed (the copy, if any, may be out of date). */
+    public boolean failed() {
+        return failure != null;
+    }
+
     public String spec() {
         return spec;
     }
 
-    /** Checks for a new commit when the last check is older than {@link #INTERVAL} (or {@code force}); never throws. */
+    /** Checks for a new commit when the last check is older than the interval ({@link #INTERVAL} unless set; or {@code force}); never throws. */
     public synchronized void refresh(boolean force) {
         ObjectNode state = state();
         Instant checked = state.hasNonNull("checkedAt") ? Instant.parse(state.get("checkedAt").asText()) : null;
         Instant now = clock.instant();
-        if (!force && checked != null && Files.isDirectory(dir()) && Duration.between(checked, now).compareTo(INTERVAL) < 0) {
+        if (!force && checked != null && Files.isDirectory(dir()) && Duration.between(checked, now).compareTo(interval) < 0) {
             return;
         }
         try {
@@ -339,13 +351,14 @@ public final class RemoteKb {
 
     /** git with no prompt (a passphrase or password it would ask for fails instead: stdin is the MCP protocol). */
     static String git(Path dir, List<String> args) throws IOException {
-        List<String> cmd = new java.util.ArrayList<>(List.of("git"));
+        List<String> cmd = new java.util.ArrayList<>(List.of(Tools.find("git")));
         if (dir != null) {
             cmd.addAll(List.of("-C", dir.toString()));
         }
         cmd.addAll(args);
         ProcessBuilder pb = new ProcessBuilder(cmd).redirectInput(ProcessBuilder.Redirect.from(new java.io.File(
                 System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT).contains("win") ? "NUL" : "/dev/null")));
+        pb.environment().put("PATH", Tools.path());   // #361: git's helpers (credential-osxkeychain, gh, git-lfs) too
         pb.environment().put("GIT_TERMINAL_PROMPT", "0");
         pb.environment().putIfAbsent("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
         Path err = Files.createTempFile("logast-git", ".err");
@@ -436,7 +449,7 @@ public final class RemoteKb {
             }
         }
         try {
-            List<String> cmd = new java.util.ArrayList<>(List.of("gh", "auth", "token"));
+            List<String> cmd = new java.util.ArrayList<>(List.of(Tools.find("gh"), "auth", "token"));
             if (host != null) {
                 cmd.addAll(List.of("--hostname", host));
             }

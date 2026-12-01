@@ -91,6 +91,33 @@ class RemoteKbTest {
         }
     }
 
+    /** #361: --refresh 0 asks on every question (a 304 each time); the interval can be shorter or longer than 30 minutes. */
+    @Test
+    void theIntervalIsTheServersChoice() throws IOException {
+        FakeGitHub gh = new FakeGitHub();
+        gh.archives.put("aaaaaaaaaaaa", zip("org-fleet-aaaaaaa", Map.of("kb/orders/repo.jsonl", FACTS)));
+        Moving clock = new Moving();
+        RemoteKb kb = new RemoteKb("github:org/fleet@kb", tmp, gh, clock, new PrintStream(new ByteArrayOutputStream(), true)).every(Duration.ZERO);
+        kb.refresh(true);
+        gh.asked.clear();
+        kb.refresh(false);
+        kb.refresh(false);
+        assertThat(gh.asked).hasSize(2).allMatch(a -> a.contains("if-none-match"));
+
+        kb.every(Duration.ofMinutes(5));
+        gh.asked.clear();
+        clock.now = clock.now.plus(Duration.ofMinutes(4));
+        kb.refresh(false);
+        assertThat(gh.asked).isEmpty();
+        clock.now = clock.now.plus(Duration.ofMinutes(2));
+        kb.refresh(false);
+        assertThat(gh.asked).hasSize(1);
+        assertThat(kb.failed()).isFalse();
+        gh.down = true;
+        kb.refresh(true);
+        assertThat(kb.failed()).isTrue();
+    }
+
     @Test
     void theBranchIsDownloadedOnceAndCheckedAtMostEveryHalfHour() throws IOException {
         FakeGitHub gh = new FakeGitHub();

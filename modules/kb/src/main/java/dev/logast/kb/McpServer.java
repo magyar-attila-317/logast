@@ -62,7 +62,12 @@ public final class McpServer {
     }
 
     private String noted(String text) {
-        List<String> n = notes.get();
+        List<String> n = new ArrayList<>(notes.get());
+        List<String> newer = kb == null ? List.of() : kb.newerWriters(version);
+        if (!newer.isEmpty()) {   // #361
+            n.add("Note: these facts were written by logast " + String.join(", ", newer) + ", newer than this server (" + version
+                    + "): kinds and attributes it does not know are missing from the answers. Run `logast update`, then restart the MCP client.");
+        }
         return n.isEmpty() ? text : text.stripTrailing() + "\n" + String.join("\n", n) + "\n";
     }
 

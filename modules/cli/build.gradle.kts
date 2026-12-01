@@ -69,6 +69,24 @@ application {
 tasks.startScripts {
     doLast {
         val script = unixScript
+        // #361: an MCP client started from the Dock or an IDE has no shell PATH and no JAVA_HOME: find the JDK the shell
+        // would have found (macOS's /usr/bin/java is only a stub that fails without a registered JDK)
+        script.writeText(script.readText().replace(
+            "# Determine the Java command to use to start the JVM.\n",
+            """
+            |if [ -z "${'$'}{JAVA_HOME-}" ]; then
+            |    case "${'$'}(uname)/${'$'}(command -v java 2>/dev/null)" in
+            |    */|Darwin//usr/bin/java)
+            |        for candidate in "${'$'}(/usr/libexec/java_home 2>/dev/null)" /opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home \
+            |                /usr/local/opt/openjdk/libexec/openjdk.jdk/Contents/Home /home/linuxbrew/.linuxbrew/opt/openjdk \
+            |                "${'$'}HOME/.sdkman/candidates/java/current"; do
+            |            if [ -n "${'$'}candidate" ] && [ -x "${'$'}candidate/bin/java" ]; then JAVA_HOME=${'$'}candidate; break; fi
+            |        done ;;
+            |    esac
+            |fi
+            |
+            |# Determine the Java command to use to start the JVM.
+            |""".trimMargin()))
         script.writeText(script.readText().replace(
             "# Collect all arguments for the java command:\n",
             """
