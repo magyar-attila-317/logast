@@ -8929,7 +8929,9 @@ abstract class E2eGoldenTest {
                     .as("only what the owner edits and commits; clones, snapshots, report and members.yaml are ignored")
                     .containsExactlyInAnyOrder(".github/workflows/logast-fleet.yml", ".gitignore", "README.md", "company.yaml", "repos.yaml",
                             "classpath/build.gradle.kts", "classpath/settings.gradle.kts", "kb/knowledge.yml", "kb/mappings/README.md",
-                            "schemas/logast.schema.json", "schemas/repos.schema.json");   // #321: their schemas, committed with them
+                            "schemas/logast.schema.json", "schemas/repos.schema.json",   // #321: their schemas, committed with them
+                            "schemas/vocabulary-worksheet.schema.json", "kb/schemas/knowledge.schema.json",
+                            "kb/schemas/mapping.schema.json");   // #357: every schema a fleet's files use
 
             // #182: the fleet's knowledge base: every member's facts in kb/<member>/, the fleet's mappings applied
             assertThat(Files.readString(fleetRepo.resolve(".github/workflows/logast-fleet.yml"))).contains("--refresh --kb", "Commit the knowledge base");
