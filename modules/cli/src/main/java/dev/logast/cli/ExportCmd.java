@@ -40,6 +40,9 @@ final class ExportCmd extends Main.Common implements Callable<Integer> {
     @Option(names = "--deploy", description = "With --out-dir: a YAML file with deploy: and ignore: as a repo entry of a fleet's "
             + "repos.yaml has them: what the repo deploys, and to which environment (#350)")
     Path deploy;
+    @Option(names = "--chart-repo", description = "With --deploy: where a repo that holds a chart named by helm: {repo: <name>, "
+            + "path: …} is checked out, as <name>=<folder> (#364); repeatable")
+    java.util.Map<String, Path> chartRepos = new java.util.LinkedHashMap<>();
     @Option(names = "--no-builds", description = "With --out-dir: never run a build's Gradle for its classpath (the one it has, or none)")
     boolean noBuilds;
     @Option(names = "--postgres-image", description = "With --flyway: the PostgreSQL image (default: postgres:16-alpine)")
@@ -56,7 +59,11 @@ final class ExportCmd extends Main.Common implements Callable<Integer> {
             java.util.List<String> declared = new java.util.ArrayList<>();
             dev.logast.export.Deploys deploys = deploy == null ? null : dev.logast.export.Deploys.read(deploy, declared);
             declared.forEach(p -> System.err.println("export: " + deploy + ": " + p));
-            dev.logast.export.RepoExport.Result r = KbExport.repo(root, repo != null ? repo : dev.logast.fleet.NamedFleet.serviceName(root),
+            String self = repo != null ? repo : dev.logast.fleet.NamedFleet.serviceName(root);
+            if (deploys != null) {
+                deploys = deploys.withRepos(self, name -> chartRepos.containsKey(name) ? chartRepos.get(name).toAbsolutePath().normalize() : null);
+            }
+            dev.logast.export.RepoExport.Result r = KbExport.repo(root, self,
                     out, out.resolve(".classpath"), classpathFile, noBuilds,
                     flyway ? new Export.FlywayOptions(rows, postgresImage) : null, envs, helmRender, root2 -> null, codeLevel, deploys);
             r.files().forEach(f -> System.err.println("facts: " + f));

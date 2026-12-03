@@ -320,6 +320,25 @@ repos:
   (`repos.yaml`, or the workflow, job and line).
 - A changed declaration exports the repo again. For one repo outside a fleet: `logast export <repo> --out-dir <dir>
   --deploy <file>`, the file holding `deploy:` and `ignore:` as above.
+- **A chart in another repo** (#364): many teams keep one shared chart in a platform repo, and each service only its
+  values. `helm: {repo: <member>, path: <chart folder>}` renders that chart with this repo's values files (from this
+  repo's root); the repo holding the chart must be a member of the fleet (listed in repos.yaml), and it is rendered at
+  its clone's commit. The release is named after this repo unless `release:` says otherwise (every service's chart
+  folder has the same name); `namespace:` is what it is rendered for. Both take `{repo}` and `{env}`. A chart whose
+  dependencies are not in its `charts/` folder gets them fetched in a copy (`helm dependency build`, or `update` without
+  a `Chart.lock`): the chart repositories must be reachable from where the fleet runs, else the fleet line says so.
+  A new commit of the chart's repo exports the services again.
+
+  ```yaml
+  defaults:
+    - match: {tag: shared-chart}
+      deploy:
+        - helm: {repo: platform-actions, path: helm-chart}
+          values: ["helm-values/common.yml", "helm-values/{env}.yml"]
+          envs: [dev, ppe, prod]
+          namespace: "{repo}-{env}"
+  ```
+  Outside a fleet: `logast export <repo> --out-dir <dir> --deploy <file> --chart-repo platform-actions=<its folder>`.
 - **One layout for many repos** (#351): `defaults:` declares it once, for the repos whose name matches `match.name`
   (wildcards) and that carry every `match.tag(s)` (a repo's `tags:`). A repo's own `deploy:` of a family (Helm or
   Terraform) wins over the default's; `ignore:` lists add up. A default without `match:` is left out (it would match

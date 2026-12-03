@@ -84,10 +84,35 @@
                       ]
                     },
                     "helm": {
-                      "type": "string",
-                      "description": "A standalone chart folder: helm template with its values files",
-                      "examples": [
-                        "charts/orders"
+                      "description": "A standalone chart folder: helm template with its values files. #364: {repo, path} for a chart in another fleet member, rendered with this repo's values files",
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "examples": [
+                            "charts/orders"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "repo",
+                            "path"
+                          ],
+                          "properties": {
+                            "repo": {
+                              "type": "string",
+                              "description": "The fleet member (its name in repos.yaml) that holds the chart"
+                            },
+                            "path": {
+                              "type": "string",
+                              "description": "The chart's folder in that repo",
+                              "examples": [
+                                "helm-chart"
+                              ]
+                            }
+                          }
+                        }
                       ]
                     },
                     "terraform": {
@@ -120,7 +145,7 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "helm: values files from the chart's folder, in order (later wins)",
+                      "description": "helm: values files in order (later wins): from the chart's folder, or, for a chart in another repo, from this repo's root",
                       "examples": [
                         [
                           "values.yaml",
@@ -139,6 +164,20 @@
                           "common.tfvars",
                           "{env}.tfvars"
                         ]
+                      ]
+                    },
+                    "release": {
+                      "type": "string",
+                      "description": "helm: the release's name ({repo}, {env} filled); default: the chart folder's name, or this repo's name for another repo's chart",
+                      "examples": [
+                        "{repo}"
+                      ]
+                    },
+                    "namespace": {
+                      "type": "string",
+                      "description": "helm: the namespace it is rendered for ({repo}, {env} filled)",
+                      "examples": [
+                        "{repo}-{env}"
                       ]
                     }
                   },
@@ -253,10 +292,35 @@
                   ]
                 },
                 "helm": {
-                  "type": "string",
-                  "description": "A standalone chart folder: helm template with its values files",
-                  "examples": [
-                    "charts/orders"
+                  "description": "A standalone chart folder: helm template with its values files. #364: {repo, path} for a chart in another fleet member, rendered with this repo's values files",
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "examples": [
+                        "charts/orders"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "repo",
+                        "path"
+                      ],
+                      "properties": {
+                        "repo": {
+                          "type": "string",
+                          "description": "The fleet member (its name in repos.yaml) that holds the chart"
+                        },
+                        "path": {
+                          "type": "string",
+                          "description": "The chart's folder in that repo",
+                          "examples": [
+                            "helm-chart"
+                          ]
+                        }
+                      }
+                    }
                   ]
                 },
                 "terraform": {
@@ -289,7 +353,7 @@
                   "items": {
                     "type": "string"
                   },
-                  "description": "helm: values files from the chart's folder, in order (later wins)",
+                  "description": "helm: values files in order (later wins): from the chart's folder, or, for a chart in another repo, from this repo's root",
                   "examples": [
                     [
                       "values.yaml",
@@ -308,6 +372,20 @@
                       "common.tfvars",
                       "{env}.tfvars"
                     ]
+                  ]
+                },
+                "release": {
+                  "type": "string",
+                  "description": "helm: the release's name ({repo}, {env} filled); default: the chart folder's name, or this repo's name for another repo's chart",
+                  "examples": [
+                    "{repo}"
+                  ]
+                },
+                "namespace": {
+                  "type": "string",
+                  "description": "helm: the namespace it is rendered for ({repo}, {env} filled)",
+                  "examples": [
+                    "{repo}-{env}"
                   ]
                 }
               },

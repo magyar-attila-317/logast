@@ -221,8 +221,18 @@ public final class HelmExtractor implements Extractor {
             return;
         }
         String env = t.env() != null ? t.env() : "default";
-        String name = at.getFileName() != null && !t.path().isEmpty() ? at.getFileName().toString() : root.getFileName().toString();
-        List<String> cmd = new ArrayList<>(List.of(helmBinary, "template", name, at.toString()));
+        if (t.chart() != null) {
+            at = t.chart();   // #364: a chart in another fleet member
+        }
+        String name = t.release() != null ? t.release()
+                : at.getFileName() != null && !t.path().isEmpty() ? at.getFileName().toString() : root.getFileName().toString();
+        Path chart = withDependencies(at, env);
+        List<String> cmd = new ArrayList<>(List.of(helmBinary, "template", name, chart.toString()));
+        if (t.namespace() != null) {
+            cmd.add("--namespace");
+            cmd.add(t.namespace());
+            namespaces.put(name, t.namespace());
+        }
         for (String f : t.files()) {
             cmd.add("-f");
             cmd.add(root.resolve(f).toString());
@@ -230,10 +240,78 @@ public final class HelmExtractor implements Extractor {
         Map<String, Object> attrs = new TreeMap<>(t.origin());
         attrs.put("chart", t.path().isEmpty() ? "." : t.path());
         attrs.put("rendered", true);
-        out.node(new Node("release:" + name, "release", env, attrs, Evidence.at(t.path().isEmpty() ? "Chart.yaml" : t.path() + "/Chart.yaml", null)));
+        // another repo's chart: the evidence is this repo's first values file (the chart's lines are not this repo's)
+        String evidence = t.chart() != null ? (t.files().isEmpty() ? "repos.yaml" : t.files().get(0))
+                : t.path().isEmpty() ? "Chart.yaml" : t.path() + "/Chart.yaml";
+        out.node(new Node("release:" + name, "release", env, attrs, Evidence.at(evidence, null)));
         String manifests = run(root, env, cmd);
+        if (!chart.equals(at)) {
+            deleteTree(chart.getParent());
+        }
         if (manifests != null) {
             manifests(root, env, manifests, charts, out);
+        }
+    }
+
+    /**
+     * #364: a chart whose {@code Chart.yaml} lists dependencies not in its {@code charts/} folder is copied to a temporary
+     * folder and its dependencies fetched there ({@code helm dependency build}, or {@code update} without a
+     * {@code Chart.lock}), so the clone stays as it is; the chart itself when nothing is missing or the copy fails.
+     */
+    private Path withDependencies(Path chart, String env) {
+        if (!missingDependencies(chart)) {
+            return chart;
+        }
+        try {
+            Path tmp = Files.createTempDirectory("logast-chart");
+            Path copy = tmp.resolve(chart.getFileName() == null ? "chart" : chart.getFileName().toString());
+            try (Stream<Path> s = Files.walk(chart)) {
+                for (Path p : s.toList()) {
+                    Path to = copy.resolve(chart.relativize(p).toString());
+                    if (Files.isDirectory(p)) {
+                        Files.createDirectories(to);
+                    } else {
+                        Files.copy(p, to);
+                    }
+                }
+            }
+            String verb = Files.isRegularFile(copy.resolve("Chart.lock")) ? "build" : "update";
+            if (run(copy, env, List.of(helmBinary, "dependency", verb, copy.toString())) == null) {
+                problems.add(env + ": the dependencies of " + chart.getFileName() + " could not be fetched (are its chart repositories "
+                        + "reachable from here?): rendered without them");
+            }
+            return copy;
+        } catch (IOException e) {
+            problems.add(env + ": the chart " + chart + " could not be copied to fetch its dependencies: " + e.getMessage());
+            return chart;
+        }
+    }
+
+    /** Whether a chart lists dependencies ({@code Chart.yaml}'s {@code dependencies:}) of which its {@code charts/} has none. */
+    static boolean missingDependencies(Path chart) {
+        try {
+            JsonNode deps = new com.fasterxml.jackson.databind.ObjectMapper(new com.fasterxml.jackson.dataformat.yaml.YAMLFactory())
+                    .readTree(chart.resolve("Chart.yaml").toFile()).path("dependencies");
+            if (!deps.isArray() || deps.isEmpty()) {
+                return false;
+            }
+            Path charts = chart.resolve("charts");
+            if (!Files.isDirectory(charts)) {
+                return true;
+            }
+            try (Stream<Path> s = Files.list(charts)) {
+                return s.findAny().isEmpty();
+            }
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static void deleteTree(Path dir) {
+        try (Stream<Path> s = Files.walk(dir)) {
+            s.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+        } catch (IOException e) {
+            // a temporary folder left behind
         }
     }
 

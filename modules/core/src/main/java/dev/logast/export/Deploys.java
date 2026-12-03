@@ -25,11 +25,20 @@ import java.util.stream.Stream;
  * keeps paths out of what is found or deployed.
  */
 public final class Deploys {
-    /** A {@code deploy:} entry: {@code tool} helmfile, helm, terraform or terragrunt. */
-    public record Entry(String tool, String path, List<String> envs, List<String> files) {
+    /**
+     * A {@code deploy:} entry: {@code tool} helmfile, helm, terraform or terragrunt. #364: {@code repo} a fleet member
+     * whose {@code path} holds the chart (null: this repo; then {@code files} are from the chart's folder, else from this
+     * repo's root); {@code release} and {@code namespace} what the release is called and where it goes ({@code {repo}},
+     * {@code {env}} filled; null: the chart folder's name, or this repo's name for another repo's chart).
+     */
+    public record Entry(String tool, String path, List<String> envs, List<String> files, String repo, String release, String namespace) {
         public Entry {
             envs = envs == null ? List.of() : List.copyOf(envs);
             files = files == null ? List.of() : List.copyOf(files);
+        }
+
+        public Entry(String tool, String path, List<String> envs, List<String> files) {
+            this(tool, path, envs, files, null, null, null);
         }
     }
 
@@ -39,9 +48,14 @@ public final class Deploys {
      * {@code -e} to pass (null: none); {@code files} values or var files from the repo's root, in order; {@code source}
      * declared or deployed; {@code via} where that was said (repos.yaml, a workflow's job).
      */
-    public record Target(String tool, String path, String env, String helmfileEnv, List<String> files, String source, String via) {
+    public record Target(String tool, String path, String env, String helmfileEnv, List<String> files, String source, String via,
+                         Path chart, String chartRepo, String release, String namespace) {
         public Target {
             files = files == null ? List.of() : List.copyOf(files);
+        }
+
+        public Target(String tool, String path, String env, String helmfileEnv, List<String> files, String source, String via) {
+            this(tool, path, env, helmfileEnv, files, source, via, null, null, null, null);
         }
 
         public String family() {
@@ -58,6 +72,12 @@ public final class Deploys {
             if (!files.isEmpty()) {
                 m.put(tool.startsWith("terra") ? "varFiles" : "values", files);
             }
+            if (chartRepo != null) {
+                m.put("chartRepo", chartRepo);
+            }
+            if (namespace != null) {
+                m.put("namespace", namespace);
+            }
             return m;
         }
     }
@@ -71,11 +91,32 @@ public final class Deploys {
     private final List<Entry> entries;
     private final List<String> ignore;
     private final List<Pattern> ignored;
+    private final String self;
+    private final java.util.function.Function<String, Path> repos;
 
     public Deploys(List<Entry> entries, List<String> ignore) {
+        this(entries, ignore, null, null);
+    }
+
+    private Deploys(List<Entry> entries, List<String> ignore, String self, java.util.function.Function<String, Path> repos) {
         this.entries = List.copyOf(entries);
         this.ignore = List.copyOf(ignore);
         this.ignored = this.ignore.stream().map(g -> glob(g, false)).toList();
+        this.self = self;
+        this.repos = repos;
+    }
+
+    /**
+     * #364: this repo's name ({@code {repo}}) and where the other fleet members are checked out (a name → its folder,
+     * null when there is none), for a chart in another repo.
+     */
+    public Deploys withRepos(String self, java.util.function.Function<String, Path> repos) {
+        return new Deploys(entries, ignore, self, repos);
+    }
+
+    /** #364: the fleet members whose charts this declaration renders (a change of theirs exports this repo again). */
+    public List<String> chartRepos() {
+        return entries.stream().map(Entry::repo).filter(java.util.Objects::nonNull).distinct().toList();
     }
 
     public List<Entry> entries() {
@@ -144,7 +185,19 @@ public final class Deploys {
                 envs = List.of(e.get("env").asText());
             }
             List<String> files = strings(e.has("values") ? e.path("values") : e.path("varFiles"));
-            entries.add(new Entry(tool, e.get(tool).asText().strip(), envs, files));
+            JsonNode at = e.get(tool);
+            String path = at.asText().strip();
+            String repo = null;
+            if (at.isObject()) {   // #364: helm: {repo: <fleet member>, path: <chart folder>}
+                repo = at.path("repo").asText("").strip();
+                path = at.path("path").asText("").strip();
+                if (!tool.equals("helm") || repo.isEmpty()) {
+                    problems.add("deploy: " + tool + ": {repo, path} names a chart in another repo: " + (tool.equals("helm")
+                            ? "repo: is missing" : "only helm: takes it") + ": " + e);
+                    continue;
+                }
+            }
+            entries.add(new Entry(tool, path, envs, files, repo, text(e, "release"), text(e, "namespace")));
         }
         return new Deploys(entries, strings(n.path("ignore")));
     }
@@ -152,6 +205,11 @@ public final class Deploys {
     /** A file with {@code deploy:} and {@code ignore:} ({@code logast export --deploy}). */
     public static Deploys read(Path file, List<String> problems) throws IOException {
         return parse(YAML.readTree(Files.readString(file)), problems);
+    }
+
+    private static String text(JsonNode e, String key) {
+        String v = e.path(key).asText("").strip();
+        return v.isEmpty() ? null : v;
     }
 
     private static List<String> strings(JsonNode n) {
@@ -170,6 +228,10 @@ public final class Deploys {
         Candidates c = new Candidates(root);
         for (Entry e : entries) {
             if (!family(e.tool()).equals(family)) {
+                continue;
+            }
+            if (e.repo() != null) {
+                otherRepo(root, e, out, problems);
                 continue;
             }
             int before = out.size();
@@ -198,7 +260,8 @@ public final class Deploys {
                     }
                     anyMissing |= missing;
                     if (!missing) {
-                        out.add(new Target(e.tool(), m.getKey(), targetEnv, helmfileEnv, files, "declared", "repos.yaml"));
+                        out.add(new Target(e.tool(), m.getKey(), targetEnv, helmfileEnv, files, "declared", "repos.yaml", null, null,
+                                filled(root, e.release(), targetEnv), filled(root, e.namespace(), targetEnv)));
                     }
                 }
             }
@@ -207,6 +270,55 @@ public final class Deploys {
             }
         }
         return out;
+    }
+
+    /** This repo's name: what {@code withRepos} said, else its folder's. */
+    private String self(Path root) {
+        return self != null ? self : root.toAbsolutePath().normalize().getFileName().toString();
+    }
+
+    private String filled(Path root, String text, String env) {
+        if (text == null) {
+            return null;
+        }
+        String t = text.replace("{repo}", self(root));
+        return env != null ? t.replace("{env}", env) : t;
+    }
+
+    /**
+     * #364: a chart in another fleet member, rendered with this repo's values files: one target per environment, its
+     * release named after this repo unless declared.
+     */
+    private void otherRepo(Path root, Entry e, List<Target> out, List<String> problems) {
+        String what = "helm " + e.repo() + ":" + e.path() + " (declared in repos.yaml)";
+        Path other = repos == null ? null : repos.apply(e.repo());
+        if (other == null || !Files.isDirectory(other)) {
+            problems.add(what + ": " + e.repo() + " is not a member of the fleet (add it to repos.yaml): not read");
+            return;
+        }
+        Path chart = other.resolve(e.path()).toAbsolutePath().normalize();
+        if (!chart.startsWith(other.toAbsolutePath().normalize()) || !Files.isRegularFile(chart.resolve("Chart.yaml"))) {
+            problems.add(what + ": no Chart.yaml in " + e.path() + " of " + e.repo() + ": not read");
+            return;
+        }
+        List<String> envs = e.envs().isEmpty() ? java.util.Collections.singletonList(null) : e.envs();
+        for (String env : envs) {
+            List<String> files = new ArrayList<>();
+            boolean missing = false;
+            for (String f : e.files()) {
+                String rel = ShellCommands.join("", filled(root, f, env));
+                if (!Files.isRegularFile(root.resolve(rel))) {
+                    problems.add(what + (env != null ? " (" + env + ")" : "") + ": no " + rel + " in this repo: not read");
+                    missing = true;
+                }
+                files.add(rel);
+            }
+            if (!missing) {
+                String release = filled(root, e.release() != null ? e.release() : "{repo}", env);
+                out.add(new Target("helm", e.path(), env, null, files, "declared", "repos.yaml", chart, e.repo(), release,
+                        filled(root, e.namespace(), env)));
+            }
+        }
     }
 
     private static String what(String tool) {

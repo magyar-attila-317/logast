@@ -5,6 +5,13 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+- `deploy:` in repos.yaml (#364): `helm: {repo: <member>, path: <chart>}` renders a chart that lives in another fleet
+  repo (a shared chart) with this repo's values files; `release:` and `namespace:` (with `{repo}`, `{env}`) name the
+  release (default: this repo's name) and its namespace. Works in `defaults:`, so one block covers every service on the
+  shared chart. A chart's dependencies are fetched in a copy (`helm dependency build|update`), the clone stays as it is;
+  a new commit of the chart's repo exports the services again. Outside a fleet: `logast export --deploy … --chart-repo
+  <name>=<folder>`.
+
 ## 0.7.7
 
 - `mcp config --client opencode` / `--install opencode` (#362): OpenCode 1 gets the server directly under `mcp` (with

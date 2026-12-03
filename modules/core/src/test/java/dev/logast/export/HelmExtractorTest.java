@@ -351,6 +351,71 @@ class HelmExtractorTest {
                 .containsEntry("values", List.of("charts/platform/values.yaml", "charts/platform/values-prod.yaml"));
     }
 
+    /**
+     * #364: a chart in another fleet member (a shared chart), rendered with this repo's values files: the release is
+     * named after this repo, rendered for the declared namespace, and the chart's dependencies are fetched in a copy, so
+     * the other repo's clone stays as it is. An environment without its values file is said, not read.
+     */
+    @Test
+    void aChartInAnotherRepoWithThisReposValues() throws IOException {
+        org.junit.jupiter.api.Assumptions.assumeTrue(Files.isExecutable(Path.of("/bin/sh")), "needs a POSIX shell");
+        Path svc = tmp.resolve("billing");
+        Files.createDirectories(svc.resolve("helm-values"));
+        Files.createDirectories(svc.resolve("rendered"));
+        Files.writeString(svc.resolve("helm-values/common.yml"), "replicas: 1\n");
+        Files.writeString(svc.resolve("helm-values/dev.yml"), "replicas: 2\n");
+        Files.writeString(svc.resolve("rendered/dev.yaml"), manifests("dev", "1.0.0", "orders.example.com", "0 3 * * *"));
+        Path shared = tmp.resolve("shared-actions");
+        Files.createDirectories(shared.resolve("helm-chart/templates"));
+        Files.writeString(shared.resolve("helm-chart/Chart.yaml"), """
+                apiVersion: v2
+                name: service
+                version: 1.0.0
+                dependencies:
+                  - name: metrics-server
+                    version: 3.x.x
+                    repository: https://charts.example.org
+                """);
+        List<String> problems = new ArrayList<>();
+        Deploys d = new Deploys(List.of(new Deploys.Entry("helm", "helm-chart", List.of("dev", "prod"),
+                List.of("helm-values/common.yml", "helm-values/{env}.yml"), "shared", null, "{repo}-{env}")), List.of())
+                .withRepos("billing", name -> name.equals("shared") ? shared : null);
+        List<Deploys.Target> targets = d.declared(svc, "helm", problems);
+        assertThat(problems).as("no helm-values/prod.yml: prod is not read, and said so")
+                .containsExactly("helm shared:helm-chart (declared in repos.yaml) (prod): no helm-values/prod.yml in this repo: not read");
+        Path calls = tmp.resolve("calls.txt");
+        Path helm = fake("helm", """
+                #!/bin/sh
+                echo "$*" >> CALLS
+                if [ "$1" = dependency ]; then mkdir -p "$3/charts" && touch "$3/charts/metrics-server.tgz"; exit 0; fi
+                cat "RENDERED/dev.yaml"
+                """, calls, svc);
+        Collect c = new Collect();
+        HelmExtractor hx = new HelmExtractor(List.of(), List.of(), null, "no-helmfile").withTargets(targets, helm.toString());
+        hx.extract(svc, c);
+        assertThat(hx.problems()).isEmpty();
+        List<String> lines = Files.readAllLines(calls);
+        assertThat(lines).hasSize(2);
+        assertThat(lines.get(0)).as("the dependencies, fetched in a copy").startsWith("dependency update ").doesNotContain(shared.toString());
+        String copy = lines.get(0).substring("dependency update ".length());
+        assertThat(lines.get(1)).isEqualTo("template billing " + copy + " --namespace billing-dev -f " + svc.resolve("helm-values/common.yml")
+                + " -f " + svc.resolve("helm-values/dev.yml"));
+        assertThat(shared.resolve("helm-chart/charts")).as("the other repo's clone is left as it is").doesNotExist();
+        assertThat(Path.of(copy)).as("the copy is gone").doesNotExist();
+        Node release = c.node("release:billing", "dev");
+        assertThat(release.attrs()).containsEntry("chart", "helm-chart").containsEntry("chartRepo", "shared")
+                .containsEntry("namespace", "billing-dev").containsEntry("source", "declared")
+                .containsEntry("values", List.of("helm-values/common.yml", "helm-values/dev.yml"));
+        assertThat(release.evidence().file()).as("this repo's file, not the other repo's Chart.yaml").isEqualTo("helm-values/common.yml");
+        assertThat(c.node("deployment:orders", "dev")).isNotNull();
+
+        List<String> missing = new ArrayList<>();
+        new Deploys(List.of(new Deploys.Entry("helm", "helm-chart", List.of("dev"), List.of(), "elsewhere", null, null)), List.of())
+                .withRepos("billing", name -> null).declared(svc, "helm", missing);
+        assertThat(missing).containsExactly("helm elsewhere:helm-chart (declared in repos.yaml): elsewhere is not a member of the fleet "
+                + "(add it to repos.yaml): not read");
+    }
+
     /** #350: a render of 10k+ lines (hundreds of workloads) is read in seconds, as facts per resource. */
     @Test
     void aLargeRenderIsReadAsFacts() throws IOException {

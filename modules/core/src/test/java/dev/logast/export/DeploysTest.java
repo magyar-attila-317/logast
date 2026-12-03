@@ -52,6 +52,30 @@ class DeploysTest {
         assertThat(Deploys.NONE.key()).isEmpty();
     }
 
+    /** #364: a chart in another fleet member: helm: {repo, path}, with the release's name and namespace. */
+    @Test
+    void aChartInAnotherRepoIsDeclaredByRepoAndPath() throws IOException {
+        List<String> problems = new ArrayList<>();
+        Deploys d = Deploys.parse(new ObjectMapper(new YAMLFactory()).readTree("""
+                deploy:
+                  - helm: {repo: shared, path: helm-chart}
+                    values: ["helm-values/common.yml", "helm-values/{env}.yml"]
+                    envs: [dev, prod]
+                    release: "{repo}"
+                    namespace: "{repo}-{env}"
+                  - helm: {path: helm-chart}
+                  - terraform: {repo: shared, path: tf}
+                """), problems);
+        assertThat(d.entries()).singleElement().satisfies(e -> {
+            assertThat(e.repo()).isEqualTo("shared");
+            assertThat(e.path()).isEqualTo("helm-chart");
+            assertThat(e.release()).isEqualTo("{repo}");
+            assertThat(e.namespace()).isEqualTo("{repo}-{env}");
+        });
+        assertThat(problems).hasSize(2).anyMatch(p -> p.contains("repo: is missing")).anyMatch(p -> p.contains("only helm: takes it"));
+        assertThat(d.chartRepos()).containsExactly("shared");
+    }
+
     @Test
     void globs() {
         assertThat(Deploys.glob("splunk/alerts/*/terraform", false).matcher("splunk/alerts/app_a/terraform").matches()).isTrue();

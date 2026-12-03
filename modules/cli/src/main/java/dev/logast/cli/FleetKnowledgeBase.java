@@ -92,10 +92,22 @@ final class FleetKnowledgeBase {
         return new dev.logast.export.Export.FlywayOptions(List.copyOf(all), f.postgresImage, tablesMade);
     }
 
-    private String kbOptions(String member) throws IOException {
-        String deploy = repoDeploys.getOrDefault(member, dev.logast.export.Deploys.NONE).key();   // #350: a changed declaration re-exports
+    private String kbOptions(Path dir, String member) throws IOException {
+        dev.logast.export.Deploys d = repoDeploys.getOrDefault(member, dev.logast.export.Deploys.NONE);
+        String deploy = d.key();   // #350: a changed declaration re-exports
+        StringBuilder charts = new StringBuilder();
+        for (String other : d.chartRepos()) {   // #364: so does a new commit of the repo holding its chart
+            Path root = dev.logast.fleet.NamedFleet.members(dir).get(other);
+            charts.append("; chart ").append(other).append('@').append(root == null ? "none" : dev.logast.fleet.NamedFleet.commit(root));
+        }
         return KbExport.optionsKey(McpCmd.build(), flywayOptions(member), f.classpathFile, f.noBuilds)   // a new logast build re-exports
-                + (deploy.isEmpty() ? "" : "; " + deploy);
+                + (deploy.isEmpty() ? "" : "; " + deploy) + charts;
+    }
+
+    /** #364: a member's declaration, knowing the other members' folders (a chart in one of them). */
+    private dev.logast.export.Deploys deploys(Path dir, String member) {
+        return repoDeploys.getOrDefault(member, dev.logast.export.Deploys.NONE)
+                .withRepos(member, other -> dev.logast.fleet.NamedFleet.members(dir).get(other));
     }
 
     /** One member's facts into {@code kb/<member>/}, unless its commit and the options are those of its last export. */
@@ -170,7 +182,7 @@ final class FleetKnowledgeBase {
         try {
             String commit = dev.logast.fleet.NamedFleet.commit(root);
             dev.logast.export.Export.FlywayOptions fly = flywayOptions(name);
-            String options = kbOptions(name);
+            String options = kbOptions(dir, name);
             if (!again && !f.kbFull && KbExport.upToDate(out, commit, options) && !(fly != null && KbExport.needsChanged(out, tablesMade))) {
                 return new KbOutcome(FleetLog.Status.SAME, "knowledge base unchanged since its last export (" + commit + "), kept", List.of());
             }
@@ -178,7 +190,7 @@ final class FleetKnowledgeBase {
             dev.logast.export.RepoExport.Result r = KbExport.repo(root, name, out, dir.resolve(".cache/kb-classpath").resolve(name),
                     f.classpathFile, f.noBuilds, fly, List.of(), List.of(),
                     rootDir -> analysed != null && rootDir.toAbsolutePath().normalize().equals(ar) ? analysed : null, false,
-                    repoDeploys.getOrDefault(name, dev.logast.export.Deploys.NONE));
+                    deploys(dir, name));
             String files = "knowledge base: " + r.files().size() + " facts file(s)";
             if (r.problems().isEmpty()) {
                 // #205: what its migrations needed from other repos goes into the stamp: a change of that exports it again
