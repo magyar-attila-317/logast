@@ -3,7 +3,7 @@
 What changes in the code logast writes, per release (#294). Rule behaviour, defaults and generated text come first;
 CLI changes after them. Unreleased entries move under the version when it is released (scripts/release.sh checks).
 
-## Unreleased
+## 0.7.8
 
 - `deploy:` in repos.yaml (#364): `helm: {repo: <member>, path: <chart>}` renders a chart that lives in another fleet
   repo (a shared chart) with this repo's values files; `release:` and `namespace:` (with `{repo}`, `{env}`) name the
