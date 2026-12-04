@@ -30,6 +30,10 @@ class SecretsTest {
             PASSWORD_MIN_LENGTH          | 12                        | kept
             JWT_EXPIRY_SECONDS           | 3600                      | kept
             AUTH_ENABLED                 | true                      | kept
+            # #373: a broker list is long and mixed, but names servers
+            SPRING_KAFKA_BOOTSTRAP_SERVERS | kafka-maas-platform-prod-01.westeurope.example.net:9093,kafka-maas-platform-prod-02.westeurope.example.net:9093 | kept
+            KAFKA_BROKERS                | SASL_SSL://b-1.kafka7x2q.c3.kafka.eu-west-1.example.com:9096 | kept
+            DB_PASSWORD                  | Summer.2024.prod          | redacted
             # kept: test stubs, placeholders, references, local defaults
             DB_PASSWORD                  | test                      | kept
             DB_PASSWORD                  | changeme                  | kept

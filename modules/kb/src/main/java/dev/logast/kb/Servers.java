@@ -63,7 +63,7 @@ public final class Servers {
         /** The server as a box reads it: a Kafka cluster's first broker and how many more. */
         public String label() {
             if (secret()) {
-                return kind + " (from a secret of " + service + ")";
+                return kind + " (address hidden: " + service + ")";
             }
             if (!kind.equals("kafka")) {
                 return kind + " " + server;

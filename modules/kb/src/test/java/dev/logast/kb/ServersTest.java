@@ -73,7 +73,7 @@ class ServersTest {
                 """);
         List<Servers.Use> uses = KnowledgeBase.load(List.of(tmp)).servers();
         assertThat(uses).as("not the configuration's dev servers").extracting(u -> u.id() + " | " + u.label())
-                .containsExactlyInAnyOrder("database:secret:billing | database (from a secret of billing)",
-                        "kafka:secret:billing | kafka (from a secret of billing)");
+                .containsExactlyInAnyOrder("database:secret:billing | database (address hidden: billing)",
+                        "kafka:secret:billing | kafka (address hidden: billing)");
     }
 }

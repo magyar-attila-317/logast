@@ -37,6 +37,9 @@ public final class Secrets {
             + "local|dev|development|demo|foo|bar|baz|qwerty|123456|12345678)$");
     private static final Pattern REFERENCE = Pattern.compile("^(\\$\\{.*}|#\\{.*}|\\{\\{.*}}|secret:.*|configmap:.*|k8s-secret:.*|field:.*|"
             + "env\\(.*\\)|vault:.*|<redacted.*)$");
+    /** #373: host names (with a dot) and ports, comma-separated, each maybe with a protocol: {@code SASL_SSL://b1.x.net:9093,b2.x.net:9093}. */
+    private static final Pattern HOSTS = Pattern.compile("(?i)^(?:[a-z_]+://)?[a-z0-9-]+(?:\\.[a-z0-9-]+)+(?::\\d{1,5})?"
+            + "(?:\\s*,\\s*(?:[a-z_]+://)?[a-z0-9-]+(?:\\.[a-z0-9-]+)+(?::\\d{1,5})?)*$");
     private static final Pattern LOCAL_URL = Pattern.compile("(?i)^[a-z][a-z0-9+.-]*://(localhost|127\\.[0-9.]+|0\\.0\\.0\\.0|\\[::1])([:/].*)?$");
 
     /** The value as facts may carry it: itself, or {@link #REDACTED} when a secret would be written. */
@@ -73,7 +76,8 @@ public final class Secrets {
             return v.length() >= 4;
         }
         // a long random-looking token, whatever its name
-        return v.length() >= 32 && !v.contains(" ") && !v.contains("/") && entropy(v) > 4.0 && !words(v);
+        // #373: not a host[:port] list (Kafka brokers, a cluster's nodes): it names servers
+        return v.length() >= 32 && !v.contains(" ") && !v.contains("/") && entropy(v) > 4.0 && !words(v) && !HOSTS.matcher(v).matches();
     }
 
     private static final Pattern SEGMENT = Pattern.compile("[A-Z]?[a-z]+|[A-Z]+(?![a-z])|[0-9]+");
