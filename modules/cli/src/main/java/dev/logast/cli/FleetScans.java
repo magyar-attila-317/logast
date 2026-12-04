@@ -166,7 +166,7 @@ final class FleetScans {
             FleetLinks.Result links = FleetLinks.of(services, FleetLinks.deployedEnv(dir.resolve("kb")));   // #366
             FleetReport.writeDaily(dir.resolve("report"), services, links, suggestions.stream().map(CompanyPolicy.Suggestion::text).toList(),
                     dev.logast.fleet.FleetNext.steps(name, dir, NamedFleet.members(dir), NamedFleet.joined(dir), snaps, suggestions,
-                            links, NamedFleet.vocabulary(dir, snaps.values())));
+                            links, NamedFleet.vocabulary(dir, snaps.values())), FleetConnections.of(dir, services));   // #370
         } catch (RuntimeException e) {
             Out.warn("fleet " + name + ": no snapshot written (" + e.getMessage() + "); the fleet overview shows the previous one");
         }

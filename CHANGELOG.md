@@ -3,6 +3,13 @@
 What changes in the code logast writes, per release (#294). Rule behaviour, defaults and generated text come first;
 CLI changes after them. Unreleased entries move under the version when it is released (scripts/release.sh checks).
 
+## Unreleased
+
+- Fleet page (#370): "Links between services" is now **Connections**: with the fleet's knowledge base it also draws
+  the servers the members connect to (databases by host and port, Kafka clusters by brokers), one diagram per
+  environment as its deployments set them (a switcher, prod first); the lines say the database and tables, or the
+  topics published and consumed. The Java facts' service has `serverConfig`.
+
 ## 0.7.10
 
 - Fleet (#367): a member's knowledge base exported by another logast version is exported again, though its commit is

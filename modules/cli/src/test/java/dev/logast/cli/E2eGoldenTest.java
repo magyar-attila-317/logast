@@ -8573,7 +8573,7 @@ abstract class E2eGoldenTest {
                 .contains("confirmed: host billing", "ambiguous: billing or invoicing have this path", "<b>invoicing</b>? <code>GET /receipts/{id}</code>",
                         "<h2>Same path, other host</h2>", "different host: archive-service names no service of the fleet")
                 .as("#140: the links as a diagram, one arrow per pair, red where the trace breaks")
-                .contains("<h2>Links between services</h2>", "<svg class=graph",
+                .contains("<h2>Connections</h2>", "<svg class=graph",
                         "<path class='edge confirmed broken' data-from='orders' data-to='billing'",
                         "<path class='edge confirmed broken' data-from='orders' data-to='invoicing'",
                         "orders → shipping: the trace breaks on 1 of 3 calls",
@@ -8934,6 +8934,15 @@ abstract class E2eGoldenTest {
                     }
                 }
                 """);
+        // #370: the servers orders connects to, for the Connections graph
+        Files.createDirectories(orders.resolve("src/main/resources"));
+        Files.writeString(orders.resolve("src/main/resources/application.yml"), """
+                spring:
+                  datasource:
+                    url: jdbc:postgresql://${ORDERS_DB_HOST:orders-db.example.net}:5432/orders
+                  kafka:
+                    bootstrap-servers: kafka-1.example.net:9092,kafka-2.example.net:9092
+                """);
         for (Path repo : List.of(orders, stock)) {
             Path gradlew = repo.resolve("gradlew");
             Files.writeString(gradlew, "#!/bin/sh\nout=.logast\nfor a in \"$@\"; do case \"$a\" in -Plogast.outputDir=*) "
@@ -9027,6 +9036,11 @@ abstract class E2eGoldenTest {
             dev.logast.kb.KnowledgeBase kb = dev.logast.kb.KnowledgeBase.load(List.of(fleetRepo.resolve("kb")));
             assertThat(kb.problems()).isEmpty();
             assertThat(kb.repos()).contains("orders", "stock", "mapped");
+            // #370: the page's Connections graph has the servers orders connects to (no deployment: from its configuration)
+            assertThat(Files.readString(fleetRepo.resolve("report/fleet.html"))).contains("<h2>Connections</h2>",
+                    "class='node server' data-name='postgres:orders-db.example.net:5432'",
+                    "class='edge data' data-from='orders' data-to='kafka:kafka-1.example.net:9092,kafka-2.example.net:9092'",
+                    "database: orders", "from spring.datasource.url (its configuration)").doesNotContain("<select class=env-pick");
             assertThat(git(fleetRepo, "status", "--porcelain", "--untracked-files=all").lines().map(l -> l.substring(3)).toList())
                     .as("kb/ is committed; its classpath cache is not").contains("kb/orders/repo.jsonl", "kb/mapped/owners.jsonl")
                     .noneMatch(f -> f.contains("kb-classpath"));

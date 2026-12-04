@@ -1,0 +1,126 @@
+package dev.logast.cli;
+
+import dev.logast.facts.Edge;
+import dev.logast.facts.Node;
+import dev.logast.fleet.FleetGraph;
+import dev.logast.fleet.FleetReport;
+import dev.logast.fleet.ServiceSurface;
+import dev.logast.kb.KnowledgeBase;
+import dev.logast.kb.Servers;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+
+/**
+ * #370: the servers a fleet's members connect to, per environment, for the Connections graph: from the fleet's
+ * knowledge base ({@link Servers}), each line with what goes over it: a database's name and the tables the member reads
+ * and writes, the topics it publishes and consumes in that environment (its scan's names, resolved with that
+ * environment's deployments).
+ */
+final class FleetConnections {
+    private static final int MAX_NAMES = 12;
+
+    private FleetConnections() {
+    }
+
+    static FleetGraph.Connections of(Path fleetDir, List<FleetReport.Service> services) {
+        Path kbDir = fleetDir.resolve("kb");
+        if (!Files.isDirectory(kbDir)) {
+            return FleetGraph.Connections.NONE;
+        }
+        KnowledgeBase kb;
+        try {
+            kb = KnowledgeBase.load(List.of(kbDir));
+        } catch (RuntimeException e) {
+            return FleetGraph.Connections.NONE;   // an unreadable knowledge base: the graph without servers
+        }
+        Map<String, FleetReport.Service> members = new LinkedHashMap<>();
+        services.forEach(s -> members.put(s.name(), s));
+        List<Servers.Use> uses = kb.servers().stream().filter(u -> members.containsKey(node(u, members))).toList();
+        if (uses.isEmpty()) {
+            return FleetGraph.Connections.NONE;
+        }
+        Map<String, Set<String>> reads = new TreeMap<>();
+        Map<String, Set<String>> writes = new TreeMap<>();
+        for (KnowledgeBase.Fact<Edge> f : kb.allEdges()) {
+            Edge e = f.fact();
+            if (f.header() != null && e.to().startsWith("table:") && (e.kind().equals("reads") || e.kind().equals("writes"))) {
+                (e.kind().equals("reads") ? reads : writes).computeIfAbsent(f.header().repo(), k -> new TreeSet<>())
+                        .add(e.to().substring("table:".length()));
+            }
+        }
+        Map<String, Map<String, List<Map<String, String>>>> deployed = deployedEnv(kb);
+        Map<String, List<FleetGraph.Connection>> byEnv = new LinkedHashMap<>();
+        Map<String, Set<String>> serverInfo = new TreeMap<>();
+        Servers.byEnvironment(uses).forEach((env, list) -> {
+            List<FleetGraph.Connection> out = new ArrayList<>();
+            for (Servers.Use u : list) {
+                String member = node(u, members);
+                List<String> lines = new ArrayList<>();
+                if (u.kind().equals("kafka")) {
+                    List<Map<String, String>> envs = u.env() == null ? List.of(Map.of())
+                            : deployed.getOrDefault(u.repo(), Map.of()).getOrDefault(u.env(), List.of(Map.of()));
+                    ServiceSurface sf = members.get(member).surface();
+                    Set<String> pub = new TreeSet<>();
+                    Set<String> sub = new TreeSet<>();
+                    if (sf != null) {
+                        sf.calls().stream().filter(c -> c.kind().equals("kafka")).forEach(c -> envs.forEach(m -> pub.addAll(ServiceSurface.names(c.target(), m))));
+                        sf.entries().stream().filter(c -> c.kind().equals("kafka")).forEach(c -> envs.forEach(m -> sub.addAll(ServiceSurface.names(c.target(), m))));
+                    }
+                    names(lines, "publishes", pub);
+                    names(lines, "consumes", sub);
+                } else {
+                    if (u.detail() != null) {
+                        lines.add("database: " + u.detail());
+                    }
+                    names(lines, "reads", reads.getOrDefault(u.repo(), Set.of()));
+                    names(lines, "writes", writes.getOrDefault(u.repo(), Set.of()));
+                }
+                lines.add("from " + u.key() + (u.via() != null ? " (" + u.via() + (u.env() == null ? "" : ", " + u.env()) + ")" : " (its configuration)"));
+                out.add(new FleetGraph.Connection(member, u.id(), u.label(), u.kind(), lines));
+                Set<String> info = serverInfo.computeIfAbsent(u.id(), k -> new LinkedHashSet<>(List.of(u.label(),
+                        (u.kind().equals("kafka") ? "brokers: " : "address: ") + u.server())));
+                info.add((u.env() == null ? "every environment" : u.env()) + ": " + member + (u.detail() != null ? " (" + u.detail() + ")" : ""));
+            }
+            byEnv.put(env, out);
+        });
+        Map<String, List<String>> servers = new TreeMap<>();
+        serverInfo.forEach((k, v) -> servers.put(k, List.copyOf(v)));
+        return new FleetGraph.Connections(byEnv, servers);
+    }
+
+    /** The member a use belongs to: its repo's name, else its service's. */
+    private static String node(Servers.Use u, Map<String, FleetReport.Service> members) {
+        return members.containsKey(u.repo()) ? u.repo() : u.service();
+    }
+
+    private static void names(List<String> lines, String what, Set<String> names) {
+        if (names.isEmpty()) {
+            return;
+        }
+        List<String> shown = names.stream().limit(MAX_NAMES).toList();
+        lines.add(what + ": " + String.join(", ", shown) + (names.size() > MAX_NAMES ? " +" + (names.size() - MAX_NAMES) + " more" : ""));
+    }
+
+    /** The env vars of each repo's deployments by environment: repo → env → one map per workload. */
+    private static Map<String, Map<String, List<Map<String, String>>>> deployedEnv(KnowledgeBase kb) {
+        Map<String, Map<String, List<Map<String, String>>>> out = new TreeMap<>();
+        for (KnowledgeBase.Fact<Node> f : kb.nodes()) {
+            Node n = f.fact();
+            if (f.header() != null && n.kind().equals("deployment") && n.env() != null && n.attrs().get("env") instanceof Map<?, ?> env) {
+                Map<String, String> vars = new TreeMap<>();
+                env.forEach((k, v) -> vars.put(String.valueOf(k), String.valueOf(v)));
+                out.computeIfAbsent(f.header().repo(), k -> new TreeMap<>()).computeIfAbsent(n.env(), k -> new ArrayList<>()).add(vars);
+            }
+        }
+        return out;
+    }
+}

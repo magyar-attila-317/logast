@@ -101,6 +101,11 @@ public final class JavaExtractor implements Extractor {
         if (boot != null) {
             attrs.put("springBoot", boot);
         }
+        // #370: what the service connects to (databases, Kafka): each key's value per config source, resolved per environment
+        Map<String, Map<String, String>> servers = configChain(String.join(" ", SERVER_KEYS.stream().map(k -> "${" + k + "}").toList()));
+        if (!servers.isEmpty()) {
+            attrs.put("serverConfig", servers);
+        }
         sink.node(Node.of("service", svc, attrs, Evidence.at(buildFile, null)));
 
         Map<MethodInfo, List<String>> entryIds = entrypoints(svc, service, surface, sink);
@@ -379,7 +384,7 @@ public final class JavaExtractor implements Extractor {
             if (!byProfile.isEmpty()) {
                 attrs.putIfAbsent("cronByProfile", byProfile);
             }
-            Map<String, Map<String, String>> config = cronConfig(c);
+            Map<String, Map<String, String>> config = configChain(c);
             if (!config.isEmpty()) {
                 attrs.put("cronConfig", config);
             }
@@ -391,9 +396,13 @@ public final class JavaExtractor implements Extractor {
      * in the base config ({@code base}) and in every profile that sets another: the knowledge base resolves them per
      * environment with the deployment's env vars and active profiles.
      */
+    /** #370: the Spring Boot keys that name a server the service connects to (the knowledge base's Servers reads them). */
+    static final List<String> SERVER_KEYS = List.of("spring.datasource.url", "spring.r2dbc.url", "spring.kafka.bootstrap-servers",
+            "spring.kafka.producer.bootstrap-servers", "spring.kafka.consumer.bootstrap-servers");
+
     private static final java.util.regex.Pattern PLACEHOLDER_KEY = java.util.regex.Pattern.compile("\\$\\{([^}:${]+)");
 
-    private Map<String, Map<String, String>> cronConfig(String cron) {
+    private Map<String, Map<String, String>> configChain(String cron) {
         Map<String, Map<String, String>> out = new TreeMap<>();
         List<String> profiles = root == null ? List.of() : profiles(root);
         java.util.Deque<String> texts = new java.util.ArrayDeque<>(List.of(cron));

@@ -47,7 +47,15 @@ public final class KnowledgeBase {
     private final List<String> decisionNotes = new ArrayList<>();
     private final Set<String> repos = new java.util.TreeSet<>();
 
+    /** #370: the links from services to the workloads that run them, kept for {@link #servers}. */
+    private final List<Identity.Link> identityLinks = new ArrayList<>();
+
     private KnowledgeBase() {
+    }
+
+    /** #370: the servers each service connects to, per environment ({@link Servers}). */
+    public List<Servers.Use> servers() {
+        return Servers.uses(nodes(), identityLinks);
     }
 
     /** Loads every {@code *.jsonl} file under the given files and folders; broken lines are left out and listed. */
@@ -101,6 +109,7 @@ public final class KnowledgeBase {
             in.computeIfAbsent(fe.fact().to(), k -> new ArrayList<>()).add(fe);
         }
         ambiguous.addAll(r.getValue());
+        identityLinks.addAll(r.getKey());
         // #365: a job's cron that the deployment's env vars set, per environment
         Map<String, Node> crons = DeployedEnv.crons(nodes(), r.getKey());
         if (!crons.isEmpty()) {

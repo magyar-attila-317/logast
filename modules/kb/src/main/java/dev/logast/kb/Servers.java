@@ -1,0 +1,166 @@
+package dev.logast.kb;
+
+import dev.logast.facts.Node;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * #370: the servers each service connects to (a database, a Kafka cluster), per environment: the Spring Boot keys that
+ * name them ({@code spring.datasource.url}, {@code spring.kafka.bootstrap-servers}, …) resolved as the deployment runs
+ * the service ({@link DeployedEnv}: its env vars, then the profiles {@code SPRING_PROFILES_ACTIVE} names, then the
+ * base config), then read as a server: a JDBC/R2DBC URL's host and port (its database as a detail), a Kafka bootstrap
+ * list. A service no deployment runs is read from its configuration alone ({@code env} null).
+ */
+public final class Servers {
+    /** The keys, as the Java facts' {@code serverConfig} carries them. */
+    static final List<String> DATABASE_KEYS = List.of("spring.datasource.url", "spring.r2dbc.url");
+    static final List<String> KAFKA_KEYS = List.of("spring.kafka.bootstrap-servers", "spring.kafka.producer.bootstrap-servers",
+            "spring.kafka.consumer.bootstrap-servers");
+
+    private static final Pattern JDBC = Pattern.compile(
+            "^(?:jdbc|r2dbc)(?::pool)?:([a-z0-9]+)(?::[a-z]+)*:(?://|@//|@)?([^/:;?,@]+)(?::(\\d+))?([/;:][^?]*)?.*$");
+    private static final Map<String, String> DATABASE_KIND = Map.of("postgresql", "postgres", "mysql", "mysql",
+            "mariadb", "mariadb", "sqlserver", "sqlserver", "oracle", "oracle", "db2", "db2");
+    private static final Map<String, String> DEFAULT_PORT = Map.of("postgres", "5432", "mysql", "3306", "mariadb", "3306",
+            "sqlserver", "1433", "oracle", "1521", "db2", "50000");
+
+    private Servers() {
+    }
+
+    /**
+     * A service's connection to a server in an environment.
+     *
+     * @param kind   postgres, mysql, … or kafka
+     * @param server the server as one id: {@code host:port} of a database, the sorted bootstrap list of a Kafka cluster
+     * @param detail the database (or schema) a JDBC URL names; null for Kafka and when it names none
+     * @param key    the property that names it
+     * @param via    the workload whose env decided it; null when read from the configuration alone
+     */
+    public record Use(String service, String repo, String env, String kind, String server, String detail, String key, String via) {
+        /** The server's id across the fleet: {@code kind:server}. */
+        public String id() {
+            return kind + ":" + server;
+        }
+
+        /** The server as a box reads it: a Kafka cluster's first broker and how many more. */
+        public String label() {
+            if (!kind.equals("kafka")) {
+                return kind + " " + server;
+            }
+            String[] brokers = server.split(",");
+            return "kafka " + brokers[0] + (brokers.length > 1 ? " +" + (brokers.length - 1) : "");
+        }
+    }
+
+    static List<Use> uses(List<KnowledgeBase.Fact<Node>> nodes, List<Identity.Link> links) {
+        Set<Use> out = new LinkedHashSet<>();
+        for (KnowledgeBase.Fact<Node> f : nodes) {
+            Node svc = f.fact();
+            if (!svc.kind().equals("service")) {
+                continue;
+            }
+            Map<?, ?> config = svc.attrs().get("serverConfig") instanceof Map<?, ?> m ? m : Map.of();
+            String name = svc.id().substring("service:".length());
+            Set<String> linked = new LinkedHashSet<>();
+            links.stream().filter(l -> l.service().equals(svc.id())).forEach(l -> linked.add(l.workload()));
+            boolean deployed = false;
+            for (KnowledgeBase.Fact<Node> w : nodes) {
+                Node wn = w.fact();
+                if (!wn.kind().equals("deployment") || wn.env() == null || !(wn.attrs().get("env") instanceof Map<?, ?> env)
+                        || !(linked.isEmpty() ? Objects.equals(w.header().repo(), f.header().repo()) : linked.contains(wn.id()))) {
+                    continue;
+                }
+                deployed = true;
+                read(name, f.header().repo(), wn.env(), env, config, DeployedEnv.active(env, wn.env()), wn.id(), out);
+            }
+            if (!deployed && !config.isEmpty()) {
+                read(name, f.header().repo(), null, Map.of(), config, List.of(), null, out);
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    private static void read(String service, String repo, String env, Map<?, ?> vars, Map<?, ?> config, List<String> profiles,
+                             String via, Set<Use> out) {
+        for (String key : DATABASE_KEYS) {
+            String url = DeployedEnv.resolve("${" + key + "}", vars, config, profiles);
+            String[] db = url == null ? null : database(url);
+            if (db != null) {
+                out.add(new Use(service, repo, env, db[0], db[1], db[2], key, via));
+                break;
+            }
+        }
+        Set<String> clusters = new LinkedHashSet<>();
+        for (String key : KAFKA_KEYS) {
+            String list = DeployedEnv.resolve("${" + key + "}", vars, config, profiles);
+            String cluster = list == null ? null : kafka(list);
+            if (cluster != null && clusters.add(cluster)) {
+                out.add(new Use(service, repo, env, "kafka", cluster, null, key, via));
+            }
+        }
+    }
+
+    /** {kind, host:port, database} of a JDBC or R2DBC URL; null for an embedded or unknown one (h2, hsqldb, …). */
+    static String[] database(String url) {
+        Matcher m = JDBC.matcher(url.strip());
+        if (!m.matches()) {
+            return null;
+        }
+        String kind = DATABASE_KIND.get(m.group(1).toLowerCase(Locale.ROOT));
+        if (kind == null) {
+            return null;
+        }
+        String host = m.group(2).toLowerCase(Locale.ROOT);
+        String port = m.group(3) != null ? m.group(3) : DEFAULT_PORT.get(kind);
+        String rest = m.group(4);
+        String db = null;
+        Matcher name = Pattern.compile("(?i)databaseName=([^;]+)").matcher(url);
+        if (name.find()) {
+            db = name.group(1);
+        } else if (rest != null && rest.length() > 1 && (rest.startsWith("/") || rest.startsWith(":"))) {
+            db = rest.substring(1).split("[;?/]")[0];
+        }
+        return new String[]{kind, host + ":" + port, db == null || db.isBlank() ? null : db};
+    }
+
+    /** A Kafka bootstrap list as one cluster id: its brokers without a protocol, sorted; null when empty. */
+    static String kafka(String list) {
+        List<String> brokers = Arrays.stream(list.split(",")).map(String::strip).map(b -> b.replaceFirst("^[A-Za-z_]+://", ""))
+                .filter(b -> !b.isEmpty()).map(b -> b.toLowerCase(Locale.ROOT)).distinct().sorted().toList();
+        return brokers.isEmpty() ? null : String.join(",", brokers);
+    }
+
+    /** The environments the uses name, in order: prod first, then the rest by name; "every" for a use with none. */
+    public static List<String> environments(List<Use> uses) {
+        Set<String> envs = new java.util.TreeSet<>();
+        uses.forEach(u -> envs.add(u.env() == null ? "" : u.env()));
+        List<String> out = new ArrayList<>(envs);
+        out.remove("");
+        out.sort((a, b) -> a.equals("prod") ? -1 : b.equals("prod") ? 1 : a.compareTo(b));
+        return out;
+    }
+
+    /** The uses by environment: a use without one counts in every environment. */
+    public static Map<String, List<Use>> byEnvironment(List<Use> uses) {
+        Map<String, List<Use>> out = new LinkedHashMap<>();
+        List<String> envs = environments(uses);
+        if (envs.isEmpty()) {
+            out.put("", List.copyOf(uses));
+            return out;
+        }
+        for (String env : envs) {
+            out.put(env, uses.stream().filter(u -> u.env() == null || u.env().equals(env)).toList());
+        }
+        return out;
+    }
+}

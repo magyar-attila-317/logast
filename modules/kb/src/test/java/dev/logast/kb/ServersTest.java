@@ -1,0 +1,62 @@
+package dev.logast.kb;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** #370: the servers a service connects to, per environment, as its deployments run it. */
+class ServersTest {
+    @TempDir
+    Path tmp;
+
+    @Test
+    void urlsAndBootstrapListsAreReadAsServers() {
+        assertThat(Servers.database("jdbc:postgresql://DB-Prod.example.net:6432/finance?sslmode=require"))
+                .containsExactly("postgres", "db-prod.example.net:6432", "finance");
+        assertThat(Servers.database("jdbc:postgresql://db/orders")).as("the default port").containsExactly("postgres", "db:5432", "orders");
+        assertThat(Servers.database("jdbc:sqlserver://sql.example.net:1433;databaseName=ledger;encrypt=true"))
+                .containsExactly("sqlserver", "sql.example.net:1433", "ledger");
+        assertThat(Servers.database("r2dbc:pool:postgresql://db.example.net/stock")).containsExactly("postgres", "db.example.net:5432", "stock");
+        assertThat(Servers.database("jdbc:oracle:thin:@ora.example.net:1521/SALES")).containsExactly("oracle", "ora.example.net:1521", "SALES");
+        assertThat(Servers.database("jdbc:h2:mem:test")).as("embedded: no server").isNull();
+        assertThat(Servers.kafka("SASL_SSL://b2.example.net:9093, b1.example.net:9093")).isEqualTo("b1.example.net:9093,b2.example.net:9093");
+    }
+
+    @Test
+    void eachEnvironmentsDeploymentDecides() throws IOException {
+        Files.writeString(tmp.resolve("finance.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"finance"}}
+                {"node":{"id":"service:finance","kind":"service","attrs":{"serverConfig":{"spring.datasource.url":{"base":"jdbc:postgresql://${DB_HOST:localhost}:5432/finance"},"spring.kafka.bootstrap-servers":{"base":"${KAFKA_BROKERS:localhost:9092}","eu":"kafka-eu.example.net:9093"}}},"evidence":{"file":"build.gradle"}}}
+                """);
+        Files.writeString(tmp.resolve("finance.helm.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"helm","repo":"finance"}}
+                {"node":{"id":"deployment:finance","kind":"deployment","env":"prod","attrs":{"env":{"DB_HOST":"pg-prod.example.net","KAFKA_BROKERS":"k1.example.net:9093,k2.example.net:9093"}},"evidence":{"file":"helm-values/prod.yml"}}}
+                {"node":{"id":"deployment:finance","kind":"deployment","env":"ppe","attrs":{"env":{"SPRING_DATASOURCE_URL":"jdbc:postgresql://pg-ppe.example.net/finance_ppe","SPRING_PROFILES_ACTIVE":"eu"}},"evidence":{"file":"helm-values/ppe.yml"}}}
+                """);
+        Files.writeString(tmp.resolve("ledger.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"ledger"}}
+                {"node":{"id":"service:ledger","kind":"service","attrs":{"serverConfig":{"spring.datasource.url":{"base":"jdbc:postgresql://pg-shared.example.net/ledger"}}},"evidence":{"file":"build.gradle"}}}
+                """);
+        KnowledgeBase kb = KnowledgeBase.load(List.of(tmp));
+        assertThat(kb.problems()).isEmpty();
+        List<Servers.Use> uses = kb.servers();
+        assertThat(uses).extracting(u -> u.service() + " " + u.env() + " " + u.id() + " " + u.detail() + " (" + u.key() + ")")
+                .containsExactlyInAnyOrder(
+                        "finance prod postgres:pg-prod.example.net:5432 finance (spring.datasource.url)",
+                        "finance prod kafka:k1.example.net:9093,k2.example.net:9093 null (spring.kafka.bootstrap-servers)",
+                        "finance ppe postgres:pg-ppe.example.net:5432 finance_ppe (spring.datasource.url)",
+                        "finance ppe kafka:kafka-eu.example.net:9093 null (spring.kafka.bootstrap-servers)",
+                        "ledger null postgres:pg-shared.example.net:5432 ledger (spring.datasource.url)");
+        assertThat(uses.stream().filter(u -> u.kind().equals("kafka") && "prod".equals(u.env())).findFirst().orElseThrow().label())
+                .isEqualTo("kafka k1.example.net:9093 +1");
+        assertThat(Servers.environments(uses)).containsExactly("prod", "ppe");
+        assertThat(Servers.byEnvironment(uses).get("ppe")).as("a service no deployment runs: in every environment")
+                .extracting(Servers.Use::service).containsExactlyInAnyOrder("finance", "finance", "ledger");
+    }
+}

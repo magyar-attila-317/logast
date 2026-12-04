@@ -180,11 +180,95 @@ public final class FleetGraph {
     }
 
     /** The diagram, or a line saying there is nothing to draw. */
-    public static String svg(Collection<String> services, FleetLinks.Result links) {
-        List<Edge> edges = edges(links);
-        if (edges.isEmpty()) {
-            return "<p class=muted>No call reaches an entrypoint of another service: nothing to draw.</p>";
+    /**
+     * #370: a service's connection to a server (a database, a Kafka cluster) in one environment.
+     *
+     * @param server its id across the fleet ({@code postgres:host:port}, {@code kafka:brokers})
+     * @param label  the box's text
+     * @param lines  what the edge's tooltip says: the database and tables, the topics, the property that names it
+     */
+    public record Connection(String service, String server, String label, String kind, List<String> lines) {
+    }
+
+    /**
+     * #370: the connections to servers per environment (prod first; one entry with key "" when no deployment names
+     * an environment), and each server's tooltip.
+     */
+    public record Connections(Map<String, List<Connection>> byEnv, Map<String, List<String>> servers) {
+        public static final Connections NONE = new Connections(Map.of(), Map.of());
+
+        boolean isEmpty() {
+            return byEnv.values().stream().allMatch(List::isEmpty);
         }
+    }
+
+    public static String svg(Collection<String> services, FleetLinks.Result links) {
+        return svg(services, links, Connections.NONE);
+    }
+
+    /**
+     * The services' links and, #370, the servers they connect to: one graph per environment with a switcher (the
+     * first, prod when there is one, shown), server boxes dashed, their edges blue with the details in the tooltip.
+     */
+    public static String svg(Collection<String> services, FleetLinks.Result links, Connections connections) {
+        List<Edge> trace = edges(links);
+        StringBuilder out = new StringBuilder();
+        Set<String> linked = new TreeSet<>();
+        trace.forEach(e -> {
+            linked.add(e.from());
+            linked.add(e.to());
+        });
+        if (connections == null || connections.isEmpty()) {
+            if (trace.isEmpty()) {
+                return "<p class=muted>No call reaches an entrypoint of another service: nothing to draw.</p>";
+            }
+            out.append(graph(trace, Map.of(), Map.of(), ""));
+        } else {
+            List<String> envs = new ArrayList<>(connections.byEnv().keySet());
+            boolean switcher = envs.size() > 1 || !envs.getFirst().isEmpty();
+            if (switcher) {
+                out.append("<div class=envs>Environment: <select class=env-pick aria-label='Environment'>");
+                for (String env : envs) {
+                    out.append("<option value='").append(esc(env)).append("'>").append(esc(env.isEmpty() ? "every" : env)).append("</option>");
+                }
+                out.append("</select></div>\n");
+            }
+            for (int i = 0; i < envs.size(); i++) {
+                String env = envs.get(i);
+                List<Edge> edges = new ArrayList<>(trace);
+                Map<String, String> labels = new TreeMap<>();
+                Map<String, String> titles = new TreeMap<>();
+                Map<String, List<String>> lines = new TreeMap<>();
+                for (Connection c : connections.byEnv().get(env)) {
+                    labels.put(c.server(), c.label());
+                    titles.put(c.server(), String.join("\n", connections.servers().getOrDefault(c.server(), List.of(c.label()))));
+                    lines.computeIfAbsent(c.service() + "\u0000" + c.server(), k -> new ArrayList<>()).addAll(c.lines());
+                    linked.add(c.service());
+                }
+                lines.forEach((k, v) -> {
+                    String[] ends = k.split("\u0000");
+                    edges.add(new Edge(ends[0], ends[1], DATA, false, List.copyOf(new LinkedHashSet<>(v))));
+                });
+                out.append("<div class=env-view data-env='").append(esc(env)).append("'").append(i == 0 ? "" : " hidden").append(">\n")
+                        .append(edges.isEmpty() ? "<p class=muted>Nothing to draw in this environment.</p>" : graph(edges, labels, titles, "-" + i))
+                        .append("</div>\n");
+            }
+        }
+        out.append(LEGEND);
+        List<String> alone = new TreeSet<>(services).stream().filter(n -> !linked.contains(n)).toList();
+        if (!alone.isEmpty()) {
+            out.append("<div class=muted>No link to or from another service: ").append(esc(String.join(", ", alone)))
+                    .append("</div>\n");
+        }
+        out.append(SCRIPT);
+        return out.toString();
+    }
+
+    /** #370: an edge to a server. */
+    static final String DATA = "data";
+
+    /** One graph: services (and servers, {@code labels} names them) in columns by depth, the edges between them. */
+    private static String graph(List<Edge> edges, Map<String, String> labels, Map<String, String> titles, String id) {
         Set<String> linked = new TreeSet<>();
         edges.forEach(e -> {
             linked.add(e.from());
@@ -192,7 +276,7 @@ public final class FleetGraph {
         });
         List<List<String>> cols = order(columns(linked, edges), edges);
         int rows = cols.stream().mapToInt(List::size).max().orElse(1);
-        int longest = linked.stream().mapToInt(String::length).max().orElse(10);
+        int longest = linked.stream().mapToInt(n -> labels.getOrDefault(n, n).length()).max().orElse(10);
         int boxW = Math.max(120, Math.min(MAX_BOX_W, longest * CHAR_W + 24));
         int chars = (boxW - 24) / CHAR_W;
         int colW = boxW + GAP;
@@ -211,8 +295,9 @@ public final class FleetGraph {
         StringBuilder svg = new StringBuilder();
         svg.append("<div class=wrap><svg class=graph width=").append(width).append(" height=").append(height)
                 .append(" viewBox='0 0 ").append(width).append(' ').append(height)
-                .append("' role=img aria-label='Links between services'>\n<defs>")
-                .append(marker("arrow", "var(--muted)")).append(marker("arrow-bad", "var(--bad)")).append("</defs>\n");
+                .append("' role=img aria-label='Connections between services'>\n<defs>")
+                .append(marker("arrow" + id, "var(--muted)")).append(marker("arrow-bad" + id, "var(--bad)"))
+                .append(marker("arrow-data" + id, "var(--data)")).append("</defs>\n");
         for (Edge e : edges) {
             int[] a = at.get(e.from());
             int[] b = at.get(e.to());
@@ -229,51 +314,56 @@ public final class FleetGraph {
                 double low = Math.max(a[1], b[1]) + BOX_H + ROW / 2.0;
                 d = "M" + x1 + " " + y1 + " C" + (x1 + 60) + " " + low + " " + (x2 - 60) + " " + low + " " + (x2 - 2) + " " + y2;
             }
+            boolean data = DATA.equals(e.match());
+            String title = data ? e.from() + " → " + labels.getOrDefault(e.to(), e.to()) + "\n" + String.join("\n", e.calls())
+                    : e.from() + " → " + e.to() + ": " + summary(e) + "\n" + String.join("\n", e.calls());
             svg.append("<path class='edge ").append(e.match()).append(e.broken() ? " broken" : "").append("' data-from='")
                     .append(esc(e.from())).append("' data-to='").append(esc(e.to())).append("' d='").append(d)
-                    .append("' marker-end='url(#").append(e.broken() ? "arrow-bad" : "arrow").append(")'><title>")
-                    .append(esc(e.from() + " → " + e.to() + ": " + summary(e) + "\n"
-                            + String.join("\n", e.calls()))).append("</title></path>\n");
+                    .append("' marker-end='url(#").append(data ? "arrow-data" : e.broken() ? "arrow-bad" : "arrow").append(id)
+                    .append(")'><title>").append(esc(title)).append("</title></path>\n");
         }
         for (Map.Entry<String, int[]> n : new TreeMap<>(at).entrySet()) {
             String name = n.getKey();
+            String text = labels.getOrDefault(name, name);
             int[] p = n.getValue();
-            String shown = name.length() > chars ? name.substring(0, chars - 1) + "…" : name;
-            svg.append("<g class=node data-name='").append(esc(name))
-                    .append("'><title>").append(esc(name)).append("</title><rect x=").append(p[0]).append(" y=").append(p[1])
+            String shown = text.length() > chars ? text.substring(0, chars - 1) + "…" : text;
+            boolean server = labels.containsKey(name);
+            svg.append("<g class='node").append(server ? " server" : "").append("' data-name='").append(esc(name))
+                    .append("'><title>").append(esc(titles.getOrDefault(name, name))).append("</title><rect x=").append(p[0]).append(" y=").append(p[1])
                     .append(" width=").append(boxW).append(" height=").append(BOX_H).append(" rx=6></rect><text x=")
                     .append(p[0] + boxW / 2).append(" y=").append(p[1] + BOX_H / 2 + 4).append(">").append(esc(shown))
                     .append("</text></g>\n");
         }
-        List<String> alone = new TreeSet<>(services).stream().filter(n -> !linked.contains(n)).toList();
-        svg.append("</svg></div>\n").append(LEGEND);
-        if (!alone.isEmpty()) {
-            svg.append("<div class=muted>No link to or from another service: ").append(esc(String.join(", ", alone)))
-                    .append("</div>\n");
-        }
-        svg.append("""
-                <script>
-                document.querySelectorAll('svg.graph .node').forEach(function (n) {
-                  n.addEventListener('click', function () {
-                    var svg = n.closest('svg'), name = n.dataset.name, on = svg.dataset.focus !== name;
-                    svg.dataset.focus = on ? name : '';
-                    svg.classList.toggle('focus', on);
-                    svg.querySelectorAll('.edge').forEach(function (e) {
-                      e.classList.toggle('on', on && (e.dataset.from === name || e.dataset.to === name));
-                    });
-                    svg.querySelectorAll('.node').forEach(function (m) {
-                      var near = m === n || Array.prototype.some.call(svg.querySelectorAll('.edge.on'), function (e) {
-                        return e.dataset.from === m.dataset.name || e.dataset.to === m.dataset.name;
-                      });
-                      m.classList.toggle('on', on && near);
-                    });
-                    if (on && window.openService) openService(name);
-                  });
-                });
-                </script>
-                """);
-        return svg.toString();
+        return svg.append("</svg></div>\n").toString();
     }
+
+    /** Clicking a box shows only its links (again: all); a service also opens its breakdown. The switcher shows one environment. */
+    static final String SCRIPT = """
+            <script>
+            document.querySelectorAll('svg.graph .node').forEach(function (n) {
+              n.addEventListener('click', function () {
+                var svg = n.closest('svg'), name = n.dataset.name, on = svg.dataset.focus !== name;
+                svg.dataset.focus = on ? name : '';
+                svg.classList.toggle('focus', on);
+                svg.querySelectorAll('.edge').forEach(function (e) {
+                  e.classList.toggle('on', on && (e.dataset.from === name || e.dataset.to === name));
+                });
+                svg.querySelectorAll('.node').forEach(function (m) {
+                  var near = m === n || Array.prototype.some.call(svg.querySelectorAll('.edge.on'), function (e) {
+                    return e.dataset.from === m.dataset.name || e.dataset.to === m.dataset.name;
+                  });
+                  m.classList.toggle('on', on && near);
+                });
+                if (on && !n.classList.contains('server') && window.openService) openService(name);
+              });
+            });
+            document.querySelectorAll('select.env-pick').forEach(function (s) {
+              s.addEventListener('change', function () {
+                document.querySelectorAll('.env-view').forEach(function (v) { v.hidden = v.dataset.env !== s.value; });
+              });
+            });
+            </script>
+            """;
 
     /** What the lines mean, each next to a sample of itself (#140: "path only" alone said nothing). */
     static final String LEGEND = """
@@ -288,6 +378,9 @@ public final class FleetGraph {
             <div><svg width=44 height=10><line x1=0 y1=5 x2=44 y2=5 class='edge confirmed broken'/></svg><span><b>red</b>: on
               at least one of these calls the trace id is lost, so the two services' logs of one request can't be joined
               (hover the arrow: which calls, and the Trace table below: which side to fix)</span></div>
+            <div><svg width=44 height=10><line x1=0 y1=5 x2=44 y2=5 class='edge data'/></svg><span><b>blue</b>: the service
+              connects to a server (a dashed box: a database, a Kafka cluster), as its deployment in the chosen environment
+              sets it (hover the line: the database and tables, or the topics)</span></div>
             <div class=muted>Arrows point from the calling service to the called one. Hover an arrow for its calls; click a
               service for its breakdown and only its links (click again to show all).</div>
             </div>
@@ -301,6 +394,9 @@ public final class FleetGraph {
             svg.graph .edge{fill:none;stroke:var(--muted);stroke-width:1.6}svg.graph .edge:hover{stroke-width:3.5}
             svg.graph .edge.pathOnly{stroke-dasharray:6 4}svg.graph .edge.ambiguous{stroke-dasharray:2 4}
             svg.graph .edge.broken{stroke:var(--bad)}
+            :root{--data:#3f7cb5}@media (prefers-color-scheme:dark){:root{--data:#7fb0de}}
+            svg.graph .edge.data{stroke:var(--data);stroke-width:1.3}svg.graph .node.server rect{stroke-dasharray:5 3;fill:var(--bg)}
+            .legend .edge.data{stroke:var(--data)}.envs{font-size:13px;margin:4px 0 8px}
             svg.graph.focus .edge:not(.on),svg.graph.focus .node:not(.on){opacity:.15}
             .legend{font-size:12px;margin-top:8px}.legend>div{display:flex;gap:10px;align-items:baseline;margin:3px 0}
             .legend svg{flex:none}.legend .edge{fill:none;stroke:var(--muted);stroke-width:2}

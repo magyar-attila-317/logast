@@ -181,6 +181,17 @@ the pair's calls. Hovering an arrow lists its calls and how many break; clicking
 another host are no links and are not drawn; services without links are listed under the diagram. Columns fan out over
 the tallest one and are ordered so that arrows cross less.
 
+The section is **Connections** (#370): with the fleet's knowledge base (`--kb`), the diagram also has a dashed box per
+server the members connect to, a database (`spring.datasource.url`, `spring.r2dbc.url`: its host and port) or a Kafka
+cluster (`spring.kafka.bootstrap-servers`, also the producer's and consumer's: its brokers), and a blue line from each
+member to it. The keys are resolved as each environment's deployment runs the service: its env vars (also from a
+ConfigMap, `SPRING_DATASOURCE_URL` sets `spring.datasource.url`), then the profiles its `SPRING_PROFILES_ACTIVE` names,
+then application.yml. Each environment has its own diagram, chosen above it (prod first); a member no deployment runs
+is drawn from its configuration in every one. Hovering a line shows what goes over it: the database and the tables the
+member reads and writes, or the topics it publishes and consumes in that environment, and which property named the
+server; hovering a server lists its address and its members per environment. Embedded databases (H2, HSQLDB) are not
+drawn.
+
 ## The fleet's vocabulary
 
 `logast fleet <name> --vocabulary` writes the [vocabulary worksheet](vocabulary.md#one-vocabulary-across-services)
