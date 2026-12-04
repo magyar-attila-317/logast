@@ -26,6 +26,8 @@ CLI changes after them. Unreleased entries move under the version when it is rel
   server of an environment and is not drawn.
 - Connections (#376): brokers the code configures whose value no fact gives (a Secret read through `envFrom`, or set
   elsewhere) still connect the service, to "kafka (address hidden: <service>)" or "kafka (address not known: <service>)".
+- Helm facts (#377): each rendered document is read on its own; one that cannot be read (a SecretProviderClass's
+  objects, a document that is no YAML) is named on the fleet line and left out, instead of dropping every workload.
 
 ## 0.7.10
 

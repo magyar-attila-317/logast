@@ -64,6 +64,11 @@ public final class HelmManifests {
     }
 
     static List<Doc> docs(String rendered) throws IOException {
+        return docs(rendered, new ArrayList<>());
+    }
+
+    /** #377: each document on its own: one that does not parse is named in {@code problems}, the others are read. */
+    static List<Doc> docs(String rendered, List<String> problems) {
         List<Doc> out = new ArrayList<>();
         for (String part : rendered.split("(?m)^---\\s*$")) {
             if (part.isBlank()) {
@@ -71,7 +76,13 @@ public final class HelmManifests {
             }
             Matcher m = SOURCE.matcher(part);
             String source = m.find() ? m.group(1) : null;
-            JsonNode body = YAML.readTree(part);
+            JsonNode body;
+            try {
+                body = YAML.readTree(part);
+            } catch (IOException | RuntimeException e) {
+                problems.add((source != null ? source : "a rendered document") + " could not be read (" + firstLine(e.getMessage()) + "): left out");
+                continue;
+            }
             if (body != null && body.isObject() && body.has("kind")) {
                 out.add(new Doc(body, source));
             }
@@ -79,42 +90,79 @@ public final class HelmManifests {
         return out;
     }
 
+    /** #377: what could not be read, each document named; the rest of the render is read anyway. */
+    private final List<String> problems = new ArrayList<>();
+
+    public List<String> problems() {
+        return List.copyOf(problems);
+    }
+
+    private static String firstLine(String s) {
+        return s == null ? "no message" : s.lines().findFirst().orElse(s).strip();
+    }
+
+    /** #377: one document's facts; a failure is named and the next document read. */
+    private void each(Doc d, java.util.function.Consumer<Doc> read) {
+        try {
+            read.accept(d);
+        } catch (RuntimeException e) {
+            String kind = d.body().path("kind").asText();
+            String name = d.body().at("/metadata/name").asText();
+            problems.add(kind + " " + name + (d.source() != null ? " (" + d.source() + ")" : "") + " could not be read ("
+                    + firstLine(e.getMessage()) + "): left out");
+        }
+    }
+
     public void extract(String rendered, FactSink out) throws IOException {
-        List<Doc> docs = docs(rendered);
+        List<Doc> docs = docs(rendered, problems);
         // what Secret / SecretProviderClass objects hand to pods: k8s secret name/key → vault/object
         Map<String, String> syncedSecrets = new LinkedHashMap<>();
         Map<String, List<String>> providerObjects = new LinkedHashMap<>();
         configMaps.clear();
         for (Doc d : docs) {
             if (d.body().path("kind").asText().equals("SecretProviderClass")) {
-                secretProviderClass(d, syncedSecrets, providerObjects, out);
+                each(d, x -> {
+                    try {
+                        secretProviderClass(x, syncedSecrets, providerObjects, out);
+                    } catch (IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                });
             } else if (d.body().path("kind").asText().equals("ConfigMap")) {   // #365: what envFrom / configMapKeyRef read
-                Map<String, String> data = new LinkedHashMap<>();
-                d.body().path("data").fields().forEachRemaining(e -> data.put(e.getKey(), e.getValue().asText()));
-                configMaps.put(d.body().at("/metadata/name").asText(), data);
+                each(d, x -> {
+                    Map<String, String> data = new LinkedHashMap<>();
+                    x.body().path("data").fields().forEachRemaining(e -> data.put(e.getKey(), e.getValue().asText()));
+                    configMaps.put(x.body().at("/metadata/name").asText(), data);
+                });
             }
         }
         Map<String, Map<String, String>> podLabels = new LinkedHashMap<>();
         for (Doc d : docs) {
             String kind = d.body().path("kind").asText();
             if (WORKLOADS.contains(kind)) {
-                workload(d, syncedSecrets, providerObjects, podLabels, out);
+                each(d, x -> workload(x, syncedSecrets, providerObjects, podLabels, out));
             } else if (kind.equals("CronJob")) {
-                cronJob(d, syncedSecrets, providerObjects, out);
+                each(d, x -> cronJob(x, syncedSecrets, providerObjects, out));
             } else if (kind.equals("KafkaTopic")) {
-                topic(d, out);
+                each(d, x -> topic(x, out));
             } else if (kind.equals("KafkaUser")) {
-                user(d, out);
+                each(d, x -> user(x, out));
             } else if (kind.equals("ConfigMap") && !d.body().path("metadata").path("labels").path("grafana_dashboard").isMissingNode()) {
-                dashboards(d, out);
+                each(d, x -> {
+                    try {
+                        dashboards(x, out);
+                    } catch (IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                });
             }
         }
         for (Doc d : docs) {
             String kind = d.body().path("kind").asText();
             if (kind.equals("Service")) {
-                service(d, podLabels, out);
+                each(d, x -> service(x, podLabels, out));
             } else if (kind.equals("Ingress")) {
-                ingress(d, out);
+                each(d, x -> ingress(x, out));
             }
         }
     }

@@ -195,8 +195,10 @@ public final class HelmExtractor implements Extractor {
 
     private void manifests(Path root, String env, String manifests, Map<String, Path> charts, FactSink out) {
         try {
-            new HelmManifests(env, source -> sourceEvidence(root, charts, source), name -> valuesLine(root, name, rendered))
-                    .withReleaseNamespaces(namespaces).extract(manifests, out);
+            HelmManifests hm = new HelmManifests(env, source -> sourceEvidence(root, charts, source), name -> valuesLine(root, name, rendered))
+                    .withReleaseNamespaces(namespaces);
+            hm.extract(manifests, out);
+            hm.problems().forEach(p -> problems.add(env + ": " + p));   // #377: each document that could not be read
         } catch (IOException | RuntimeException e) {
             problems.add(env + ": the manifests could not be read: " + e.getMessage());
         }
