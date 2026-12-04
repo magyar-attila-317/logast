@@ -1,6 +1,6 @@
 === logast fleet --out <tmp>/report orders shipping billing ledger invoicing
 
-Trace across services: 12 calls reach another service, 8 drop the trace
+Trace across services: 13 calls reach another service, 9 drop the trace
   orders -> invoicing  POST /invoices
     call   src/main/java/com/example/orders/InvoiceApi.java:9  OpenFeign, InvoiceApi.create
     entry  src/main/java/com/example/invoicing/InvoiceController.java:12  POST /invoices, InvoiceController.create
@@ -26,17 +26,17 @@ Trace across services: 12 calls reach another service, 8 drop the trace
       fix: order KFK-b4ade9 (KAFKA_OBSERVATION_DISABLED) in billing: Kafka listener without observation: the trace stops at the topic
   orders -> billing  topic orders.placed
     call   src/main/java/com/example/orders/OrderDispatch.java:25  KafkaTemplate, OrderDispatch.place
-    entry  src/main/java/com/example/billing/OrderPlacedAudit.java:19  @KafkaListener #{'${billing.topics.audited:orders.placed,orders.cancelled,orders.shipped}'.split(',')}, OrderPlacedAudit.onAudited
+    entry  src/main/java/com/example/billing/OrderPlacedAudit.java:19  @KafkaListener #{'${billing.topics.audited:orders.placed,orders.cancelled,orders.shipped,shipments.dispatched}'.split(',')}, OrderPlacedAudit.onAudited
     breaks at the callee (billing): the listener is not observed: it does not continue the record's trace
       fix: order KFK-b4ade9 (KAFKA_OBSERVATION_DISABLED) in billing: Kafka listener without observation: the trace stops at the topic
   orders -> billing  topic orders.cancelled
     call   src/main/java/com/example/orders/OrderEventPublisher.java:26  KafkaTemplate, OrderEventPublisher.publishToTopic
-    entry  src/main/java/com/example/billing/OrderPlacedAudit.java:19  @KafkaListener #{'${billing.topics.audited:orders.placed,orders.cancelled,orders.shipped}'.split(',')}, OrderPlacedAudit.onAudited
+    entry  src/main/java/com/example/billing/OrderPlacedAudit.java:19  @KafkaListener #{'${billing.topics.audited:orders.placed,orders.cancelled,orders.shipped,shipments.dispatched}'.split(',')}, OrderPlacedAudit.onAudited
     breaks at the callee (billing): the listener is not observed: it does not continue the record's trace
       fix: order KFK-b4ade9 (KAFKA_OBSERVATION_DISABLED) in billing: Kafka listener without observation: the trace stops at the topic
   orders -> billing  topic orders.shipped
     call   src/main/java/com/example/orders/OrderEventPublisher.java:26  KafkaTemplate, OrderEventPublisher.publishToTopic
-    entry  src/main/java/com/example/billing/OrderPlacedAudit.java:19  @KafkaListener #{'${billing.topics.audited:orders.placed,orders.cancelled,orders.shipped}'.split(',')}, OrderPlacedAudit.onAudited
+    entry  src/main/java/com/example/billing/OrderPlacedAudit.java:19  @KafkaListener #{'${billing.topics.audited:orders.placed,orders.cancelled,orders.shipped,shipments.dispatched}'.split(',')}, OrderPlacedAudit.onAudited
     breaks at the callee (billing): the listener is not observed: it does not continue the record's trace
       fix: order KFK-b4ade9 (KAFKA_OBSERVATION_DISABLED) in billing: Kafka listener without observation: the trace stops at the topic
   orders -> shipping  GET /shipments/{id}
@@ -45,6 +45,13 @@ Trace across services: 12 calls reach another service, 8 drop the trace
     breaks at the caller (orders): OpenFeign clients without feign-micrometer: no traceparent header, the called service starts a new trace
       fix: order HTC-2ee5c2 (HTTP_CLIENT_UNTRACED) in orders: Add implementation("io.github.openfeign:feign-micrometer") (version from the Spring Cloud BOM); Spring Cloud OpenFeign then instruments every client.
     path only: client name shipmentstatusclient names no service
+  shipping -> billing  topic shipments.dispatched
+    call   src/main/java/com/example/shipping/AbstractEventProducer.java:16  KafkaTemplate, AbstractEventProducer.send
+    entry  src/main/java/com/example/billing/OrderPlacedAudit.java:19  @KafkaListener #{'${billing.topics.audited:orders.placed,orders.cancelled,orders.shipped,shipments.dispatched}'.split(',')}, OrderPlacedAudit.onAudited
+    breaks at the caller (shipping): KafkaTemplate without observation: the record carries no trace
+      fix: order KFK-be69c0 (KAFKA_OBSERVATION_DISABLED) in shipping: spring.kafka.template.observation-enabled: true
+    breaks at the callee (billing): the listener is not observed: it does not continue the record's trace
+      fix: order KFK-b4ade9 (KAFKA_OBSERVATION_DISABLED) in billing: Kafka listener without observation: the trace stops at the topic
   the trace goes on:
     orders -> ledger  GET /entries/{?}  (src/main/java/com/example/orders/LedgerClient.java:19 -> src/main/java/com/example/ledger/EntryController.java:10)  confirmed: host ledger.finance.svc.cluster.local
     orders -> shipping  topic orders.placed  (src/main/java/com/example/orders/OrderDispatch.java:25 -> src/main/java/com/example/shipping/OrderPlacedListener.java:13)

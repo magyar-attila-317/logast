@@ -8413,6 +8413,102 @@ abstract class E2eGoldenTest {
                 }
                 """);
         Files.createDirectories(shipping.resolve("src/main/resources"));
+        // #374: a producer per stream, built by the service itself: an abstract producer sends to resolveTopic(event),
+        // a subclass's constructor sets the topic from a nested properties record, a @Bean puts the brokers
+        writeSource(shipping, "com/example/shipping/StreamProperties.java", """
+                package com.example.shipping;
+
+                import org.springframework.boot.context.properties.ConfigurationProperties;
+
+                @ConfigurationProperties(prefix = "streams")
+                public record StreamProperties(Stream dispatch) {
+                    public record Stream(Topics topics, Producer producer) {
+                    }
+
+                    public record Topics(String mainInbound) {
+                    }
+
+                    public record Producer(String bootstrapServers) {
+                    }
+                }
+                """);
+        writeSource(shipping, "com/example/shipping/StreamBeans.java", """
+                package com.example.shipping;
+
+                import java.util.HashMap;
+                import java.util.Map;
+                import org.apache.kafka.clients.producer.ProducerConfig;
+                import org.apache.kafka.common.serialization.StringSerializer;
+                import org.springframework.boot.context.properties.EnableConfigurationProperties;
+                import org.springframework.context.annotation.Bean;
+                import org.springframework.context.annotation.Configuration;
+                import org.springframework.kafka.core.DefaultKafkaProducerFactory;
+                import org.springframework.kafka.core.KafkaTemplate;
+
+                @Configuration
+                @EnableConfigurationProperties(StreamProperties.class)
+                class StreamBeans {
+                    @Bean
+                    KafkaTemplate<String, String> dispatchKafkaTemplate(StreamProperties streamProperties) {
+                        return kafkaTemplate(streamProperties.dispatch().producer());
+                    }
+
+                    private KafkaTemplate<String, String> kafkaTemplate(StreamProperties.Producer producer) {
+                        return new KafkaTemplate<>(new DefaultKafkaProducerFactory<>(producerConfig(producer)));
+                    }
+
+                    private Map<String, Object> producerConfig(StreamProperties.Producer producer) {
+                        Map<String, Object> config = new HashMap<>();
+                        config.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, producer.bootstrapServers());
+                        config.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+                        return config;
+                    }
+                }
+                """);
+        writeSource(shipping, "com/example/shipping/AbstractEventProducer.java", """
+                package com.example.shipping;
+
+                import org.springframework.kafka.core.KafkaTemplate;
+
+                abstract class AbstractEventProducer<E> {
+                    private final KafkaTemplate<String, String> kafkaTemplate;
+
+                    protected AbstractEventProducer(KafkaTemplate<String, String> kafkaTemplate) {
+                        this.kafkaTemplate = kafkaTemplate;
+                    }
+
+                    protected abstract String resolveTopic(E event);
+
+                    public void send(E event) {
+                        String topic = resolveTopic(event);
+                        kafkaTemplate.send(topic, String.valueOf(event));
+                    }
+                }
+                """);
+        writeSource(shipping, "com/example/shipping/DispatchEventProducer.java", """
+                package com.example.shipping;
+
+                import org.springframework.beans.factory.annotation.Qualifier;
+                import org.springframework.kafka.core.KafkaTemplate;
+                import org.springframework.stereotype.Service;
+
+                @Service
+                class DispatchEventProducer extends AbstractEventProducer<String> {
+                    private final String topic;
+
+                    DispatchEventProducer(@Qualifier("dispatchKafkaTemplate") KafkaTemplate<String, String> kafkaTemplate,
+                                          StreamProperties streamProperties) {
+                        super(kafkaTemplate);
+                        StreamProperties.Stream dispatch = streamProperties.dispatch();
+                        this.topic = dispatch.topics().mainInbound();
+                    }
+
+                    @Override
+                    protected String resolveTopic(String event) {
+                        return topic;
+                    }
+                }
+                """);
         Files.writeString(shipping.resolve("src/main/resources/application.yml"), """
                 spring:
                   application:
@@ -8423,6 +8519,12 @@ abstract class E2eGoldenTest {
                 shipping:
                   topics:
                     placed: orders.placed
+                streams:
+                  dispatch:
+                    topics:
+                      mainInbound: ${DISPATCH_TOPIC:shipments.dispatched}
+                    producer:
+                      bootstrapServers: ${DISPATCH_BROKERS:kafka.example.net:9092}
                 """);
         writeSource(billing, "com/example/billing/InvoiceController.java", """
                 package com.example.billing;
@@ -8468,7 +8570,7 @@ abstract class E2eGoldenTest {
                     }
 
                     // #368: one property, split into several topics by SpEL
-                    @KafkaListener(topics = "#{'${billing.topics.audited:orders.placed,orders.cancelled,orders.shipped}'.split(',')}", groupId = "billing-audit")
+                    @KafkaListener(topics = "#{'${billing.topics.audited:orders.placed,orders.cancelled,orders.shipped,shipments.dispatched}'.split(',')}", groupId = "billing-audit")
                     void onAudited(String orderId) {
                         log.info("Order audit noted [orderId={}]", orderId);
                     }

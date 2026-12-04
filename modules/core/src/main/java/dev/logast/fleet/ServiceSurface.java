@@ -105,6 +105,12 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
                 app == null || app.contains(UNKNOWN) || app.isBlank() ? null : app.strip());
     }
 
+    /** #374: the Kafka brokers the service's own code configures (templates where the deployment sets them). */
+    public static List<String> kafkaBootstrap(Analysis a, ScanResult r) {
+        Props props = new Props(a.springProperties, SpringProperties.profileValues(a.project.root()));
+        return new Calls(a, r, props).bootstrap();
+    }
+
     /**
      * The service's properties (#128): the base configuration, else a value only profile files or profile documents set
      * when they agree on it (a local one, {@code localhost} or a loopback address, left out when another remains).
@@ -374,7 +380,7 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
                         ? nc.getArguments().getFirst() : args.getFirst();
                 String t = destination(m, topic);
                 // #369: a topic the method is given: what its callers pass (switch arms, properties accessors), each a call
-                List<String> topics = t != null && !t.contains(UNKNOWN) ? List.of(t) : followed(m, topic, 0);
+                List<String> topics = t != null && !t.contains(UNKNOWN) ? List.of(t) : follow(m, topic);
                 for (String each : topics) {
                     out.add(new Call("kafka", null, each, null, "KafkaTemplate", m.label(), file, line, kafkaBreak()));
                 }
@@ -631,6 +637,21 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
          * too), an accessor of a {@code @ConfigurationProperties} class → its key's value (a template when the
          * deployment sets it). Empty when none is known.
          */
+        /** #374: what one follow has visited (method + expression) and how many steps it took. */
+        private final Set<String> followedNow = new java.util.HashSet<>();
+        /** #374: a properties accessor gives its key ({@code ${a.b}}), not the configuration's value. */
+        private boolean keysOnly;
+        private int steps;
+        private static final int MAX_HOPS = 12;
+        private static final int MAX_STEPS = 5_000;
+
+        /** #369, #374: {@link #followed(MethodInfo, Expression, int)} from a fresh start: one send's or put's argument. */
+        private List<String> follow(MethodInfo m, Expression e) {
+            followedNow.clear();
+            steps = 0;
+            return followed(m, e, 0);
+        }
+
         private List<String> followed(MethodInfo m, Expression e, int depth) {
             Set<String> out = new java.util.LinkedHashSet<>();
             while (e instanceof J.Parentheses<?> p && p.getTree() instanceof Expression inner) {
@@ -640,8 +661,13 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
             if (v != null && !v.contains(UNKNOWN)) {
                 return List.of(v);
             }
-            if (depth > 3) {
+            // #374: a cycle (a method passing a value back to its caller) stops at the expression already followed; the
+            // budget bounds the fan-out (every caller of every parameter); the hop cap is only a last resort
+            if (depth > MAX_HOPS || ++steps > MAX_STEPS || !followedNow.add(m.key() + "#" + System.identityHashCode(e))) {
                 return List.of();
+            }
+            if (e instanceof J.FieldAccess fa && fa.getTarget() instanceof J.Identifier self && self.getSimpleName().equals("this")) {
+                e = fa.getName();   // this.topic: the field
             }
             if (e instanceof J.Ternary t) {
                 out.addAll(followed(m, t.getTruePart(), depth));
@@ -649,21 +675,32 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
             } else if (e instanceof J.SwitchExpression sw) {
                 arms(sw).forEach(x -> out.addAll(followed(m, x, depth)));
             } else if (e instanceof J.Identifier id) {
-                int i = parameterIndex(m, id.getSimpleName());
-                if (i >= 0) {
+                String name = id.getSimpleName();
+                Expression init = localInitializer(m, name);
+                int i = parameterIndex(m, name);
+                if (init != null) {   // #374: a local: its initializer
+                    out.addAll(followed(m, init, depth + 1));
+                } else if (i >= 0) {
                     for (var c : callsOf(m)) {
                         List<Expression> args = c.getValue().getArguments();
                         if (i < args.size()) {
                             out.addAll(followed(c.getKey(), args.get(i), depth + 1));
                         }
                     }
+                } else {   // #374: a field: what its class's constructors (and methods) assign to it
+                    for (var as : fieldAssignments(m.owner(), name)) {
+                        out.addAll(followed(as.getKey(), as.getValue(), depth + 1));
+                    }
                 }
             } else if (e instanceof J.MethodInvocation mi) {
-                String key = propertyKey(m, mi);
-                if (key != null) {
-                    String t = template(props, "${" + key + "}");
-                    if (!t.contains(UNKNOWN)) {
-                        out.add(t);
+                List<String> keys = propertyPaths(m, mi, 0);
+                if (!keys.isEmpty()) {
+                    for (String key : keys) {
+                        // #374: the key itself when the caller resolves it per environment (profiles too), else its template
+                        String t = keysOnly ? "${" + configKey(key) + "}" : template(props, "${" + configKey(key) + "}");
+                        if (!t.contains(UNKNOWN)) {
+                            out.add(t);
+                        }
                     }
                 } else {
                     for (MethodInfo target : targets(m, mi)) {
@@ -673,6 +710,195 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
                     }
                 }
             }
+            return List.copyOf(out);
+        }
+
+        /**
+         * #374: the configuration keys an expression reads through a {@code @ConfigurationProperties} bean: the bean (a
+         * parameter, field or local of its type) is its prefix, each accessor a segment ({@code props.report().topics()
+         * .mainInbound()} → {@code kafka.report.topics.mainInbound}), through locals, parameters (what the callers pass)
+         * and fields (what the constructors assign). Empty when the expression is no such chain.
+         */
+        private List<String> propertyPaths(MethodInfo m, Expression e, int depth) {
+            if (depth > MAX_HOPS || ++steps > MAX_STEPS) {
+                return List.of();
+            }
+            while (e instanceof J.Parentheses<?> p && p.getTree() instanceof Expression inner) {
+                e = inner;
+            }
+            if (e instanceof J.FieldAccess fa && fa.getTarget() instanceof J.Identifier self && self.getSimpleName().equals("this")) {
+                e = fa.getName();
+            }
+            Set<String> out = new java.util.LinkedHashSet<>();
+            if (e instanceof J.MethodInvocation mi) {
+                if (mi.getSelect() == null || mi.getArguments().stream().anyMatch(x -> !(x instanceof J.Empty))) {
+                    return List.of();
+                }
+                String name = mi.getSimpleName();
+                if (name.matches("(get|is)[A-Z].*")) {
+                    name = Character.toLowerCase(name.charAt(name.startsWith("is") ? 2 : 3)) + name.substring(name.startsWith("is") ? 3 : 4);
+                }
+                for (String base : propertyPaths(m, mi.getSelect(), depth + 1)) {
+                    out.add(base + "." + name);
+                }
+            } else if (e instanceof J.Identifier id) {
+                String name = id.getSimpleName();
+                String prefix = prefixOf(declaredType(m, name));
+                if (prefix != null) {
+                    return List.of(prefix);
+                }
+                Expression init = localInitializer(m, name);
+                int i = parameterIndex(m, name);
+                if (init != null) {
+                    out.addAll(propertyPaths(m, init, depth + 1));
+                } else if (i >= 0) {
+                    for (var c : callsOf(m)) {
+                        List<Expression> args = c.getValue().getArguments();
+                        if (i < args.size()) {
+                            out.addAll(propertyPaths(c.getKey(), args.get(i), depth + 1));
+                        }
+                    }
+                } else {
+                    for (var as : fieldAssignments(m.owner(), name)) {
+                        out.addAll(propertyPaths(as.getKey(), as.getValue(), depth + 1));
+                    }
+                }
+            }
+            return List.copyOf(out);
+        }
+
+        /** #374: a path as the configuration writes it: as the code names it when set so, else in kebab case. */
+        private String configKey(String path) {
+            if (props.get(path) != null) {
+                return path;
+            }
+            String kebab = path.replaceAll("([a-z0-9])([A-Z])", "$1-$2").toLowerCase(Locale.ROOT);
+            return kebab;
+        }
+
+        /** The prefix of a {@code @ConfigurationProperties} class of this simple or qualified name; null for another type. */
+        private String prefixOf(String type) {
+            if (type == null) {
+                return null;
+            }
+            String simple = type.substring(type.lastIndexOf('.') + 1);
+            for (ClassInfo c : a.index.classes()) {
+                String fqn = c.fqn().replace('$', '.');
+                if ((fqn.equals(type) || fqn.endsWith("." + type) || fqn.endsWith("." + simple) && !type.contains("."))) {
+                    String p = dev.logast.trace.Binding.prefix(c);
+                    if (p != null) {
+                        return p;
+                    }
+                }
+            }
+            return null;
+        }
+
+        /** The declared type of a parameter, local or field of {@code m} (generics dropped); null when unknown. */
+        private static String declaredType(MethodInfo m, String name) {
+            for (Statement p : m.decl().getParameters()) {
+                if (p instanceof J.VariableDeclarations vd && vd.getTypeExpression() != null
+                        && vd.getVariables().stream().anyMatch(x -> x.getSimpleName().equals(name))) {
+                    return vd.getTypeExpression().printTrimmed().replaceAll("<.*", "").replaceAll("^.*\\s", "");
+                }
+            }
+            String[] local = {null};
+            if (m.decl().getBody() != null) {
+                new JavaIsoVisitor<Integer>() {
+                    @Override
+                    public J.VariableDeclarations visitVariableDeclarations(J.VariableDeclarations vd, Integer x) {
+                        if (local[0] == null && vd.getTypeExpression() != null && vd.getVariables().stream().anyMatch(v -> v.getSimpleName().equals(name))) {
+                            local[0] = vd.getTypeExpression().printTrimmed().replaceAll("<.*", "");
+                        }
+                        return vd;
+                    }
+                }.visit(m.decl().getBody(), 0);
+            }
+            return local[0] != null ? local[0] : fieldType(m.owner(), name);
+        }
+
+        /** A local variable's initializer in {@code m}; null when {@code name} is no local with one. */
+        private static Expression localInitializer(MethodInfo m, String name) {
+            Expression[] init = {null};
+            if (m.decl().getBody() != null) {
+                new JavaIsoVisitor<Integer>() {
+                    @Override
+                    public J.VariableDeclarations.NamedVariable visitVariable(J.VariableDeclarations.NamedVariable v, Integer x) {
+                        if (init[0] == null && v.getSimpleName().equals(name) && v.getInitializer() != null) {
+                            init[0] = v.getInitializer();
+                        }
+                        return v;
+                    }
+
+                    @Override
+                    public J.Lambda visitLambda(J.Lambda l, Integer x) {
+                        return l;
+                    }
+                }.visit(m.decl().getBody(), 0);
+            }
+            return init[0];
+        }
+
+        /** #374: what is assigned to a field of {@code c} ({@code this.f = x} / {@code f = x}), with the method that does it. */
+        private List<Map.Entry<MethodInfo, Expression>> fieldAssignments(ClassInfo c, String field) {
+            List<Map.Entry<MethodInfo, Expression>> out = new ArrayList<>();
+            for (Statement st : c.decl().getBody().getStatements()) {
+                if (st instanceof J.VariableDeclarations vd) {
+                    for (J.VariableDeclarations.NamedVariable v : vd.getVariables()) {
+                        if (v.getSimpleName().equals(field) && v.getInitializer() != null) {
+                            a.index.methodsOf(c.fqn()).stream().filter(MethodInfo::hasBody).findFirst()
+                                    .ifPresent(any -> out.add(Map.entry(any, v.getInitializer())));
+                        }
+                    }
+                }
+            }
+            for (MethodInfo m : a.index.methodsOf(c.fqn())) {
+                if (m.decl().getBody() == null) {
+                    continue;
+                }
+                new JavaIsoVisitor<Integer>() {
+                    @Override
+                    public J.Assignment visitAssignment(J.Assignment as, Integer x) {
+                        Expression v = as.getVariable();
+                        String n = v instanceof J.FieldAccess fa && fa.getTarget() instanceof J.Identifier t && t.getSimpleName().equals("this")
+                                ? fa.getSimpleName() : v instanceof J.Identifier id ? id.getSimpleName() : null;
+                        if (field.equals(n) && (v instanceof J.FieldAccess || localInitializer(m, field) == null && parameterIndex(m, field) < 0)) {
+                            out.add(Map.entry(m, as.getAssignment()));
+                        }
+                        return as;
+                    }
+                }.visit(m.decl().getBody(), 0);
+            }
+            return out;
+        }
+
+        /**
+         * #374: the Kafka brokers the code configures itself: {@code put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, x)} (also
+         * {@code ConsumerConfig}, {@code CommonClientConfigs}, {@code AdminClientConfig}, or {@code "bootstrap.servers"}),
+         * {@code x} followed as a topic is.
+         */
+        List<String> bootstrap() {
+            Set<String> out = new java.util.LinkedHashSet<>();
+            a.index.eachCall((m, mi) -> {
+                List<Expression> args = mi.getArguments().stream().filter(x -> !(x instanceof J.Empty)).toList();
+                if (!mi.getSimpleName().equals("put") || args.size() != 2) {
+                    return;
+                }
+                Expression k = args.getFirst();
+                boolean bootstrap = k instanceof J.FieldAccess fa && fa.getSimpleName().equals("BOOTSTRAP_SERVERS_CONFIG")
+                        || k instanceof J.Identifier id && id.getSimpleName().equals("BOOTSTRAP_SERVERS_CONFIG")
+                        || k instanceof J.Literal l && "bootstrap.servers".equals(l.getValue());
+                if (bootstrap) {
+                    messaging = true;
+                    keysOnly = true;
+                    try {
+                        out.addAll(follow(m, args.get(1)));
+                    } finally {
+                        messaging = false;
+                        keysOnly = false;
+                    }
+                }
+            });
             return List.copyOf(out);
         }
 
@@ -719,38 +945,6 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
             long argc = mi.getArguments().stream().filter(x -> !(x instanceof J.Empty)).count();
             return a.index.methodsOf(caller.owner().fqn()).stream().filter(x -> x.name().equals(mi.getSimpleName()) && x.hasBody()
                     && x.decl().getParameters().stream().filter(p -> p instanceof J.VariableDeclarations).count() == argc).toList();
-        }
-
-        /**
-         * #369: {@code props.payoutReport()} / {@code props.getPayoutReport()} on a {@code @ConfigurationProperties} class
-         * → {@code <prefix>.payout-report}, as the configuration writes it when it sets it; null for another call.
-         */
-        private String propertyKey(MethodInfo m, J.MethodInvocation mi) {
-            if (mi.getSelect() == null || mi.getArguments().stream().anyMatch(x -> !(x instanceof J.Empty))) {
-                return null;
-            }
-            ClassInfo c = null;
-            if (mi.getMethodType() != null) {
-                c = a.index.clazz(dev.logast.graph.Types.fqn(mi.getMethodType().getDeclaringType()));
-            }
-            if (c == null && mi.getSelect() instanceof J.Identifier id) {
-                String type = fieldType(m.owner(), id.getSimpleName());
-                if (type != null) {
-                    String simple = type.substring(type.lastIndexOf('.') + 1);
-                    c = a.index.classes().stream().filter(x -> x.fqn().endsWith("." + simple) || x.fqn().endsWith("$" + simple)
-                            || x.fqn().equals(simple)).filter(x -> dev.logast.trace.Binding.prefix(x) != null).findFirst().orElse(null);
-                }
-            }
-            String prefix = c == null ? null : dev.logast.trace.Binding.prefix(c);
-            if (prefix == null) {
-                return null;
-            }
-            String name = mi.getSimpleName();
-            if (name.matches("(get|is)[A-Z].*")) {
-                name = Character.toLowerCase(name.charAt(name.startsWith("is") ? 2 : 3)) + name.substring(name.startsWith("is") ? 3 : 4);
-            }
-            String kebab = prefix + "." + name.replaceAll("([a-z0-9])([A-Z])", "$1-$2").toLowerCase(Locale.ROOT);
-            return props.get(kebab) == null && props.get(prefix + "." + name) != null ? prefix + "." + name : kebab;
         }
 
         private static String fieldType(ClassInfo c, String field) {

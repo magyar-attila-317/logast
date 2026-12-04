@@ -60,6 +60,24 @@ class ServersTest {
                 .extracting(Servers.Use::service).containsExactlyInAnyOrder("finance", "finance", "ledger");
     }
 
+    /** #374: brokers the service's own code configures, from its properties' key, as each deployment sets it. */
+    @Test
+    void brokersTheCodeConfiguresAreResolvedPerEnvironment() throws IOException {
+        Files.writeString(tmp.resolve("gateway.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"gateway"}}
+                {"node":{"id":"service:gateway","kind":"service","attrs":{"kafkaBootstrap":["${streams.orders.producer.bootstrapServers}"],"serverConfig":{"streams.orders.producer.bootstrapServers":{"base":"${ORDERS_BROKERS}","eu":"kafka-eu.example.net:9093"}}},"evidence":{"file":"build.gradle"}}}
+                """);
+        Files.writeString(tmp.resolve("gateway.helm.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"helm","repo":"gateway"}}
+                {"node":{"id":"deployment:gateway","kind":"deployment","env":"prod","attrs":{"env":{"ORDERS_BROKERS":"k1.example.net:9093,k2.example.net:9093"}},"evidence":{"file":"values-prod.yml"}}}
+                {"node":{"id":"deployment:gateway","kind":"deployment","env":"ppe","attrs":{"env":{"SPRING_PROFILES_ACTIVE":"eu"}},"evidence":{"file":"values-ppe.yml"}}}
+                """);
+        assertThat(KnowledgeBase.load(List.of(tmp)).servers()).extracting(u -> u.env() + " " + u.id() + " (" + u.key() + ")")
+                .containsExactlyInAnyOrder(
+                        "prod kafka:k1.example.net:9093,k2.example.net:9093 (streams.orders.producer.bootstrapServers (the code's bootstrap.servers))",
+                        "ppe kafka:kafka-eu.example.net:9093 (streams.orders.producer.bootstrapServers (the code's bootstrap.servers))");
+    }
+
     /** #372: a server the deployment names in a secret (or whose value the facts redacted): its own box, not a default. */
     @Test
     void aServerNamedInASecretIsNoAddress() throws IOException {

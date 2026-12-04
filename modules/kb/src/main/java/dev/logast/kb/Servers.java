@@ -92,17 +92,22 @@ public final class Servers {
                     continue;
                 }
                 deployed = true;
-                read(name, f.header().repo(), wn.env(), env, config, DeployedEnv.active(env, wn.env()), wn.id(), out);
+                read(name, f.header().repo(), wn.env(), env, config, bootstrap(svc), DeployedEnv.active(env, wn.env()), wn.id(), out);
             }
-            if (!deployed && !config.isEmpty()) {
-                read(name, f.header().repo(), null, Map.of(), config, List.of(), null, out);
+            if (!deployed && (!config.isEmpty() || !bootstrap(svc).isEmpty())) {
+                read(name, f.header().repo(), null, Map.of(), config, bootstrap(svc), List.of(), null, out);
             }
         }
         return List.copyOf(out);
     }
 
-    private static void read(String service, String repo, String env, Map<?, ?> vars, Map<?, ?> config, List<String> profiles,
-                             String via, Set<Use> out) {
+    /** #374: the brokers the service's code configures itself, as templates. */
+    private static List<String> bootstrap(Node svc) {
+        return svc.attrs().get("kafkaBootstrap") instanceof List<?> l ? l.stream().map(String::valueOf).toList() : List.of();
+    }
+
+    private static void read(String service, String repo, String env, Map<?, ?> vars, Map<?, ?> config, List<String> bootstrap,
+                             List<String> profiles, String via, Set<Use> out) {
         for (String key : DATABASE_KEYS) {
             String url = DeployedEnv.resolve("${" + key + "}", vars, config, profiles);
             if (url != null && url.contains(DeployedEnv.SECRET)) {   // #372: a server no fact may show: one box per service
@@ -116,8 +121,12 @@ public final class Servers {
             }
         }
         Set<String> clusters = new LinkedHashSet<>();
-        for (String key : KAFKA_KEYS) {
-            String list = DeployedEnv.resolve("${" + key + "}", vars, config, profiles);
+        List<String> texts = new ArrayList<>(KAFKA_KEYS.stream().map(k -> "${" + k + "}").toList());
+        texts.addAll(bootstrap);
+        for (String text : texts) {
+            String key = text.startsWith("${") && text.indexOf('}') == text.length() - 1 && KAFKA_KEYS.contains(text.substring(2, text.length() - 1))
+                    ? text.substring(2, text.length() - 1) : text.replaceAll("^\\$\\{([^}:]+).*$", "$1") + " (the code's bootstrap.servers)";
+            String list = DeployedEnv.resolve(text, vars, config, profiles);
             String cluster = list == null ? null : list.contains(DeployedEnv.SECRET) ? SECRET + service : kafka(list);
             if (cluster != null && clusters.add(cluster)) {
                 out.add(new Use(service, repo, env, "kafka", cluster, null, key, via));

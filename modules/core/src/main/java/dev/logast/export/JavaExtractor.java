@@ -102,7 +102,14 @@ public final class JavaExtractor implements Extractor {
             attrs.put("springBoot", boot);
         }
         // #370: what the service connects to (databases, Kafka): each key's value per config source, resolved per environment
-        Map<String, Map<String, String>> servers = configChain(String.join(" ", SERVER_KEYS.stream().map(k -> "${" + k + "}").toList()));
+        // #374: brokers the code configures itself (put(BOOTSTRAP_SERVERS_CONFIG, …)), as templates the deployment fills
+        List<String> bootstrap = ServiceSurface.kafkaBootstrap(a, scan);
+        if (!bootstrap.isEmpty()) {
+            attrs.put("kafkaBootstrap", bootstrap);
+        }
+        List<String> serverTexts = new ArrayList<>(SERVER_KEYS.stream().map(k -> "${" + k + "}").toList());
+        serverTexts.addAll(bootstrap);
+        Map<String, Map<String, String>> servers = configChain(String.join(" ", serverTexts));
         if (!servers.isEmpty()) {
             attrs.put("serverConfig", servers);
         }

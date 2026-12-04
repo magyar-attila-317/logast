@@ -7,3 +7,9 @@ spring:
 shipping:
   topics:
     placed: orders.placed
+streams:
+  dispatch:
+    topics:
+      mainInbound: ${DISPATCH_TOPIC:shipments.dispatched}
+    producer:
+      bootstrapServers: ${DISPATCH_BROKERS:kafka.example.net:9092}

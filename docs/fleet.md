@@ -183,7 +183,8 @@ the tallest one and are ordered so that arrows cross less.
 
 The section is **Connections** (#370): with the fleet's knowledge base (`--kb`), the diagram also has a dashed box per
 server the members connect to, a database (`spring.datasource.url`, `spring.r2dbc.url`: its host and port) or a Kafka
-cluster (`spring.kafka.bootstrap-servers`, also the producer's and consumer's: its brokers), and a blue line from each
+cluster (`spring.kafka.bootstrap-servers`, also the producer's and consumer's, or the brokers the code puts into a
+producer's config, `ProducerConfig.BOOTSTRAP_SERVERS_CONFIG`, followed to their property: its brokers), and a blue line from each
 member to it. The keys are resolved as each environment's deployment runs the service: its env vars (also from a
 ConfigMap, `SPRING_DATASOURCE_URL` sets `spring.datasource.url`), then the profiles its `SPRING_PROFILES_ACTIVE` names,
 then application.yml. Each environment has its own diagram, chosen above it (prod first); a member no deployment runs

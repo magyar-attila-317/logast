@@ -183,7 +183,7 @@
     "entry" : {
       "kind" : "kafka",
       "target" : "orders.placed",
-      "label" : "@KafkaListener #{'${billing.topics.audited:orders.placed,orders.cancelled,orders.shipped}'.split(',')}",
+      "label" : "@KafkaListener #{'${billing.topics.audited:orders.placed,orders.cancelled,orders.shipped,shipments.dispatched}'.split(',')}",
       "method" : "OrderPlacedAudit.onAudited",
       "file" : "src/main/java/com/example/billing/OrderPlacedAudit.java",
       "line" : 19,
@@ -210,7 +210,7 @@
     "entry" : {
       "kind" : "kafka",
       "target" : "orders.cancelled",
-      "label" : "@KafkaListener #{'${billing.topics.audited:orders.placed,orders.cancelled,orders.shipped}'.split(',')}",
+      "label" : "@KafkaListener #{'${billing.topics.audited:orders.placed,orders.cancelled,orders.shipped,shipments.dispatched}'.split(',')}",
       "method" : "OrderPlacedAudit.onAudited",
       "file" : "src/main/java/com/example/billing/OrderPlacedAudit.java",
       "line" : 19,
@@ -237,7 +237,7 @@
     "entry" : {
       "kind" : "kafka",
       "target" : "orders.shipped",
-      "label" : "@KafkaListener #{'${billing.topics.audited:orders.placed,orders.cancelled,orders.shipped}'.split(',')}",
+      "label" : "@KafkaListener #{'${billing.topics.audited:orders.placed,orders.cancelled,orders.shipped,shipments.dispatched}'.split(',')}",
       "method" : "OrderPlacedAudit.onAudited",
       "file" : "src/main/java/com/example/billing/OrderPlacedAudit.java",
       "line" : 19,
@@ -346,6 +346,39 @@
     "breaks" : [ ],
     "note" : "confirmed: host shipping",
     "match" : "confirmed",
+    "candidates" : [ ]
+  }, {
+    "caller" : "shipping",
+    "call" : {
+      "kind" : "kafka",
+      "target" : "shipments.dispatched",
+      "client" : "KafkaTemplate",
+      "method" : "AbstractEventProducer.send",
+      "file" : "src/main/java/com/example/shipping/AbstractEventProducer.java",
+      "line" : 16,
+      "breaks" : {
+        "what" : "KafkaTemplate without observation: the record carries no trace",
+        "rule" : "KAFKA_OBSERVATION_DISABLED",
+        "order" : "KFK-be69c0",
+        "fix" : "spring.kafka.template.observation-enabled: true"
+      }
+    },
+    "callee" : "billing",
+    "entry" : {
+      "kind" : "kafka",
+      "target" : "shipments.dispatched",
+      "label" : "@KafkaListener #{'${billing.topics.audited:orders.placed,orders.cancelled,orders.shipped,shipments.dispatched}'.split(',')}",
+      "method" : "OrderPlacedAudit.onAudited",
+      "file" : "src/main/java/com/example/billing/OrderPlacedAudit.java",
+      "line" : 19,
+      "breaks" : {
+        "what" : "the listener is not observed: it does not continue the record's trace",
+        "rule" : "KAFKA_OBSERVATION_DISABLED",
+        "order" : "KFK-b4ade9",
+        "fix" : "Kafka listener without observation: the trace stops at the topic"
+      }
+    },
+    "breaks" : [ "caller", "callee" ],
     "candidates" : [ ]
   } ],
   "metrics" : [ {

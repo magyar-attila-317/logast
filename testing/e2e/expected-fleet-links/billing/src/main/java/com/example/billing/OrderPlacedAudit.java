@@ -15,7 +15,7 @@ class OrderPlacedAudit {
     }
 
     // #368: one property, split into several topics by SpEL
-    @KafkaListener(topics = "#{'${billing.topics.audited:orders.placed,orders.cancelled,orders.shipped}'.split(',')}", groupId = "billing-audit")
+    @KafkaListener(topics = "#{'${billing.topics.audited:orders.placed,orders.cancelled,orders.shipped,shipments.dispatched}'.split(',')}", groupId = "billing-audit")
     void onAudited(String orderId) {
         log.info("Order audit noted [orderId={}]", orderId);
     }

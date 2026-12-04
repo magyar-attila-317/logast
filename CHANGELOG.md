@@ -17,6 +17,11 @@ CLI changes after them. Unreleased entries move under the version when it is rel
   Spring's other form (`SPRING_KAFKA_BOOTSTRAP_SERVERS` for `spring.kafka.bootstrap-servers`) are read too.
 - Facts (#373): a host[:port] list (Kafka brokers) is no longer redacted as a random-looking secret; the Connections
   box of a server whose address is really hidden reads "address hidden: <service>".
+- Kafka producers a service builds itself (#374): a send's topic is followed through locals, overrides of the called
+  method, fields set in constructors, and accessor chains of `@ConfigurationProperties` beans
+  (`props.dispatch().topics().mainInbound()` → `streams.dispatch.topics.mainInbound`); brokers put into a producer's
+  config (`BOOTSTRAP_SERVERS_CONFIG`) are the service's `kafkaBootstrap`, a Kafka box in Connections. Following stops
+  at an expression already followed and on a step budget.
 
 ## 0.7.10
 
