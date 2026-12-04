@@ -22,6 +22,8 @@ CLI changes after them. Unreleased entries move under the version when it is rel
   (`props.dispatch().topics().mainInbound()` → `streams.dispatch.topics.mainInbound`); brokers put into a producer's
   config (`BOOTSTRAP_SERVERS_CONFIG`) are the service's `kafkaBootstrap`, a Kafka box in Connections. Following stops
   at an expression already followed and on a step budget.
+- Connections (#375): a local host (localhost, 127.x, `host.docker.internal`) in a JDBC URL or broker list is no
+  server of an environment and is not drawn.
 
 ## 0.7.10
 

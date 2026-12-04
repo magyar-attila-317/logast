@@ -25,6 +25,9 @@ class ServersTest {
         assertThat(Servers.database("r2dbc:pool:postgresql://db.example.net/stock")).containsExactly("postgres", "db.example.net:5432", "stock");
         assertThat(Servers.database("jdbc:oracle:thin:@ora.example.net:1521/SALES")).containsExactly("oracle", "ora.example.net:1521", "SALES");
         assertThat(Servers.database("jdbc:h2:mem:test")).as("embedded: no server").isNull();
+        assertThat(Servers.database("jdbc:postgresql://localhost:5432/orders")).as("#375: a local default: no server").isNull();
+        assertThat(Servers.kafka("localhost:9092")).as("#375").isNull();
+        assertThat(Servers.kafka("localhost:9092,k1.example.net:9093")).isEqualTo("k1.example.net:9093");
         assertThat(Servers.kafka("SASL_SSL://b2.example.net:9093, b1.example.net:9093")).isEqualTo("b1.example.net:9093,b2.example.net:9093");
     }
 

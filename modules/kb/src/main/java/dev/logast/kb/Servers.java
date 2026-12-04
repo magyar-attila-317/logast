@@ -27,6 +27,8 @@ public final class Servers {
     static final List<String> KAFKA_KEYS = List.of("spring.kafka.bootstrap-servers", "spring.kafka.producer.bootstrap-servers",
             "spring.kafka.consumer.bootstrap-servers");
 
+    /** #375: a host on the machine itself. */
+    private static final Pattern LOCAL = Pattern.compile("localhost|127(?:\\.\\d+){3}|0\\.0\\.0\\.0|\\[?::1]?|host\\.docker\\.internal");
     private static final Pattern JDBC = Pattern.compile(
             "^(?:jdbc|r2dbc)(?::pool)?:([a-z0-9]+)(?::[a-z]+)*:(?://|@//|@)?([^/:;?,@]+)(?::(\\d+))?([/;:][^?]*)?.*$");
     private static final Map<String, String> DATABASE_KIND = Map.of("postgresql", "postgres", "mysql", "mysql",
@@ -145,6 +147,9 @@ public final class Servers {
             return null;
         }
         String host = m.group(2).toLowerCase(Locale.ROOT);
+        if (LOCAL.matcher(host).matches()) {
+            return null;   // #375: a local default (a developer's machine), no server of an environment
+        }
         String port = m.group(3) != null ? m.group(3) : DEFAULT_PORT.get(kind);
         String rest = m.group(4);
         String db = null;
@@ -160,7 +165,8 @@ public final class Servers {
     /** A Kafka bootstrap list as one cluster id: its brokers without a protocol, sorted; null when empty. */
     static String kafka(String list) {
         List<String> brokers = Arrays.stream(list.split(",")).map(String::strip).map(b -> b.replaceFirst("^[A-Za-z_]+://", ""))
-                .filter(b -> !b.isEmpty()).map(b -> b.toLowerCase(Locale.ROOT)).distinct().sorted().toList();
+                .filter(b -> !b.isEmpty()).map(b -> b.toLowerCase(Locale.ROOT))
+                .filter(b -> !LOCAL.matcher(b.replaceFirst(":\\d+$", "")).matches()).distinct().sorted().toList();   // #375
         return brokers.isEmpty() ? null : String.join(",", brokers);
     }
 
