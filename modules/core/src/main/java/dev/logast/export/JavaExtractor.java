@@ -136,8 +136,7 @@ public final class JavaExtractor implements Extractor {
         for (ServiceSurface.Entry e : surface.entries()) {
             if (!e.kind().equals("http")) {
                 // #366: a topic an env var sets is its default here (the fleet resolves it per environment), else left out
-                String t = ServiceSurface.resolve(e.target(), Map.of());
-                if (t != null) {
+                for (String t : ServiceSurface.names(e.target(), Map.of())) {   // #368: a split's parts
                     messaging.computeIfAbsent(e.file() + ":" + e.line(), k -> new ArrayList<>())
                             .add(new ServiceSurface.Entry(e.kind(), e.verb(), t, e.label(), e.method(), e.file(), e.line(), e.breaks()));
                 }

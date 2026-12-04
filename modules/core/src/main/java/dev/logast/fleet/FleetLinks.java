@@ -127,16 +127,10 @@ public final class FleetLinks {
         }
         Set<String> out = new LinkedHashSet<>();
         for (Map<String, String> env : envs) {
-            String t = ServiceSurface.resolve(target, env);
-            if (t != null) {
-                out.add(t);
-            }
+            out.addAll(ServiceSurface.names(target, env));
         }
         if (out.isEmpty()) {
-            String t = ServiceSurface.resolve(target, Map.of());
-            if (t != null) {
-                out.add(t);
-            }
+            out.addAll(ServiceSurface.names(target, Map.of()));
         }
         return List.copyOf(out);
     }

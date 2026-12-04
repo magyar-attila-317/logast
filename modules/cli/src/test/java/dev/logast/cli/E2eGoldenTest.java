@@ -8398,6 +8398,12 @@ abstract class E2eGoldenTest {
                     void onPlaced(String orderId) {
                         log.info("Order placement noted [orderId={}]", orderId);
                     }
+
+                    // #368: one property, split into several topics by SpEL
+                    @KafkaListener(topics = "#{'${billing.topics.audited:orders.placed,orders.cancelled}'.split(',')}", groupId = "billing-audit")
+                    void onAudited(String orderId) {
+                        log.info("Order audit noted [orderId={}]", orderId);
+                    }
                 }
                 """);
         writeSource(billing, "com/example/billing/ReceiptController.java", """

@@ -139,6 +139,21 @@ class FleetLinksTest {
                 .extracting(t -> t.call().target()).containsExactly("audit");
     }
 
+    /** #368: {@code topics = "#{'${…}'.split(',')}"}: one property, several topics, also when the deployment sets it. */
+    @Test
+    void aSpelSplitOfAPropertyIsSeveralTopics() {
+        ServiceSurface.Props props = new ServiceSurface.Props(Map.of("kafka.topics.ready", "a.ready, b.ready",
+                "kafka.topics.env", "${READY_TOPICS}"), Map.of());
+        assertThat(ServiceSurface.split(ServiceSurface.template(props, "#{'${kafka.topics.ready}'.split(',')}")))
+                .containsExactly("a.ready", "b.ready");
+        List<String> marked = ServiceSurface.split(ServiceSurface.template(props, "#{'${kafka.topics.env}'.split(',')}"));
+        assertThat(marked).containsExactly("split(,):${READY_TOPICS}");
+        assertThat(ServiceSurface.names(marked.getFirst(), Map.of("READY_TOPICS", "prod.a.ready,prod.b.ready")))
+                .containsExactly("prod.a.ready", "prod.b.ready");
+        assertThat(ServiceSurface.names(marked.getFirst(), Map.of())).as("no value, no default: none").isEmpty();
+        assertThat(ServiceSurface.split("orders.placed")).containsExactly("orders.placed");
+    }
+
     @Test
     void anAmbiguousCallBreaksAtTheCalleeOnlyWhenEveryCandidateDoes() {
         ServiceSurface.Break unobserved = new ServiceSurface.Break("the entrypoint is not observed", null, null, "observe the entrypoint");

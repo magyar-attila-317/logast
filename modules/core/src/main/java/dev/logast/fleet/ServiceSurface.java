@@ -207,7 +207,7 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
                     String s = v instanceof J.Empty ? null : Constants.concatenated(a.index, v);
                     String resolved = s == null ? null : template(props, s);   // #366: a topic an env var sets stays a template
                     if (resolved != null && !resolved.contains(UNKNOWN)) {
-                        out.add(resolved);
+                        out.addAll(split(resolved));   // #368: #{'${topics}'.split(',')}
                     }
                 }
             });
@@ -250,6 +250,41 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
         }
         m.appendTail(sb);
         return sb.toString();
+    }
+
+    /** #368: SpEL that splits one property into several names: {@code #{'${kafka.topics}'.split(',')}}. */
+    private static final Pattern SPEL_SPLIT = Pattern.compile("^#\\{\\s*['\"](.*)['\"]\\s*\\.split\\(\\s*['\"](.+?)['\"]\\s*\\)\\s*}$");
+    /** #368: a split whose value the deployment sets: {@code split(,):${TOPICS}}, split once resolved ({@link #names}). */
+    private static final String SPLIT = "split(";
+
+    /** #368: a listener's names: a SpEL split of a known value is its parts; of a template, the template marked to split. */
+    static List<String> split(String target) {
+        java.util.regex.Matcher m = SPEL_SPLIT.matcher(target.strip());
+        if (!m.matches()) {
+            return List.of(target);
+        }
+        String value = m.group(1);
+        String sep = m.group(2);
+        if (value.contains("${")) {
+            return List.of(SPLIT + sep + "):" + value);
+        }
+        return java.util.Arrays.stream(value.split(Pattern.quote(sep))).map(String::strip).filter(x -> !x.isEmpty()).toList();
+    }
+
+    /**
+     * #366, #368: the names a target stands for with these env vars: a template resolved ({@link #resolve}), a marked
+     * split cut into its parts; none when a key has neither a value nor a default.
+     */
+    public static List<String> names(String target, Map<String, String> env) {
+        if (target != null && target.startsWith(SPLIT)) {
+            int close = target.indexOf("):", SPLIT.length());
+            String sep = target.substring(SPLIT.length(), close);
+            String value = resolve(target.substring(close + 2), env);
+            return value == null ? List.of() : java.util.Arrays.stream(value.split(Pattern.quote(sep))).map(String::strip)
+                    .filter(x -> !x.isEmpty()).toList();
+        }
+        String t = resolve(target, env);
+        return t == null ? List.of() : List.of(t);
     }
 
     /**

@@ -8,6 +8,8 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 - Fleet (#367): a member's knowledge base exported by another logast version is exported again, though its commit is
   the same; until now an upgrade kept the old facts (what the new version reads, such as ConfigMaps, needed
   `--kb-full`).
+- `@KafkaListener(topics = "#{'${topics}'.split(',')}")` (#368): a property split into several topics by SpEL is read,
+  also when the deployment sets it (resolved per environment, then split); such a listener was left out.
 
 ## 0.7.9
 
