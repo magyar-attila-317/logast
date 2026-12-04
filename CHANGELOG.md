@@ -32,6 +32,8 @@ CLI changes after them. Unreleased entries move under the version when it is rel
   its values files and namespace (the fleet renders its clone of the repo, with `--namespace`).
 - Helm facts (#379): every YAML document of the render is read, also several in one piece (a separator such as
   `--- # comment` that the split did not see); only the first was read.
+- Helm facts (#380): an Argo `Rollout` is a workload, read as a Deployment is (`workload: Rollout`): its images, env
+  vars and secrets; a service a shared chart runs as a Rollout had no deployment in the facts.
 
 ## 0.7.10
 

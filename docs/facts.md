@@ -241,7 +241,7 @@ logast export ~/src/deploy --rendered out/                              # out/<e
   namespace. `helm` and `helmfile` must be on `PATH` (or use `--rendered`).
 - **Namespaces**: `helm template` leaves them off the objects; each object gets its release's namespace from
   `helmfile list`.
-- **Facts** per environment: `deployment:<name>` (Deployment, StatefulSet, DaemonSet, Job) with `images`, `env` (a
+- **Facts** per environment: `deployment:<name>` (Deployment, StatefulSet, DaemonSet, Job, Argo Rollout) with `images`, `env` (a
   value, `configmap:<name>/<key>` when the render has no such ConfigMap, or `secret:<vault>/<object>` for a Key Vault
   object a SecretProviderClass syncs into a Secret), `envFrom`, `replicas`, `release`, `chart`. A ConfigMap in the
   render gives its keys as env vars (#365): every key for `envFrom` (with its `prefix`), one for `configMapKeyRef`; the

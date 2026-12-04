@@ -30,9 +30,10 @@ import java.util.regex.Pattern;
 public final class HelmManifests {
     private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
     private static final Pattern SOURCE = Pattern.compile("(?m)^# Source: (\\S+)");
-    private static final Set<String> WORKLOADS = Set.of("Deployment", "StatefulSet", "DaemonSet", "Job");
+    /** #380: an Argo Rollout runs pods as a Deployment does, its pod template under spec.template too. */
+    private static final Set<String> WORKLOADS = Set.of("Deployment", "StatefulSet", "DaemonSet", "Job", "Rollout");
     /** #378: the kinds that run the service: a render with none of them is said. */
-    static final Set<String> WORKLOAD_KINDS = Set.of("Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob");
+    static final Set<String> WORKLOAD_KINDS = Set.of("Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "Rollout");
     /** A metric name in a PromQL query: a word with an underscore or colon, not followed by "(" (a function). */
     private static final Pattern METRIC = Pattern.compile("(?<![\\w\\[\"'.$])([a-zA-Z_:][a-zA-Z0-9_:]*_[a-zA-Z0-9_:]+)(?=\\s*(?:\\{|\\[|\\)|$|\\s|,))");
 

@@ -62,6 +62,59 @@ class HelmManifestsRobustTest {
         assertThat(hm.problems()).isEmpty();
     }
 
+    /** #380: an Argo Rollout is a workload: its pod template, env vars from a ConfigMap included, as a Deployment's. */
+    @Test
+    void anArgoRolloutIsAWorkload() throws IOException {
+        String rendered = """
+                ---
+                # Source: shared/templates/configmap.yml
+                apiVersion: v1
+                kind: ConfigMap
+                metadata:
+                  name: hooks-config
+                data:
+                  BROKERS: kafka-1.example.net:9093
+                ---
+                # Source: shared/templates/rollout.yml
+                apiVersion: argoproj.io/v1alpha1
+                kind: Rollout
+                metadata:
+                  name: hooks-prod
+                spec:
+                  replicas: 2
+                  strategy:
+                    canary:
+                      steps:
+                        - setWeight: 20
+                  template:
+                    metadata:
+                      labels:
+                        app: hooks
+                    spec:
+                      containers:
+                        - name: hooks
+                          image: registry.example.com/hooks:1
+                          envFrom:
+                            - configMapRef:
+                                name: hooks-config
+                """;
+        List<Node> nodes = new ArrayList<>();
+        HelmManifests hm = new HelmManifests("prod", source -> Evidence.at(source, null), name -> null);
+        hm.extract(rendered, new FactSink() {
+            @Override
+            public void node(Node n) {
+                nodes.add(n);
+            }
+
+            @Override
+            public void edge(Edge e) {
+            }
+        });
+        Node rollout = nodes.stream().filter(n -> n.id().equals("deployment:hooks-prod")).findFirst().orElseThrow();
+        assertThat(rollout.attrs()).containsEntry("workload", "Rollout").containsEntry("replicas", 2)
+                .containsEntry("env", Map.of("BROKERS", "kafka-1.example.net:9093"));
+    }
+
     @Test
     void aDocumentThatCannotBeReadLeavesTheOthers() throws IOException {
         String rendered = """
