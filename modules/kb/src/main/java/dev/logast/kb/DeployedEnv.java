@@ -20,6 +20,9 @@ import java.util.TreeMap;
 final class DeployedEnv {
     private static final int DEPTH = 5;
 
+    /** #372: what a key resolves to when the deployment sets it from a secret (or the facts redacted its value). */
+    static final String SECRET = "\u0000secret\u0000";
+
     private DeployedEnv() {
     }
 
@@ -48,7 +51,7 @@ final class DeployedEnv {
                     continue;
                 }
                 String resolved = resolve(cron, env, config, active(env, wn.env()));
-                if (resolved != null) {
+                if (resolved != null && !resolved.contains(SECRET)) {
                     byEnv.computeIfAbsent(wn.env(), k -> new LinkedHashSet<>()).add(resolved);
                 }
             }
@@ -134,10 +137,15 @@ final class DeployedEnv {
         if (v == null) {
             v = env.get(relaxed(key));
         }
+        if (v == null) {
+            v = env.get(legacy(key));   // #372: SPRING_KAFKA_BOOTSTRAP_SERVERS for spring.kafka.bootstrap-servers
+        }
         if (v != null) {
             String s = String.valueOf(v);
-            boolean reference = s.startsWith("configmap:") || s.startsWith("secret:") || s.startsWith("k8s-secret:") || s.startsWith("field:");
-            return reference ? null : s;
+            if (s.startsWith("secret:") || s.startsWith("k8s-secret:") || s.startsWith("<redacted")) {
+                return SECRET;   // #372: set, from a secret: neither the configuration's value nor a known one
+            }
+            return s.startsWith("configmap:") || s.startsWith("field:") ? null : s;
         }
         if (config.get(key) instanceof Map<?, ?> values) {
             for (int i = profiles.size() - 1; i >= 0; i--) {
@@ -150,6 +158,11 @@ final class DeployedEnv {
             }
         }
         return null;
+    }
+
+    /** Spring's other env var form of a property (SystemEnvironmentPropertyMapper): dots and dashes to underscores. */
+    static String legacy(String key) {
+        return key.replace('.', '_').replace('-', '_').toUpperCase(Locale.ROOT);
     }
 
     /** Spring's env var form of a property: dots to underscores, dashes dropped, upper case. */

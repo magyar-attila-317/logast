@@ -298,6 +298,7 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
         return dev.logast.Placeholders.strict(target, key -> {
             String v = env.get(key);
             v = v != null ? v : env.get(key.replace('.', '_').replace("-", "").toUpperCase(Locale.ROOT));
+            v = v != null ? v : env.get(key.replace('.', '_').replace('-', '_').toUpperCase(Locale.ROOT));   // #372
             // a reference the facts could not follow (a ConfigMap not in the render, a secret) names nothing
             return v == null || v.matches("^(configmap|secret|k8s-secret|field):.*") ? null : v;
         });

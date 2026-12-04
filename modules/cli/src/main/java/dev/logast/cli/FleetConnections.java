@@ -87,7 +87,8 @@ final class FleetConnections {
                 lines.add("from " + u.key() + (u.via() != null ? " (" + u.via() + (u.env() == null ? "" : ", " + u.env()) + ")" : " (its configuration)"));
                 out.add(new FleetGraph.Connection(member, u.id(), u.label(), u.kind(), lines));
                 Set<String> info = serverInfo.computeIfAbsent(u.id(), k -> new LinkedHashSet<>(List.of(u.label(),
-                        (u.kind().equals("kafka") ? "brokers: " : "address: ") + u.server())));
+                        u.secret() ? "its address is in a secret, which the facts never hold"
+                                : (u.kind().equals("kafka") ? "brokers: " : "address: ") + u.server())));
                 info.add((u.env() == null ? "every environment" : u.env()) + ": " + member + (u.detail() != null ? " (" + u.detail() + ")" : ""));
             }
             byEnv.put(env, out);

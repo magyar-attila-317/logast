@@ -12,6 +12,9 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 - Fleet links (#371): a producer and a listener that name their topic by the same property, whose value is known
   nowhere (no application*.yml value, no deployment env var), are a **likely** link (dashed); an empty default
   (`${topic:}`) names no topic.
+- Connections (#372): a server the deployment sets from a secret (or whose value the facts redact) is a box of its own,
+  "kafka (from a secret of <service>)", instead of the redacted text or application.yml's default; env vars in
+  Spring's other form (`SPRING_KAFKA_BOOTSTRAP_SERVERS` for `spring.kafka.bootstrap-servers`) are read too.
 
 ## 0.7.10
 

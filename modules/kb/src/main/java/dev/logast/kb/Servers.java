@@ -34,6 +34,9 @@ public final class Servers {
     private static final Map<String, String> DEFAULT_PORT = Map.of("postgres", "5432", "mysql", "3306", "mariadb", "3306",
             "sqlserver", "1433", "oracle", "1521", "db2", "50000");
 
+    /** #372: the server id of one named in a secret, followed by the service. */
+    static final String SECRET = "secret:";
+
     private Servers() {
     }
 
@@ -47,6 +50,11 @@ public final class Servers {
      * @param via    the workload whose env decided it; null when read from the configuration alone
      */
     public record Use(String service, String repo, String env, String kind, String server, String detail, String key, String via) {
+        /** #372: the deployment names the server in a secret: its address is not in the facts. */
+        public boolean secret() {
+            return server.startsWith(SECRET);
+        }
+
         /** The server's id across the fleet: {@code kind:server}. */
         public String id() {
             return kind + ":" + server;
@@ -54,6 +62,9 @@ public final class Servers {
 
         /** The server as a box reads it: a Kafka cluster's first broker and how many more. */
         public String label() {
+            if (secret()) {
+                return kind + " (from a secret of " + service + ")";
+            }
             if (!kind.equals("kafka")) {
                 return kind + " " + server;
             }
@@ -94,6 +105,10 @@ public final class Servers {
                              String via, Set<Use> out) {
         for (String key : DATABASE_KEYS) {
             String url = DeployedEnv.resolve("${" + key + "}", vars, config, profiles);
+            if (url != null && url.contains(DeployedEnv.SECRET)) {   // #372: a server no fact may show: one box per service
+                out.add(new Use(service, repo, env, "database", SECRET + service, null, key, via));
+                break;
+            }
             String[] db = url == null ? null : database(url);
             if (db != null) {
                 out.add(new Use(service, repo, env, db[0], db[1], db[2], key, via));
@@ -103,7 +118,7 @@ public final class Servers {
         Set<String> clusters = new LinkedHashSet<>();
         for (String key : KAFKA_KEYS) {
             String list = DeployedEnv.resolve("${" + key + "}", vars, config, profiles);
-            String cluster = list == null ? null : kafka(list);
+            String cluster = list == null ? null : list.contains(DeployedEnv.SECRET) ? SECRET + service : kafka(list);
             if (cluster != null && clusters.add(cluster)) {
                 out.add(new Use(service, repo, env, "kafka", cluster, null, key, via));
             }

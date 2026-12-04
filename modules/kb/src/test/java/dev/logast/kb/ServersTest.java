@@ -59,4 +59,21 @@ class ServersTest {
         assertThat(Servers.byEnvironment(uses).get("ppe")).as("a service no deployment runs: in every environment")
                 .extracting(Servers.Use::service).containsExactlyInAnyOrder("finance", "finance", "ledger");
     }
+
+    /** #372: a server the deployment names in a secret (or whose value the facts redacted): its own box, not a default. */
+    @Test
+    void aServerNamedInASecretIsNoAddress() throws IOException {
+        Files.writeString(tmp.resolve("billing.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"billing"}}
+                {"node":{"id":"service:billing","kind":"service","attrs":{"serverConfig":{"spring.kafka.bootstrap-servers":{"base":"kafka-dev.example.net:9092"},"spring.datasource.url":{"base":"jdbc:postgresql://pg-dev/billing"}}},"evidence":{"file":"build.gradle"}}}
+                """);
+        Files.writeString(tmp.resolve("billing.helm.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"helm","repo":"billing"}}
+                {"node":{"id":"deployment:billing","kind":"deployment","env":"prod","attrs":{"env":{"SPRING_KAFKA_BOOTSTRAP_SERVERS":"k8s-secret:kafka/brokers","SPRING_DATASOURCE_URL":"<redacted: looks like a secret>"}},"evidence":{"file":"helm-values/prod.yml"}}}
+                """);
+        List<Servers.Use> uses = KnowledgeBase.load(List.of(tmp)).servers();
+        assertThat(uses).as("not the configuration's dev servers").extracting(u -> u.id() + " | " + u.label())
+                .containsExactlyInAnyOrder("database:secret:billing | database (from a secret of billing)",
+                        "kafka:secret:billing | kafka (from a secret of billing)");
+    }
 }
