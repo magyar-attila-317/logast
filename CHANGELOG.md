@@ -30,6 +30,8 @@ CLI changes after them. Unreleased entries move under the version when it is rel
   objects, a document that is no YAML) is named on the fleet line and left out, instead of dropping every workload.
 - Helm facts (#378): a release whose render has no workload is a problem on the fleet line, with the kinds it rendered,
   its values files and namespace (the fleet renders its clone of the repo, with `--namespace`).
+- Helm facts (#379): every YAML document of the render is read, also several in one piece (a separator such as
+  `--- # comment` that the split did not see); only the first was read.
 
 ## 0.7.10
 

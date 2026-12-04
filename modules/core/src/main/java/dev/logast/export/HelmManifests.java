@@ -78,15 +78,17 @@ public final class HelmManifests {
             }
             Matcher m = SOURCE.matcher(part);
             String source = m.find() ? m.group(1) : null;
-            JsonNode body;
-            try {
-                body = YAML.readTree(part);
+            // #379: a piece may hold several documents (a separator the split did not see: "--- # x", one a template's
+            // whitespace trimming joined): read as a stream, so none is lost
+            try (com.fasterxml.jackson.databind.MappingIterator<JsonNode> it = YAML.readerFor(JsonNode.class).readValues(part)) {
+                while (it.hasNextValue()) {
+                    JsonNode body = it.nextValue();
+                    if (body != null && body.isObject() && body.has("kind")) {
+                        out.add(new Doc(body, source));
+                    }
+                }
             } catch (IOException | RuntimeException e) {
                 problems.add((source != null ? source : "a rendered document") + " could not be read (" + firstLine(e.getMessage()) + "): left out");
-                continue;
-            }
-            if (body != null && body.isObject() && body.has("kind")) {
-                out.add(new Doc(body, source));
             }
         }
         return out;

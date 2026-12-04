@@ -18,6 +18,50 @@ import static org.assertj.core.api.Assertions.assertThat;
  * know, a document that is no YAML) is named and left out; the workloads of the render are read anyway.
  */
 class HelmManifestsRobustTest {
+    /** #379: a separator the split does not see ("--- # x" after a template's trimming) loses no document. */
+    @Test
+    void aPieceWithSeveralDocumentsGivesEachOfThem() throws IOException {
+        String rendered = """
+                ---
+                # Source: chart/templates/app.yaml
+                apiVersion: v1
+                kind: Service
+                metadata:
+                  name: hooks
+                spec:
+                  selector:
+                    app: hooks
+                --- # the workload
+                apiVersion: apps/v1
+                kind: Deployment
+                metadata:
+                  name: hooks
+                spec:
+                  template:
+                    metadata:
+                      labels:
+                        app: hooks
+                    spec:
+                      containers:
+                        - name: hooks
+                          image: registry.example.com/hooks:1
+                """;
+        List<Node> nodes = new ArrayList<>();
+        HelmManifests hm = new HelmManifests("prod", source -> Evidence.at(source, null), name -> null);
+        hm.extract(rendered, new FactSink() {
+            @Override
+            public void node(Node n) {
+                nodes.add(n);
+            }
+
+            @Override
+            public void edge(Edge e) {
+            }
+        });
+        assertThat(nodes).extracting(Node::id).contains("deployment:hooks");
+        assertThat(hm.problems()).isEmpty();
+    }
+
     @Test
     void aDocumentThatCannotBeReadLeavesTheOthers() throws IOException {
         String rendered = """
