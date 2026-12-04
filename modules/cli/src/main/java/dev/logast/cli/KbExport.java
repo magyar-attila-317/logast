@@ -94,7 +94,9 @@ final class KbExport {
         }
         try {
             var n = new com.fasterxml.jackson.databind.ObjectMapper().readTree(f.toFile());
-            return commit.equals(n.path("commit").asText()) && options.equals(n.path("options").asText());
+            // #367: facts another logast wrote are exported again (a new version reads more: ConfigMaps, …)
+            return commit.equals(n.path("commit").asText()) && options.equals(n.path("options").asText())
+                    && dev.logast.Build.id().equals(n.path("logast").asText(null));
         } catch (IOException e) {
             return false;
         }
@@ -110,6 +112,7 @@ final class KbExport {
         var n = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode();
         n.put("commit", commit);
         n.put("options", options);
+        n.put("logast", dev.logast.Build.id());
         if (!needs.isEmpty()) {
             var o = n.putObject("needs");
             new java.util.TreeMap<>(needs).forEach(o::put);

@@ -45,6 +45,20 @@ class KbExportNeedsTest {
         assertThat(KbExport.needsChanged(accounting, KbExport.tablesMade(kb))).isTrue();   // its columns changed
     }
 
+    /** #367: facts another logast wrote are not up to date, though the commit and options are the same. */
+    @Test
+    void anotherLogastsExportIsDoneAgain() throws IOException {
+        Path out = tmp.resolve("kb/orders");
+        KbExport.stamp(out, "abc", "opts");
+        assertThat(KbExport.upToDate(out, "abc", "opts")).isTrue();
+        assertThat(KbExport.upToDate(out, "abd", "opts")).isFalse();
+        Path stamp = Files.list(out).filter(Files::isRegularFile).findFirst().orElseThrow();
+        Files.writeString(stamp, Files.readString(stamp).replace(dev.logast.Build.id(), "0.7.8 (v0.7.8)"));
+        assertThat(KbExport.upToDate(out, "abc", "opts")).as("written by 0.7.8").isFalse();
+        Files.writeString(stamp, "{\"commit\":\"abc\",\"options\":\"opts\"}\n");
+        assertThat(KbExport.upToDate(out, "abc", "opts")).as("a stamp from before the version was kept").isFalse();
+    }
+
     /** #227: the fleet line says whose tables a member's migrations ran against. */
     @Test
     void theTablesRanAgainstNameTheirRepo() throws IOException {
