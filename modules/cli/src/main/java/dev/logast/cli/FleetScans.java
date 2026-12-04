@@ -163,7 +163,7 @@ final class FleetScans {
             List<CompanyPolicy.Suggestion> suggestions = CompanyPolicy.refresh(dir, name, snaps.values());   // #129
             // #141: the fleet's page follows every member's snapshot
             List<FleetReport.Service> services = snaps.values().stream().map(NamedFleet.Snapshot::report).toList();
-            FleetLinks.Result links = FleetLinks.of(services);
+            FleetLinks.Result links = FleetLinks.of(services, FleetLinks.deployedEnv(dir.resolve("kb")));   // #366
             FleetReport.writeDaily(dir.resolve("report"), services, links, suggestions.stream().map(CompanyPolicy.Suggestion::text).toList(),
                     dev.logast.fleet.FleetNext.steps(name, dir, NamedFleet.members(dir), NamedFleet.joined(dir), snaps, suggestions,
                             links, NamedFleet.vocabulary(dir, snaps.values())));

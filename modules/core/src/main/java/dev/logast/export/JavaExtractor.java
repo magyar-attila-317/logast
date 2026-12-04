@@ -135,7 +135,12 @@ public final class JavaExtractor implements Extractor {
         Map<String, List<ServiceSurface.Entry>> messaging = new LinkedHashMap<>();
         for (ServiceSurface.Entry e : surface.entries()) {
             if (!e.kind().equals("http")) {
-                messaging.computeIfAbsent(e.file() + ":" + e.line(), k -> new ArrayList<>()).add(e);
+                // #366: a topic an env var sets is its default here (the fleet resolves it per environment), else left out
+                String t = ServiceSurface.resolve(e.target(), Map.of());
+                if (t != null) {
+                    messaging.computeIfAbsent(e.file() + ":" + e.line(), k -> new ArrayList<>())
+                            .add(new ServiceSurface.Entry(e.kind(), e.verb(), t, e.label(), e.method(), e.file(), e.line(), e.breaks()));
+                }
             }
         }
         for (Entrypoint ep : a.entrypoints) {
@@ -440,7 +445,13 @@ public final class JavaExtractor implements Extractor {
     private void calls(String svc, String service, ServiceSurface surface, Map<MethodInfo, List<String>> entryIds, Sorted sink) {
         Map<String, MethodInfo> byLabel = new LinkedHashMap<>();
         a.index.methods().forEach(m -> byLabel.putIfAbsent(m.file().relPath() + "#" + m.label(), m));
-        for (ServiceSurface.Call c : surface.calls()) {
+        for (ServiceSurface.Call c0 : surface.calls()) {
+            String resolvedTarget = c0.kind().equals("http") ? c0.target() : ServiceSurface.resolve(c0.target(), Map.of());   // #366
+            if (resolvedTarget == null) {
+                continue;
+            }
+            ServiceSurface.Call c = new ServiceSurface.Call(c0.kind(), c0.verb(), resolvedTarget, c0.base(), c0.client(), c0.method(),
+                    c0.file(), c0.line(), c0.breaks());
             Evidence at = Evidence.at(c.file(), line(c.line()));
             String target = (c.verb() == null ? "" : c.verb() + " ") + (c.base() == null ? "" : c.base()) + c.target();
             Map<String, Object> attrs = new TreeMap<>();

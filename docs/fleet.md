@@ -135,7 +135,10 @@ Vocabulary: 1 conflict between keys nobody decided yet
   ([commands](commands.md#fleet)), made from the snapshots. When several members have the path an HTTP call goes to,
   the host of its base URL decides: a host that names a member (its member name, folder or `spring.application.name`;
   `billing.payments.svc.cluster.local` names `billing`) is **confirmed**; with no host known, one member is **path
-  only** and several are one **ambiguous** row listing the candidates; a host that names another member or none is not
+  only** and several are one **ambiguous** row listing the candidates. A topic or queue meets its listeners by name;
+  a name an env var sets (`${ORDERS_TOPIC}`, also through application.yml, often from a ConfigMap) is resolved with
+  each member's deployments in the fleet's knowledge base, one name per environment, else its default (#366). A host
+  that names another member or none is not
   a link but listed under **Same path, other host** (a stale URL?). An OpenFeign client without `url` takes its URL
   from `spring.cloud.openfeign.client.config.<name>.url` (or `feign.client.config…`) when that is set; otherwise its
   name is used, which names a member only when clients are named after services: a name like `reportingClient` that

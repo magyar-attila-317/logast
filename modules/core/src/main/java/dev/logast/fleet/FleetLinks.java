@@ -84,9 +84,95 @@ public final class FleetLinks {
     }
 
     public static Result of(List<FleetReport.Service> services) {
+        return of(services, Map.of());
+    }
+
+    /**
+     * #366: with each service's deployments' env vars (service → one map per workload and environment), which name the
+     * topics and queues its configuration leaves to them.
+     */
+    public static Result of(List<FleetReport.Service> services, Map<String, List<Map<String, String>>> deployed) {
+        services = services.stream().map(s -> resolved(s, deployed.getOrDefault(s.name(), List.of()))).toList();
         List<Trace> all = trace(services);
         return new Result(all.stream().filter(t -> !DIFFERENT_HOST.equals(t.match())).toList(), metrics(services),
                 all.stream().filter(t -> DIFFERENT_HOST.equals(t.match())).toList());
+    }
+
+    /** #366: a service whose topic and queue templates are resolved: one call or entry per name its deployments give. */
+    static FleetReport.Service resolved(FleetReport.Service s, List<Map<String, String>> envs) {
+        ServiceSurface sf = s.surface();
+        if (sf == null || sf.calls().stream().noneMatch(c -> c.target().contains("${")) && sf.entries().stream().noneMatch(e -> e.target().contains("${"))) {
+            return s;
+        }
+        List<ServiceSurface.Call> calls = new ArrayList<>();
+        for (ServiceSurface.Call c : sf.calls()) {
+            for (String t : names(c.kind(), c.target(), envs)) {
+                calls.add(new ServiceSurface.Call(c.kind(), c.verb(), t, c.base(), c.client(), c.method(), c.file(), c.line(), c.breaks()));
+            }
+        }
+        List<ServiceSurface.Entry> entries = new ArrayList<>();
+        for (ServiceSurface.Entry e : sf.entries()) {
+            for (String t : names(e.kind(), e.target(), envs)) {
+                entries.add(new ServiceSurface.Entry(e.kind(), e.verb(), t, e.label(), e.method(), e.file(), e.line(), e.breaks()));
+            }
+        }
+        return new FleetReport.Service(s.name(), s.root(), s.files(), s.entrypoints(), s.severity(), s.rules(), s.packScore(), s.score(),
+                s.overrides(), s.meters(), s.logCoverage(), new ServiceSurface(calls, entries, sf.counted(), sf.application()));
+    }
+
+    /** The names a target stands for: itself, or a template's value in each deployment (else its default). */
+    private static List<String> names(String kind, String target, List<Map<String, String>> envs) {
+        if (kind.equals("http") || !target.contains("${")) {
+            return List.of(target);
+        }
+        Set<String> out = new LinkedHashSet<>();
+        for (Map<String, String> env : envs) {
+            String t = ServiceSurface.resolve(target, env);
+            if (t != null) {
+                out.add(t);
+            }
+        }
+        if (out.isEmpty()) {
+            String t = ServiceSurface.resolve(target, Map.of());
+            if (t != null) {
+                out.add(t);
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /**
+     * #366: the env vars of each repo's deployments in a fleet's knowledge base ({@code <kb>/<repo>/*.jsonl}, the
+     * {@code deployment} facts' {@code env}, ConfigMap values included): repo → one map per workload and environment.
+     */
+    public static Map<String, List<Map<String, String>>> deployedEnv(java.nio.file.Path kb) {
+        Map<String, List<Map<String, String>>> out = new TreeMap<>();
+        if (kb == null || !java.nio.file.Files.isDirectory(kb)) {
+            return out;
+        }
+        try (var files = java.nio.file.Files.walk(kb, 2)) {
+            for (java.nio.file.Path f : files.filter(p -> p.getFileName().toString().endsWith(".jsonl")).sorted().toList()) {
+                dev.logast.facts.FactReader.Result r;
+                try (var in = java.nio.file.Files.newBufferedReader(f, java.nio.charset.StandardCharsets.UTF_8)) {
+                    r = dev.logast.facts.FactReader.read(in);
+                } catch (java.io.IOException | RuntimeException e) {
+                    continue;   // unreadable: its deployments name no topics
+                }
+                if (r.header() == null) {
+                    continue;
+                }
+                for (dev.logast.facts.Node n : r.nodes()) {
+                    if (n.kind().equals("deployment") && n.attrs().get("env") instanceof Map<?, ?> env) {
+                        Map<String, String> vars = new TreeMap<>();
+                        env.forEach((k, v) -> vars.put(String.valueOf(k), String.valueOf(v)));
+                        out.computeIfAbsent(r.header().repo(), k -> new ArrayList<>()).add(vars);
+                    }
+                }
+            }
+        } catch (java.io.IOException e) {
+            return out;
+        }
+        return out;
     }
 
     // ---- trace continuity -------------------------------------------------------------------------------------------

@@ -12,6 +12,9 @@ CLI changes after them. Unreleased entries move under the version when it is rel
   (later wins), then application.yml and the placeholder's default, also through a key's value
   (`x.cron: ${X_CRON:0 0 1 * * *}`). The Java facts carry `cronConfig`, the job `cronByDeployment`; `runs_on` and
   `next_runs` in an environment use it.
+- Fleet links over Kafka, RabbitMQ and JMS (#366): a topic or queue named by an env var the deployment sets (often from
+  a ConfigMap) is resolved with each service's deployments in the fleet's knowledge base, so producer and listener are
+  linked; such a name was dropped before, and `${TOPIC:default}` matched on its default only.
 
 ## 0.7.8
 

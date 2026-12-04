@@ -50,7 +50,7 @@ final class FleetOverview {
     static Overview overview(String name, Path dir, Map<String, Path> members, Path out, boolean vocabulary) throws IOException {
         Map<String, NamedFleet.Snapshot> snaps = NamedFleet.snapshots(dir);
         List<FleetReport.Service> services = snaps.values().stream().map(NamedFleet.Snapshot::report).toList();
-        FleetLinks.Result links = FleetLinks.of(services);
+        FleetLinks.Result links = FleetLinks.of(services, FleetLinks.deployedEnv(dir.resolve("kb")));   // #366
         CentralVocabulary.Result vocab = NamedFleet.vocabulary(dir, snaps.values());
         // #139: every overview keeps the worksheet and company.yaml's vocabulary current once a worksheet exists (decisions
         // are kept), so deciding is: edit the worksheet, run `logast fleet <name>`; --vocabulary writes the first one

@@ -205,7 +205,7 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
                 List<Expression> values = e instanceof J.NewArray na ? na.getInitializer() == null ? List.of() : na.getInitializer() : List.of(e);
                 for (Expression v : values) {
                     String s = v instanceof J.Empty ? null : Constants.concatenated(a.index, v);
-                    String resolved = s == null ? null : placeholders(props, s);
+                    String resolved = s == null ? null : template(props, s);   // #366: a topic an env var sets stays a template
                     if (resolved != null && !resolved.contains(UNKNOWN)) {
                         out.add(resolved);
                     }
@@ -225,6 +225,49 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
         return dev.logast.Placeholders.nested(s, props::get, UNKNOWN);
     }
 
+    /**
+     * #366: a topic or queue name with the service's configuration resolved and the keys it does not set kept as
+     * {@code ${KEY}} / {@code ${KEY:default}}: the deployment sets them (env vars, often from a ConfigMap), and the fleet
+     * resolves them per environment ({@link #resolve}).
+     */
+    static String template(Props props, String s) {
+        return template(props, s, 0);
+    }
+
+    private static String template(Props props, String s, int depth) {
+        java.util.regex.Matcher m = dev.logast.Placeholders.PATTERN.matcher(s);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            String key = m.group(1).strip();
+            String v = props.get(key);
+            String part;
+            if (v != null) {
+                part = v.contains("${") ? depth < 5 ? template(props, v, depth + 1) : UNKNOWN : v;
+            } else {
+                part = "${" + key + (m.group(2) == null ? "" : ":" + m.group(2)) + "}";
+            }
+            m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(part));
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    /**
+     * #366: a template's value with these env vars (the key as written, or in Spring's env form), else the placeholder's
+     * default; null when one has neither. With no env vars, the defaults only.
+     */
+    public static String resolve(String target, Map<String, String> env) {
+        if (target == null || !target.contains("${")) {
+            return target;
+        }
+        return dev.logast.Placeholders.strict(target, key -> {
+            String v = env.get(key);
+            v = v != null ? v : env.get(key.replace('.', '_').replace("-", "").toUpperCase(Locale.ROOT));
+            // a reference the facts could not follow (a ConfigMap not in the render, a secret) names nothing
+            return v == null || v.matches("^(configmap|secret|k8s-secret|field):.*") ? null : v;
+        });
+    }
+
     // ---- outgoing calls ---------------------------------------------------------------------------------------------
 
     private static final class Calls {
@@ -232,6 +275,8 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
         final ScanResult r;
         final Props props;
         final List<Call> out = new ArrayList<>();
+        /** #366: while a topic or queue is read, keys the configuration does not set stay templates. */
+        boolean messaging;
 
         Calls(Analysis a, ScanResult r, Props props) {
             this.a = a;
@@ -291,7 +336,7 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
             } else if (name.equals("send") && (owner.endsWith("KafkaTemplate") || owner.endsWith("KafkaOperations"))) {
                 Expression topic = args.getFirst() instanceof J.NewClass nc && nc.getArguments() != null && !nc.getArguments().isEmpty()
                         ? nc.getArguments().getFirst() : args.getFirst();
-                String t = value(m, topic);
+                String t = destination(m, topic);
                 if (t != null && !t.contains(UNKNOWN)) {
                     out.add(new Call("kafka", null, t, null, "KafkaTemplate", m.label(), file, line, kafkaBreak()));
                 }
@@ -299,13 +344,13 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
                     || owner.endsWith("AmqpTemplate") || owner.endsWith("RabbitOperations"))) {
                 // (routingKey, message) on the default exchange, or (exchange, routingKey, message): the routing key names the queue
                 Expression key = args.size() >= 3 ? args.get(1) : args.size() == 2 ? args.getFirst() : null;
-                String t = key == null ? null : value(m, key);
+                String t = key == null ? null : destination(m, key);
                 if (t != null && !t.contains(UNKNOWN)) {
                     out.add(new Call("rabbit", null, t, null, "RabbitTemplate", m.label(), file, line, rabbitBreak()));
                 }
             } else if (Set.of("convertAndSend", "send").contains(name) && (owner.endsWith("JmsTemplate") || owner.endsWith("JmsOperations"))
                     && args.size() == 2) {
-                String t = value(m, args.getFirst());
+                String t = destination(m, args.getFirst());
                 if (t != null && !t.contains(UNKNOWN)) {
                     // Spring Boot puts the ObservationRegistry on the JmsTemplate it configures (JmsAutoConfiguration)
                     out.add(new Call("jms", null, t, null, "JmsTemplate", m.label(), file, line, null));
@@ -539,6 +584,16 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
          * A string the code builds: literals and constants, {@code @Value("${…}")} fields from application.yml,
          * {@code a + b} concatenations; a part it does not know becomes {@link #UNKNOWN}.
          */
+        /** #366: a topic or queue name: as {@link #value}, keys the configuration does not set kept as templates. */
+        private String destination(MethodInfo m, Expression e) {
+            messaging = true;
+            try {
+                return value(m, e);
+            } finally {
+                messaging = false;
+            }
+        }
+
         private String value(MethodInfo m, Expression e) {
             if (e instanceof J.Parentheses<?> p && p.getTree() instanceof Expression inner) {
                 return value(m, inner);
@@ -550,7 +605,7 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
             }
             String s = Constants.string(a.index, e);
             if (s != null) {
-                return placeholders(props, s);
+                return messaging ? template(props, s) : placeholders(props, s);
             }
             if (e instanceof J.Identifier id) {
                 String injected = valueParameter(m.decl().getParameters(), id.getSimpleName());   // a @Bean method's parameter
@@ -592,7 +647,7 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
                     if (an.getSimpleName().equals("Value")) {
                         String v = Annotations.attribute(an, "value").map(x -> Constants.string(a.index, x)).orElse(null);
                         if (v != null) {
-                            return placeholders(props, v);
+                            return messaging ? template(props, v) : placeholders(props, v);
                         }
                     }
                 }

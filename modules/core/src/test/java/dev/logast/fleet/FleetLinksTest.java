@@ -94,6 +94,51 @@ class FleetLinksTest {
                 "Same path, other host: 2 calls (not counted as links)", "  orders -> http://archive  GET /entries/{?}");
     }
 
+    /**
+     * #366: a topic the deployment names (an env var, from a ConfigMap): the scan keeps it as a template, the fleet
+     * resolves it with each service's deployments, and producer and listener meet on it.
+     */
+    @Test
+    void aTopicAnEnvVarNamesIsResolvedWithEachServicesDeployments(@org.junit.jupiter.api.io.TempDir java.nio.file.Path tmp)
+            throws java.io.IOException {
+        ServiceSurface.Props props = new ServiceSurface.Props(Map.of("app.topics.orders", "${ORDERS_TOPIC}",
+                "app.topics.audit", "${AUDIT_TOPIC:audit}", "app.local", "local"), Map.of());
+        assertThat(ServiceSurface.template(props, "${app.topics.orders}")).as("config resolved, the env var kept").isEqualTo("${ORDERS_TOPIC}");
+        assertThat(ServiceSurface.template(props, "${app.local}.x")).isEqualTo("local.x");
+        assertThat(ServiceSurface.resolve("${app.topics.orders}", Map.of("APP_TOPICS_ORDERS", "x"))).as("Spring's env form").isEqualTo("x");
+        assertThat(ServiceSurface.resolve("${ORDERS_TOPIC}", Map.of("ORDERS_TOPIC", "configmap:other/KEY"))).as("a reference names nothing").isNull();
+
+        java.nio.file.Path kb = java.nio.file.Files.createDirectories(tmp.resolve("kb/shipping"));
+        java.nio.file.Files.writeString(kb.resolve("shipping.helm.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"helm","repo":"shipping"}}
+                {"node":{"id":"deployment:shipping","kind":"deployment","env":"prod","attrs":{"env":{"ORDERS_TOPIC":"prod.orders.placed","AUDIT_TOPIC":"prod.audit"}},"evidence":{"file":"values.yaml"}}}
+                {"node":{"id":"deployment:shipping","kind":"deployment","env":"ppe","attrs":{"env":{"ORDERS_TOPIC":"ppe.orders.placed"}},"evidence":{"file":"values.yaml"}}}
+                """);
+        java.nio.file.Files.createDirectories(tmp.resolve("kb/orders"));
+        java.nio.file.Files.writeString(tmp.resolve("kb/orders/orders.helm.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"helm","repo":"orders"}}
+                {"node":{"id":"deployment:orders","kind":"deployment","env":"prod","attrs":{"env":{"ORDERS_OUT":"prod.orders.placed"}},"evidence":{"file":"values.yaml"}}}
+                """);
+        Map<String, List<Map<String, String>>> deployed = FleetLinks.deployedEnv(tmp.resolve("kb"));
+        assertThat(deployed).containsOnlyKeys("orders", "shipping");
+
+        FleetReport.Service shipping = new FleetReport.Service("shipping", null, 1, 2, Map.of(), Map.of(), Map.of(), 100, List.of(), List.of(), null,
+                new ServiceSurface(List.of(), List.of(
+                        new ServiceSurface.Entry("kafka", null, "${ORDERS_TOPIC}", "orders", "Listener.on", "L.java", 7, null),
+                        new ServiceSurface.Entry("kafka", null, "${AUDIT_TOPIC:audit}", "audit", "Listener.audit", "L.java", 12, null)), List.of(), null));
+        FleetReport.Service orders = new FleetReport.Service("orders", null, 1, 0, Map.of(), Map.of(), Map.of(), 100, List.of(), List.of(), null,
+                new ServiceSurface(List.of(new ServiceSurface.Call("kafka", null, "${ORDERS_OUT}", null, "KafkaTemplate", "Dispatch.send", "D.java", 9, null),
+                        new ServiceSurface.Call("kafka", null, "audit", null, "KafkaTemplate", "Dispatch.audit", "D.java", 11, null)), List.of(), List.of(), null));
+
+        assertThat(FleetLinks.of(List.of(orders, shipping), deployed).trace())
+                .extracting(t -> t.caller() + " -> " + t.callee() + " " + t.call().target() + " @" + t.entry().line())
+                .as("the env var's value in prod; in ppe the topic differs: one link for prod's name. audit: prod sets "
+                        + "another name, so only the default of ppe's deployment meets the literal")
+                .containsExactly("orders -> shipping prod.orders.placed @7", "orders -> shipping audit @12");
+        assertThat(FleetLinks.of(List.of(orders, shipping)).trace()).as("without the deployments: the defaults only")
+                .extracting(t -> t.call().target()).containsExactly("audit");
+    }
+
     @Test
     void anAmbiguousCallBreaksAtTheCalleeOnlyWhenEveryCandidateDoes() {
         ServiceSurface.Break unobserved = new ServiceSurface.Break("the entrypoint is not observed", null, null, "observe the entrypoint");
