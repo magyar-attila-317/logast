@@ -252,6 +252,17 @@ public final class HelmExtractor implements Extractor {
         }
         if (manifests != null) {
             manifests(root, env, manifests, charts, out);
+            // #378: a release that renders no workload says so, with what it rendered: values, branch or namespace differ
+            java.util.Set<String> kinds = new java.util.TreeSet<>();
+            java.util.regex.Matcher km = java.util.regex.Pattern.compile("(?m)^kind:\\s*(\\S+)").matcher(manifests);
+            while (km.find()) {
+                kinds.add(km.group(1));
+            }
+            if (kinds.stream().noneMatch(HelmManifests.WORKLOAD_KINDS::contains)) {
+                problems.add(env + ": " + String.join(" ", cmd.subList(0, Math.min(3, cmd.size()))) + " rendered no workload ("
+                        + (kinds.isEmpty() ? "nothing" : String.join(", ", kinds)) + ") with " + String.join(", ", t.files())
+                        + (t.namespace() != null ? " in namespace " + t.namespace() : "") + ": its deployments are not in the facts");
+            }
         }
     }
 

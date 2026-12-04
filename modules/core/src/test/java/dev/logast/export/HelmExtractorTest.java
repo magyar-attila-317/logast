@@ -371,6 +371,27 @@ class HelmExtractorTest {
                 .containsEntry("values", List.of("charts/platform/values.yaml", "charts/platform/values-prod.yaml"));
     }
 
+    /** #378: a release whose render has no workload says so, with what it rendered: its deployments are not in the facts. */
+    @Test
+    void aReleaseThatRendersNoWorkloadSaysSo() throws IOException {
+        org.junit.jupiter.api.Assumptions.assumeTrue(Files.isExecutable(Path.of("/bin/sh")), "needs a POSIX shell");
+        Path root = repo();
+        Files.delete(root.resolve("helmfile.yaml"));
+        Files.writeString(root.resolve("charts/platform/values.yaml"), "enabled: false\n");
+        List<String> problems = new ArrayList<>();
+        Deploys d = new Deploys(List.of(new Deploys.Entry("helm", "charts/platform", List.of("prod"), List.of("values.yaml"))), List.of());
+        List<Deploys.Target> targets = d.declared(root, "helm", problems);
+        Path helm = fake("helm", """
+                #!/bin/sh
+                printf -- '---\\n# Source: platform/templates/cm.yaml\\napiVersion: v1\\nkind: ConfigMap\\nmetadata:\\n  name: platform\\n---\\napiVersion: v1\\nkind: Service\\nmetadata:\\n  name: platform\\n'
+                """, tmp.resolve("calls.txt"), root);
+        Collect c = new Collect();
+        HelmExtractor hx = new HelmExtractor(List.of(), List.of(), null, "no-helmfile").withTargets(targets, helm.toString());
+        hx.extract(root, c);
+        assertThat(hx.problems()).singleElement().asString().startsWith("prod: ")
+                .contains("rendered no workload (ConfigMap, Service) with charts/platform/values.yaml");
+    }
+
     /**
      * #364: a chart in another fleet member (a shared chart), rendered with this repo's values files: the release is
      * named after this repo, rendered for the declared namespace, and the chart's dependencies are fetched in a copy, so

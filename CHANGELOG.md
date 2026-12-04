@@ -28,6 +28,8 @@ CLI changes after them. Unreleased entries move under the version when it is rel
   elsewhere) still connect the service, to "kafka (address hidden: <service>)" or "kafka (address not known: <service>)".
 - Helm facts (#377): each rendered document is read on its own; one that cannot be read (a SecretProviderClass's
   objects, a document that is no YAML) is named on the fleet line and left out, instead of dropping every workload.
+- Helm facts (#378): a release whose render has no workload is a problem on the fleet line, with the kinds it rendered,
+  its values files and namespace (the fleet renders its clone of the repo, with `--namespace`).
 
 ## 0.7.10
 
