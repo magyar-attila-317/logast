@@ -10,6 +10,9 @@ CLI changes after them. Unreleased entries move under the version when it is rel
   `--kb-full`).
 - `@KafkaListener(topics = "#{'${topics}'.split(',')}")` (#368): a property split into several topics by SpEL is read,
   also when the deployment sets it (resolved per environment, then split); such a listener was left out.
+- A Kafka send whose topic is a parameter (#369): followed to the callers, through `switch` arms, ternaries and the
+  returns of project methods, to constants, `@Value` keys and accessors of `@ConfigurationProperties` classes
+  (`topics.shipped()` → `${orders.events.shipped}`); each topic it can send to is a link. Such a send was left out.
 
 ## 0.7.9
 

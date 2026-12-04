@@ -8265,6 +8265,69 @@ abstract class E2eGoldenTest {
                     }
                 }
                 """);
+        // #369: the topic reaches send(…) as a parameter: a switch over a properties record, and an accessor in a lambda
+        writeSource(orders, "com/example/orders/OrderEventPublisher.java", """
+                package com.example.orders;
+
+                import org.springframework.boot.context.properties.ConfigurationProperties;
+                import org.springframework.boot.context.properties.EnableConfigurationProperties;
+                import org.springframework.kafka.core.KafkaTemplate;
+                import org.springframework.stereotype.Service;
+
+                @Service
+                @EnableConfigurationProperties(OrderEventPublisher.EventTopics.class)
+                public class OrderEventPublisher {
+                    enum EventKind { SHIPPED, RETURNED }
+
+                    private final KafkaTemplate<String, String> kafkaTemplate;
+                    private final EventTopics eventTopics;
+
+                    OrderEventPublisher(KafkaTemplate<String, String> kafkaTemplate, EventTopics eventTopics) {
+                        this.kafkaTemplate = kafkaTemplate;
+                        this.eventTopics = eventTopics;
+                    }
+
+                    public void publish(EventKind kind, String payload) {
+                        publishToTopic(resolveTopic(kind), payload);
+                    }
+
+                    public void publishToTopic(String topic, String payload) {
+                        kafkaTemplate.send(topic, payload);
+                    }
+
+                    private String resolveTopic(EventKind kind) {
+                        return switch (kind) {
+                            case SHIPPED -> eventTopics.shipped();
+                            case RETURNED -> eventTopics.returned();
+                        };
+                    }
+
+                    @ConfigurationProperties(prefix = "orders.events")
+                    public record EventTopics(String shipped, String returned, String cancelled) {
+                    }
+                }
+                """);
+        writeSource(orders, "com/example/orders/OrderCancellation.java", """
+                package com.example.orders;
+
+                import java.util.function.Consumer;
+                import org.springframework.stereotype.Service;
+
+                @Service
+                class OrderCancellation {
+                    private final OrderEventPublisher publisher;
+                    private final OrderEventPublisher.EventTopics eventTopics;
+
+                    OrderCancellation(OrderEventPublisher publisher, OrderEventPublisher.EventTopics eventTopics) {
+                        this.publisher = publisher;
+                        this.eventTopics = eventTopics;
+                    }
+
+                    Consumer<String> canceller() {
+                        return payload -> publisher.publishToTopic(eventTopics.cancelled(), payload);
+                    }
+                }
+                """);
         Files.createDirectories(orders.resolve("src/main/resources"));
         Files.writeString(orders.resolve("src/main/resources/application.yml"), """
                 spring:
@@ -8282,6 +8345,11 @@ abstract class E2eGoldenTest {
                 app:
                   topics:
                     placed: orders.placed
+                orders:
+                  events:
+                    shipped: ${ORDERS_SHIPPED_TOPIC:orders.shipped}
+                    returned: orders.returned
+                    cancelled: orders.cancelled
                 """);
         // ledger.url only in profile files: the local one is left out, the Kubernetes one names ledger (#128)
         Files.writeString(orders.resolve("src/main/resources/application-local.yml"), """
@@ -8400,7 +8468,7 @@ abstract class E2eGoldenTest {
                     }
 
                     // #368: one property, split into several topics by SpEL
-                    @KafkaListener(topics = "#{'${billing.topics.audited:orders.placed,orders.cancelled}'.split(',')}", groupId = "billing-audit")
+                    @KafkaListener(topics = "#{'${billing.topics.audited:orders.placed,orders.cancelled,orders.shipped}'.split(',')}", groupId = "billing-audit")
                     void onAudited(String orderId) {
                         log.info("Order audit noted [orderId={}]", orderId);
                     }

@@ -13,3 +13,8 @@ spring:
 app:
   topics:
     placed: orders.placed
+orders:
+  events:
+    shipped: ${ORDERS_SHIPPED_TOPIC:orders.shipped}
+    returned: orders.returned
+    cancelled: orders.cancelled

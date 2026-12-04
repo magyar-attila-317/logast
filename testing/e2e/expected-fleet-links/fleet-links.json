@@ -183,7 +183,61 @@
     "entry" : {
       "kind" : "kafka",
       "target" : "orders.placed",
-      "label" : "@KafkaListener #{'${billing.topics.audited:orders.placed,orders.cancelled}'.split(',')}",
+      "label" : "@KafkaListener #{'${billing.topics.audited:orders.placed,orders.cancelled,orders.shipped}'.split(',')}",
+      "method" : "OrderPlacedAudit.onAudited",
+      "file" : "src/main/java/com/example/billing/OrderPlacedAudit.java",
+      "line" : 19,
+      "breaks" : {
+        "what" : "the listener is not observed: it does not continue the record's trace",
+        "rule" : "KAFKA_OBSERVATION_DISABLED",
+        "order" : "KFK-b4ade9",
+        "fix" : "Kafka listener without observation: the trace stops at the topic"
+      }
+    },
+    "breaks" : [ "callee" ],
+    "candidates" : [ ]
+  }, {
+    "caller" : "orders",
+    "call" : {
+      "kind" : "kafka",
+      "target" : "orders.cancelled",
+      "client" : "KafkaTemplate",
+      "method" : "OrderEventPublisher.publishToTopic",
+      "file" : "src/main/java/com/example/orders/OrderEventPublisher.java",
+      "line" : 26
+    },
+    "callee" : "billing",
+    "entry" : {
+      "kind" : "kafka",
+      "target" : "orders.cancelled",
+      "label" : "@KafkaListener #{'${billing.topics.audited:orders.placed,orders.cancelled,orders.shipped}'.split(',')}",
+      "method" : "OrderPlacedAudit.onAudited",
+      "file" : "src/main/java/com/example/billing/OrderPlacedAudit.java",
+      "line" : 19,
+      "breaks" : {
+        "what" : "the listener is not observed: it does not continue the record's trace",
+        "rule" : "KAFKA_OBSERVATION_DISABLED",
+        "order" : "KFK-b4ade9",
+        "fix" : "Kafka listener without observation: the trace stops at the topic"
+      }
+    },
+    "breaks" : [ "callee" ],
+    "candidates" : [ ]
+  }, {
+    "caller" : "orders",
+    "call" : {
+      "kind" : "kafka",
+      "target" : "orders.shipped",
+      "client" : "KafkaTemplate",
+      "method" : "OrderEventPublisher.publishToTopic",
+      "file" : "src/main/java/com/example/orders/OrderEventPublisher.java",
+      "line" : 26
+    },
+    "callee" : "billing",
+    "entry" : {
+      "kind" : "kafka",
+      "target" : "orders.shipped",
+      "label" : "@KafkaListener #{'${billing.topics.audited:orders.placed,orders.cancelled,orders.shipped}'.split(',')}",
       "method" : "OrderPlacedAudit.onAudited",
       "file" : "src/main/java/com/example/billing/OrderPlacedAudit.java",
       "line" : 19,

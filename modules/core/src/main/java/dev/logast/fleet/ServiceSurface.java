@@ -372,8 +372,10 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
                 Expression topic = args.getFirst() instanceof J.NewClass nc && nc.getArguments() != null && !nc.getArguments().isEmpty()
                         ? nc.getArguments().getFirst() : args.getFirst();
                 String t = destination(m, topic);
-                if (t != null && !t.contains(UNKNOWN)) {
-                    out.add(new Call("kafka", null, t, null, "KafkaTemplate", m.label(), file, line, kafkaBreak()));
+                // #369: a topic the method is given: what its callers pass (switch arms, properties accessors), each a call
+                List<String> topics = t != null && !t.contains(UNKNOWN) ? List.of(t) : followed(m, topic, 0);
+                for (String each : topics) {
+                    out.add(new Call("kafka", null, each, null, "KafkaTemplate", m.label(), file, line, kafkaBreak()));
                 }
             } else if (Set.of("convertAndSend", "send").contains(name) && (owner.endsWith("RabbitTemplate")
                     || owner.endsWith("AmqpTemplate") || owner.endsWith("RabbitOperations"))) {
@@ -619,6 +621,197 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
          * A string the code builds: literals and constants, {@code @Value("${…}")} fields from application.yml,
          * {@code a + b} concatenations; a part it does not know becomes {@link #UNKNOWN}.
          */
+        /** #369: every call in the service, once: who calls a method whose parameter names a topic. */
+        private List<Map.Entry<MethodInfo, J.MethodInvocation>> allCalls;
+
+        /**
+         * #369: the names an expression can hold, followed back through the code: a parameter → what each caller passes
+         * (a few levels up), a call of a project method → each value it returns ({@code switch} arms and ternaries
+         * too), an accessor of a {@code @ConfigurationProperties} class → its key's value (a template when the
+         * deployment sets it). Empty when none is known.
+         */
+        private List<String> followed(MethodInfo m, Expression e, int depth) {
+            Set<String> out = new java.util.LinkedHashSet<>();
+            while (e instanceof J.Parentheses<?> p && p.getTree() instanceof Expression inner) {
+                e = inner;
+            }
+            String v = destination(m, e);
+            if (v != null && !v.contains(UNKNOWN)) {
+                return List.of(v);
+            }
+            if (depth > 3) {
+                return List.of();
+            }
+            if (e instanceof J.Ternary t) {
+                out.addAll(followed(m, t.getTruePart(), depth));
+                out.addAll(followed(m, t.getFalsePart(), depth));
+            } else if (e instanceof J.SwitchExpression sw) {
+                arms(sw).forEach(x -> out.addAll(followed(m, x, depth)));
+            } else if (e instanceof J.Identifier id) {
+                int i = parameterIndex(m, id.getSimpleName());
+                if (i >= 0) {
+                    for (var c : callsOf(m)) {
+                        List<Expression> args = c.getValue().getArguments();
+                        if (i < args.size()) {
+                            out.addAll(followed(c.getKey(), args.get(i), depth + 1));
+                        }
+                    }
+                }
+            } else if (e instanceof J.MethodInvocation mi) {
+                String key = propertyKey(m, mi);
+                if (key != null) {
+                    String t = template(props, "${" + key + "}");
+                    if (!t.contains(UNKNOWN)) {
+                        out.add(t);
+                    }
+                } else {
+                    for (MethodInfo target : targets(m, mi)) {
+                        for (Expression r : returned(target)) {
+                            out.addAll(followed(target, r, depth + 1));
+                        }
+                    }
+                }
+            }
+            return List.copyOf(out);
+        }
+
+        private static int parameterIndex(MethodInfo m, String name) {
+            List<Statement> ps = m.decl().getParameters();
+            for (int i = 0; i < ps.size(); i++) {
+                if (ps.get(i) instanceof J.VariableDeclarations vd
+                        && vd.getVariables().stream().anyMatch(x -> x.getSimpleName().equals(name))) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        /** The calls of {@code m}: by its resolved type, else by name and argument count in a class that has it. */
+        private List<Map.Entry<MethodInfo, J.MethodInvocation>> callsOf(MethodInfo m) {
+            if (allCalls == null) {
+                List<Map.Entry<MethodInfo, J.MethodInvocation>> all = new ArrayList<>();
+                a.index.eachCall((caller, mi) -> all.add(Map.entry(caller, mi)));
+                allCalls = all;
+            }
+            int argc = (int) m.decl().getParameters().stream().filter(x -> x instanceof J.VariableDeclarations).count();
+            List<Map.Entry<MethodInfo, J.MethodInvocation>> out = new ArrayList<>();
+            for (var c : allCalls) {
+                J.MethodInvocation mi = c.getValue();
+                if (!mi.getSimpleName().equals(m.name()) || mi.getArguments().stream().filter(x -> !(x instanceof J.Empty)).count() != argc) {
+                    continue;
+                }
+                if (mi.getMethodType() != null ? a.index.resolve(mi.getMethodType()).contains(m) : true) {
+                    out.add(c);
+                }
+            }
+            return out;
+        }
+
+        /** The project methods a call runs: by its resolved type, else the caller's own class's method of that name. */
+        private List<MethodInfo> targets(MethodInfo caller, J.MethodInvocation mi) {
+            if (mi.getMethodType() != null) {
+                return a.index.resolve(mi.getMethodType());
+            }
+            if (mi.getSelect() != null && !(mi.getSelect() instanceof J.Identifier id && id.getSimpleName().equals("this"))) {
+                return List.of();
+            }
+            long argc = mi.getArguments().stream().filter(x -> !(x instanceof J.Empty)).count();
+            return a.index.methodsOf(caller.owner().fqn()).stream().filter(x -> x.name().equals(mi.getSimpleName()) && x.hasBody()
+                    && x.decl().getParameters().stream().filter(p -> p instanceof J.VariableDeclarations).count() == argc).toList();
+        }
+
+        /**
+         * #369: {@code props.payoutReport()} / {@code props.getPayoutReport()} on a {@code @ConfigurationProperties} class
+         * → {@code <prefix>.payout-report}, as the configuration writes it when it sets it; null for another call.
+         */
+        private String propertyKey(MethodInfo m, J.MethodInvocation mi) {
+            if (mi.getSelect() == null || mi.getArguments().stream().anyMatch(x -> !(x instanceof J.Empty))) {
+                return null;
+            }
+            ClassInfo c = null;
+            if (mi.getMethodType() != null) {
+                c = a.index.clazz(dev.logast.graph.Types.fqn(mi.getMethodType().getDeclaringType()));
+            }
+            if (c == null && mi.getSelect() instanceof J.Identifier id) {
+                String type = fieldType(m.owner(), id.getSimpleName());
+                if (type != null) {
+                    String simple = type.substring(type.lastIndexOf('.') + 1);
+                    c = a.index.classes().stream().filter(x -> x.fqn().endsWith("." + simple) || x.fqn().endsWith("$" + simple)
+                            || x.fqn().equals(simple)).filter(x -> dev.logast.trace.Binding.prefix(x) != null).findFirst().orElse(null);
+                }
+            }
+            String prefix = c == null ? null : dev.logast.trace.Binding.prefix(c);
+            if (prefix == null) {
+                return null;
+            }
+            String name = mi.getSimpleName();
+            if (name.matches("(get|is)[A-Z].*")) {
+                name = Character.toLowerCase(name.charAt(name.startsWith("is") ? 2 : 3)) + name.substring(name.startsWith("is") ? 3 : 4);
+            }
+            String kebab = prefix + "." + name.replaceAll("([a-z0-9])([A-Z])", "$1-$2").toLowerCase(Locale.ROOT);
+            return props.get(kebab) == null && props.get(prefix + "." + name) != null ? prefix + "." + name : kebab;
+        }
+
+        private static String fieldType(ClassInfo c, String field) {
+            for (Statement st : c.decl().getBody().getStatements()) {
+                if (st instanceof J.VariableDeclarations vd && vd.getTypeExpression() != null
+                        && vd.getVariables().stream().anyMatch(v -> v.getSimpleName().equals(field))) {
+                    return vd.getTypeExpression().printTrimmed().replaceAll("<.*", "");
+                }
+            }
+            return null;
+        }
+
+        /** What a method returns: each {@code return}'s expression (not those of its lambdas or local classes). */
+        private static List<Expression> returned(MethodInfo m) {
+            List<Expression> out = new ArrayList<>();
+            if (m.decl().getBody() == null) {
+                return out;
+            }
+            new JavaIsoVisitor<Integer>() {
+                @Override
+                public J.Return visitReturn(J.Return r, Integer p) {
+                    if (r.getExpression() != null) {
+                        out.add(r.getExpression());
+                    }
+                    return r;
+                }
+
+                @Override
+                public J.Lambda visitLambda(J.Lambda l, Integer p) {
+                    return l;
+                }
+
+                @Override
+                public J.ClassDeclaration visitClassDeclaration(J.ClassDeclaration cd, Integer p) {
+                    return cd;
+                }
+            }.visit(m.decl().getBody(), 0);
+            return out;
+        }
+
+        /** A switch expression's results: each arrow case's expression, each {@code yield}. */
+        private static List<Expression> arms(J.SwitchExpression sw) {
+            List<Expression> out = new ArrayList<>();
+            for (Statement st : sw.getCases().getStatements()) {
+                if (!(st instanceof J.Case c)) {
+                    continue;
+                }
+                if (c.getBody() instanceof Expression x) {
+                    out.add(x);
+                } else {
+                    new JavaIsoVisitor<Integer>() {
+                        @Override
+                        public J.Yield visitYield(J.Yield y, Integer p) {
+                            out.add(y.getValue());
+                            return y;
+                        }
+                    }.visit(c, 0);
+                }
+            }
+            return out;
+        }
+
         /** #366: a topic or queue name: as {@link #value}, keys the configuration does not set kept as templates. */
         private String destination(MethodInfo m, Expression e) {
             messaging = true;
