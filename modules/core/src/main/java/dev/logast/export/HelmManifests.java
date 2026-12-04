@@ -34,6 +34,9 @@ public final class HelmManifests {
     /** A metric name in a PromQL query: a word with an underscore or colon, not followed by "(" (a function). */
     private static final Pattern METRIC = Pattern.compile("(?<![\\w\\[\"'.$])([a-zA-Z_:][a-zA-Z0-9_:]*_[a-zA-Z0-9_:]+)(?=\\s*(?:\\{|\\[|\\)|$|\\s|,))");
 
+    /** #365: the render's ConfigMaps (name → data), read before the workloads that take env vars from them. */
+    private final Map<String, Map<String, String>> configMaps = new LinkedHashMap<>();
+
     /** One rendered document and the chart template it came from. */
     record Doc(JsonNode body, String source) {
     }
@@ -81,9 +84,14 @@ public final class HelmManifests {
         // what Secret / SecretProviderClass objects hand to pods: k8s secret name/key → vault/object
         Map<String, String> syncedSecrets = new LinkedHashMap<>();
         Map<String, List<String>> providerObjects = new LinkedHashMap<>();
+        configMaps.clear();
         for (Doc d : docs) {
             if (d.body().path("kind").asText().equals("SecretProviderClass")) {
                 secretProviderClass(d, syncedSecrets, providerObjects, out);
+            } else if (d.body().path("kind").asText().equals("ConfigMap")) {   // #365: what envFrom / configMapKeyRef read
+                Map<String, String> data = new LinkedHashMap<>();
+                d.body().path("data").fields().forEachRemaining(e -> data.put(e.getKey(), e.getValue().asText()));
+                configMaps.put(d.body().at("/metadata/name").asText(), data);
             }
         }
         Map<String, Map<String, String>> podLabels = new LinkedHashMap<>();
@@ -180,15 +188,27 @@ public final class HelmManifests {
                         secrets.add(vault);
                     }
                 } else if (e.at("/valueFrom/configMapKeyRef").isObject()) {
-                    envVars.put(n, "configmap:" + e.at("/valueFrom/configMapKeyRef/name").asText() + "/" + e.at("/valueFrom/configMapKeyRef/key").asText());
+                    String cm = e.at("/valueFrom/configMapKeyRef/name").asText();
+                    String key = e.at("/valueFrom/configMapKeyRef/key").asText();
+                    String value = configMaps.getOrDefault(cm, Map.of()).get(key);   // #365: the value, when the render has it
+                    envVars.put(n, value != null ? dev.logast.facts.Secrets.clean(n, value) : "configmap:" + cm + "/" + key);
                 } else if (e.at("/valueFrom/fieldRef").isObject()) {
                     envVars.put(n, "field:" + e.at("/valueFrom/fieldRef/fieldPath").asText());
                 }
             }
             List<String> from = new ArrayList<>();
+            Set<String> own = new LinkedHashSet<>();
+            c.path("env").forEach(e -> own.add(e.path("name").asText()));
             c.path("envFrom").forEach(f -> {
                 if (f.has("configMapRef")) {
                     from.add("configmap:" + f.at("/configMapRef/name").asText());
+                    // #365: the ConfigMap's keys become env vars (prefixed); the container's own env: wins, a later source wins
+                    String prefix = f.path("prefix").asText("");
+                    configMaps.getOrDefault(f.at("/configMapRef/name").asText(), Map.of()).forEach((k, v) -> {
+                        if (!own.contains(prefix + k)) {
+                            envVars.put(prefix + k, dev.logast.facts.Secrets.clean(prefix + k, v));
+                        }
+                    });
                 } else if (f.has("secretRef")) {
                     from.add("k8s-secret:" + f.at("/secretRef/name").asText());
                 }

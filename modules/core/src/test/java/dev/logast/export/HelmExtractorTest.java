@@ -75,6 +75,18 @@ class HelmExtractorTest {
                         - objectName: partner-key
                           key: partner-key
                 ---
+                # Source: platform/charts/orders/templates/configmap.yaml
+                apiVersion: v1
+                kind: ConfigMap
+                metadata:
+                  name: orders-config
+                data:
+                  SUMMARY_SCHEDULE: "0 0 3 * * WED-SAT"
+                  SPRING_PROFILES_ACTIVE: ENV,azure
+                  SHIPPING_URL: http://overridden-by-env:8080
+                  SPRING_DATASOURCE_URL: jdbc:postgresql://db/orders
+                  REPORT_KEY: report-cron
+                ---
                 # Source: platform/charts/orders/templates/deployment.yaml
                 apiVersion: apps/v1
                 kind: Deployment
@@ -111,9 +123,17 @@ class HelmExtractorTest {
                                 secretKeyRef:
                                   name: orders-secrets
                                   key: partner-key
+                            - name: REPORT_SCHEDULE_KEY
+                              valueFrom:
+                                configMapKeyRef:
+                                  name: orders-config
+                                  key: REPORT_KEY
                           envFrom:
                             - configMapRef:
                                 name: orders-config
+                            - configMapRef:
+                                name: orders-config
+                              prefix: CFG_
                       volumes:
                         - name: kv
                           csi:
@@ -446,12 +466,16 @@ class HelmExtractorTest {
 
         Node prod = c.node("deployment:orders", "prod");
         assertThat(prod.attrs()).containsEntry("replicas", 2).containsEntry("release", "platform").containsEntry("chart", "orders-1.0.0")
-                .containsEntry("envFrom", List.of("configmap:orders-config"));
+                .containsEntry("envFrom", List.of("configmap:orders-config", "configmap:orders-config"));
         @SuppressWarnings("unchecked")
         Map<String, Object> env = (Map<String, Object>) prod.attrs().get("env");
         assertThat(env).containsEntry("SHIPPING_URL", "http://shipping:8080")
                 .as("a Key Vault object synced into a Secret, read as an env var").containsEntry("SPRING_DATASOURCE_PASSWORD", "secret:kv-orders-prod/db-password")
                 .as("through its alias").containsEntry("PARTNER_KEY", "secret:kv-orders-prod/api-key");
+        assertThat(env).as("#365: a ConfigMap's keys are the container's env vars (envFrom, its prefix, configMapKeyRef)")
+                .containsEntry("SUMMARY_SCHEDULE", "0 0 3 * * WED-SAT").containsEntry("SPRING_PROFILES_ACTIVE", "prod,azure")
+                .containsEntry("CFG_SUMMARY_SCHEDULE", "0 0 3 * * WED-SAT").containsEntry("REPORT_SCHEDULE_KEY", "report-cron")
+                .as("the container's own env: wins over envFrom").containsEntry("SHIPPING_URL", "http://shipping:8080");
         assertThat(prod.evidence().file()).as("the subchart's template in the repo").isEqualTo("charts/platform/charts/orders/templates/deployment.yaml");
         assertThat(env).as("#183: a password written in a chart never reaches the facts; a test stub stays")
                 .containsEntry("LEGACY_DB_PASSWORD", dev.logast.facts.Secrets.REDACTED).containsEntry("E2E_PASSWORD", "test");

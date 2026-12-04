@@ -41,12 +41,18 @@ class ScheduledProfilesTest {
                     @Scheduled(cron = "${billing.cleanup-cron:0 0 3 * * *}")
                     public void cleanUp() {
                     }
+
+                    @Scheduled(cron = "${billing.summary-cron}")
+                    public void summary() {
+                    }
                 }
                 """);
         Path res = Files.createDirectories(root.resolve("src/main/resources"));
         Files.writeString(res.resolve("application.yml"), """
                 billing:
                   invoice-run-cron: "0 0 * * * *"
+                  summary-cron: ${SUMMARY_CRON:${billing.summary-default}}
+                  summary-default: "0 0 1 * * *"
                 ---
                 spring:
                   config:
@@ -59,7 +65,7 @@ class ScheduledProfilesTest {
                 billing:
                   invoice-run-cron: "0 30 4 * * MON"
                 """);
-        Files.writeString(res.resolve("application-dev.yml"), "logging:\n  level:\n    root: DEBUG\n");
+        Files.writeString(res.resolve("application-dev.yml"), "logging:\n  level:\n    root: DEBUG\nbilling:\n  summary-default: \"0 0 2 * * *\"\n");
         StringWriter out = new StringWriter();
         Export.java(root, Fixtures.classpath(), Logast.policy(root, null), "billing", "test", out);
         List<String> jobs = out.toString().lines().filter(l -> l.contains("\"kind\":\"job\"")).toList();
@@ -67,5 +73,9 @@ class ScheduledProfilesTest {
                 .contains("\"cronResolved\":\"0 0 * * * *\"", "\"cronByProfile\":{\"prod\":\"0 30 4 * * MON\",\"staging\":\"0 0 12 * * *\"}");
         assertThat(jobs).filteredOn(l -> l.contains("cleanUp")).singleElement().asString()
                 .as("no profile changes it: no per-profile entry").contains("\"cronResolved\":\"0 0 3 * * *\"").doesNotContain("cronByProfile");
+        // #365: a key whose value reads an env var: every key in the chain, per config source, for the deployment to resolve
+        assertThat(jobs).filteredOn(l -> l.contains("summary")).singleElement().asString().doesNotContain("cronResolved")
+                .contains("\"cronConfig\":{", "\"billing.summary-cron\":{\"base\":\"${SUMMARY_CRON:${billing.summary-default}}\"}",
+                        "\"billing.summary-default\":{\"base\":\"0 0 1 * * *\",\"dev\":\"0 0 2 * * *\"}");
     }
 }

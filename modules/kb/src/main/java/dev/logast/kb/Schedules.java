@@ -100,7 +100,10 @@ public final class Schedules {
         Map<String, Object> a = job.fact().attrs();
         String expr;
         Cron.Format format;
-        if (env != null && !env.isBlank() && a.get("cronByProfile") instanceof Map<?, ?> byProfile && byProfile.get(env) != null) {
+        if (env != null && !env.isBlank() && a.get("cronByDeployment") instanceof Map<?, ?> byDeployment && byDeployment.get(env) != null) {
+            expr = String.valueOf(byDeployment.get(env));   // #365: the deployment's env vars win over application*.yml
+            format = "quartz".equals(a.get("entrypoint")) ? Cron.Format.QUARTZ : Cron.Format.SPRING;
+        } else if (env != null && !env.isBlank() && a.get("cronByProfile") instanceof Map<?, ?> byProfile && byProfile.get(env) != null) {
             expr = String.valueOf(byProfile.get(env));
             format = "quartz".equals(a.get("entrypoint")) ? Cron.Format.QUARTZ : Cron.Format.SPRING;
         } else if (a.get("schedule") != null) {
@@ -120,6 +123,10 @@ public final class Schedules {
             return new Schedule(job, null, rate ? every : every + " after the last run ended", null);
         } else {
             return null;
+        }
+        if (expr.contains("${") && (env == null || env.isBlank()) && a.get("cronByDeployment") instanceof Map<?, ?> byDeployment && !byDeployment.isEmpty()) {
+            return new Schedule(job, null, null, "'" + expr + "' is set by the deployment in each environment (" + byDeployment.entrySet()
+                    .stream().map(e -> e.getKey() + ": " + e.getValue()).collect(java.util.stream.Collectors.joining(", ")) + "): ask for one");   // #365
         }
         if (expr.contains("${")) {
             return new Schedule(job, null, null, "'" + expr + "' has a placeholder with no value in the service's config");

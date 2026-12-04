@@ -73,6 +73,37 @@ class CronTest {
         assertThat(Schedules.interval("#{@props.windowMinutes * 60000}", null)).isEqualTo("#{@props.windowMinutes * 60000} (as written)");
     }
 
+    /**
+     * #365: a cron the deployment sets: its env vars (from a ConfigMap) win, then the profiles SPRING_PROFILES_ACTIVE
+     * names (later wins), then the base config and the placeholder's default.
+     */
+    @Test
+    void aCronIsResolvedWithTheDeploymentsEnvVarsAndActiveProfiles() throws IOException {
+        Files.writeString(tmp.resolve("billing.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"billing"}}
+                {"node":{"id":"job:billing:com.example.Jobs#summary","kind":"job","attrs":{"cron":"${billing.summary-cron}","cronConfig":{"billing.summary-cron":{"base":"${SUMMARY_CRON:${billing.summary-default}}"},"billing.summary-default":{"base":"0 0 1 * * *","eu":"0 0 2 * * *","late":"0 0 4 * * *"}}},"evidence":{"file":"Jobs.java","line":9}}}
+                {"node":{"id":"job:billing:com.example.Jobs#plain","kind":"job","attrs":{"cron":"${PLAIN_CRON}"},"evidence":{"file":"Jobs.java","line":14}}}
+                """);
+        Files.writeString(tmp.resolve("billing.helm.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"helm","repo":"billing"}}
+                {"node":{"id":"deployment:billing","kind":"deployment","env":"prod","attrs":{"env":{"SUMMARY_CRON":"0 0 3 * * WED-SAT","PLAIN_CRON":"0 15 6 * * *"}},"evidence":{"file":"helm-values/common.yml","line":3}}}
+                {"node":{"id":"deployment:billing","kind":"deployment","env":"ppe","attrs":{"env":{"SPRING_PROFILES_ACTIVE":"late,eu","PLAIN_CRON":"configmap:other/PLAIN"}},"evidence":{"file":"helm-values/common.yml","line":3}}}
+                {"node":{"id":"deployment:billing","kind":"deployment","env":"dev","attrs":{"env":{}},"evidence":{"file":"helm-values/common.yml","line":3}}}
+                """);
+        KnowledgeBase kb = KnowledgeBase.load(List.of(tmp));
+        assertThat(kb.problems()).isEmpty();
+        LocalDate today = LocalDate.parse("2026-12-04");
+        assertThat(Schedules.runsOn(kb, "2026-12-09", "prod", null, today)).as("the env var the ConfigMap sets")
+                .contains("job:billing:com.example.Jobs#summary  0 0 3 * * WED-SAT", "job:billing:com.example.Jobs#plain  0 15 6 * * *");
+        assertThat(Schedules.runsOn(kb, "2026-12-09", "ppe", null, today)).as("no env var: the last active profile, eu")
+                .contains("job:billing:com.example.Jobs#summary  0 0 2 * * *")
+                .as("a value the facts do not have stays open").contains("'${PLAIN_CRON}' has a placeholder with no value");
+        assertThat(Schedules.runsOn(kb, "2026-12-09", "dev", null, today)).as("no profile active: the base config")
+                .contains("job:billing:com.example.Jobs#summary  0 0 1 * * *");
+        assertThat(Schedules.runsOn(kb, "2026-12-09", null, null, today)).as("no environment asked: each is listed")
+                .contains("is set by the deployment in each environment (dev: 0 0 1 * * *, ppe: 0 0 2 * * *, prod: 0 0 3 * * WED-SAT)");
+    }
+
     @Test
     void whatIsNotUnderstoodSaysWhy() {
         assertThatThrownBy(() -> Cron.parse("0 0 * *", Cron.Format.UNIX)).hasMessageContaining("has 4 fields, a unix cron has 5");

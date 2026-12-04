@@ -375,7 +375,52 @@ public final class JavaExtractor implements Extractor {
             if (!byProfile.isEmpty()) {
                 attrs.putIfAbsent("cronByProfile", byProfile);
             }
+            Map<String, Map<String, String>> config = cronConfig(c);
+            if (!config.isEmpty()) {
+                attrs.put("cronConfig", config);
+            }
         }
+    }
+
+    /**
+     * #365: the configuration keys a cron reads (and the keys their values read, a few levels deep), each with its value
+     * in the base config ({@code base}) and in every profile that sets another: the knowledge base resolves them per
+     * environment with the deployment's env vars and active profiles.
+     */
+    private static final java.util.regex.Pattern PLACEHOLDER_KEY = java.util.regex.Pattern.compile("\\$\\{([^}:${]+)");
+
+    private Map<String, Map<String, String>> cronConfig(String cron) {
+        Map<String, Map<String, String>> out = new TreeMap<>();
+        List<String> profiles = root == null ? List.of() : profiles(root);
+        java.util.Deque<String> texts = new java.util.ArrayDeque<>(List.of(cron));
+        for (int depth = 0; depth < 6 && !texts.isEmpty(); depth++) {
+            java.util.Deque<String> next = new java.util.ArrayDeque<>();
+            for (String text : texts) {
+                java.util.regex.Matcher m = PLACEHOLDER_KEY.matcher(text);   // nested defaults too: ${A:${b.c}}
+                while (m.find()) {
+                    String key = m.group(1).strip();
+                    if (out.containsKey(key)) {
+                        continue;
+                    }
+                    Map<String, String> values = new TreeMap<>();
+                    String base = a.springProperties.get(key);
+                    if (base != null) {
+                        values.put("base", base);
+                    }
+                    for (String profile : profiles) {
+                        String v = profileProperties.computeIfAbsent(profile, x -> dev.logast.SpringProperties.forProfile(root, x)).get(key);
+                        if (v != null && !v.equals(base)) {
+                            values.put(profile, v);
+                        }
+                    }
+                    out.put(key, values);
+                    next.addAll(values.values());
+                }
+            }
+            texts = next;
+        }
+        out.values().removeIf(Map::isEmpty);
+        return out;
     }
 
     /** #242: the configuration as each profile sees it, read once. */

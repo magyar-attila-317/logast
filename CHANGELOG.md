@@ -3,6 +3,16 @@
 What changes in the code logast writes, per release (#294). Rule behaviour, defaults and generated text come first;
 CLI changes after them. Unreleased entries move under the version when it is released (scripts/release.sh checks).
 
+## 0.7.9
+
+- Helm facts read ConfigMaps (#365): a ConfigMap in the render gives its keys as the workload's env vars (`envFrom`
+  with its `prefix`, `configMapKeyRef`; the container's own `env:` wins), instead of only `configmap:<name>`.
+- A `@Scheduled` cron with `${…}` is resolved per environment as the deployment runs it (#365): its env vars (also from
+  a ConfigMap; the key as written or in Spring's relaxed form), then the profiles its `SPRING_PROFILES_ACTIVE` names
+  (later wins), then application.yml and the placeholder's default, also through a key's value
+  (`x.cron: ${X_CRON:0 0 1 * * *}`). The Java facts carry `cronConfig`, the job `cronByDeployment`; `runs_on` and
+  `next_runs` in an environment use it.
+
 ## 0.7.8
 
 - `deploy:` in repos.yaml (#364): `helm: {repo: <member>, path: <chart>}` renders a chart that lives in another fleet

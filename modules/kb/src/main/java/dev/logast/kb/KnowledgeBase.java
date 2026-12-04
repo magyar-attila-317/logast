@@ -101,6 +101,16 @@ public final class KnowledgeBase {
             in.computeIfAbsent(fe.fact().to(), k -> new ArrayList<>()).add(fe);
         }
         ambiguous.addAll(r.getValue());
+        // #365: a job's cron that the deployment's env vars set, per environment
+        Map<String, Node> crons = DeployedEnv.crons(nodes(), r.getKey());
+        if (!crons.isEmpty()) {
+            for (List<Fact<Node>> list : nodes.values()) {
+                list.replaceAll(f -> {
+                    Node n = crons.get(f.fact().id() + "\u0000" + f.fact().env());
+                    return n == null ? f : new Fact<>(n, f.header(), f.file());
+                });
+            }
+        }
         List<Map.Entry<Edge, Fact<Node>>> inferred = new ArrayList<>(Identity.profileRuns(nodes(), r.getKey()));   // #211
         inferred.addAll(Identity.alertWatches(nodes(), out));   // #348: the service an alert's search names
         for (var pr : inferred) {

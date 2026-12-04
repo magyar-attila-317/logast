@@ -121,7 +121,7 @@ topics and `archived` flag; a source that says nothing is left out ([fleet.md](f
 | the service | `service:<spring.application.name, else the folder>` | `application`, `package`, `springBoot`; `has` each entrypoint, `depends-on` each library |
 | an HTTP endpoint | `endpoint:<svc>:<METHOD> <path>` | `method`, `path`, `handler`, `observed` |
 | a listener | `listener:<svc>:<kafka\|rabbit\|jms> <destination>`, other kinds `listener:<svc>:<kind> <label>` | `destination`, `handler`; `consumes` `topic:<name>` (Kafka) or `queue:<name>` |
-| a job | `job:<svc>:<Class.method>` (scheduled, runners, batch steps), `job:<svc>:<class>` (Quartz; `#<name>` per JobDetail when a class has several) | `cron` / `fixedRate` / `fixedDelay` / `zone` as written (placeholders kept), `cronResolved` from the base config, `cronByProfile` where a profile's config resolves it differently (#242) |
+| a job | `job:<svc>:<Class.method>` (scheduled, runners, batch steps), `job:<svc>:<class>` (Quartz; `#<name>` per JobDetail when a class has several) | `cron` / `fixedRate` / `fixedDelay` / `zone` as written (placeholders kept), `cronResolved` from the base config, `cronByProfile` where a profile's config resolves it differently (#242), `cronConfig` the keys the cron reads (also through their values) with their value per source (`base`, each profile) (#365) |
 | an outgoing call | `call:<svc>:<transport> <METHOD> <base><path>` or `call:<svc>:<transport> <topic>` | `client`, `base`, `target`; `calls` from each entrypoint that reaches it (or from the service, `reached: false`), `traceBreaks` when the trace stops there; `publishes` the topic or queue |
 | a bean with a `@Profile`, `@Value` or `@ConfigurationProperties` | `bean:<svc>:<class>` | `profiles`; `active-with` `profile:<svc>:<name>` (`negated` for `!name`); `runs` from each entrypoint that reaches it; `uses-property` `property:<svc>:<key>` (`default`), `<prefix>.*` for configuration properties |
 | a library | `library:<group>:<artifact>` | `version` (from the classpath's jar paths) |
@@ -242,8 +242,10 @@ logast export ~/src/deploy --rendered out/                              # out/<e
 - **Namespaces**: `helm template` leaves them off the objects; each object gets its release's namespace from
   `helmfile list`.
 - **Facts** per environment: `deployment:<name>` (Deployment, StatefulSet, DaemonSet, Job) with `images`, `env` (a
-  value, `configmap:<name>/<key>`, or `secret:<vault>/<object>` for a Key Vault object a SecretProviderClass syncs into
-  a Secret), `envFrom`, `replicas`, `release`, `chart`; `deploys` `image:<repository>` (`tag`); `uses-secret`
+  value, `configmap:<name>/<key>` when the render has no such ConfigMap, or `secret:<vault>/<object>` for a Key Vault
+  object a SecretProviderClass syncs into a Secret), `envFrom`, `replicas`, `release`, `chart`. A ConfigMap in the
+  render gives its keys as env vars (#365): every key for `envFrom` (with its `prefix`), one for `configMapKeyRef`; the
+  container's own `env:` wins; `deploys` `image:<repository>` (`tag`); `uses-secret`
   `secret:<vault>/<object>`. CronJobs are `job:<release>:<name>` with `schedule`, `scheduleFormat: unix` and `zone`, so
   `runs_on` lists them. `k8s-service:<name>` `routes` the workloads it selects, `ingress:<name>` (`hosts`) `routes`
   services. Strimzi `topic:<name>` (`partitions`, `replicas`, `config`; evidence: the values file line that names it)
@@ -484,7 +486,12 @@ and scheduled by the service's own code) is read from the configuration: an entr
 a value naming the job (its class, simple name, bean name, or the entry's key, e.g. `report-job`) and a cron (a key
 containing `cron`, or a value shaped like one) is the job's `cron`, with `cronFrom` naming the key; a profile's
 `application-<profile>.yml` that sets another cron is in `cronByProfile`, and `runs_on`/`next_runs` in that
-environment use it. First, the cron is followed back from the code that schedules the job (#198): a `setCronExpression(x)` or
+environment use it. A deployment of the service decides first (#365), as Spring reads it: the knowledge base resolves a
+`@Scheduled` cron's `${…}` per environment with the workload's env vars (the key as written, or its relaxed form
+`SCHEDULER_SUMMARYCRON` for `scheduler.summary-cron`; from a ConfigMap too), then the profiles its
+`SPRING_PROFILES_ACTIVE` names (later wins; unset: the profile named like the environment), then the base config and
+the placeholder's default, also through a key's value (`x.cron: ${X_CRON:0 0 1 * * *}`). The result is the job's
+`cronByDeployment`. First, the cron is followed back from the code that schedules the job (#198): a `setCronExpression(x)` or
 `cronSchedule(x)` whose job is set beside it (`setJobDetail(bean)` → that bean's `setJobClass(X.class)`, or
 `newJob(X.class)`), with `x` a literal or constant, a `@Value` key, or getters on a `@ConfigurationProperties` object,
 also through a list filtered by a name (`props.getTriggers().stream().filter(t -> t.getName().equals(NAME))` →
