@@ -3,7 +3,7 @@
 What changes in the code logast writes, per release (#294). Rule behaviour, defaults and generated text come first;
 CLI changes after them. Unreleased entries move under the version when it is released (scripts/release.sh checks).
 
-## Unreleased
+## 0.7.10
 
 - Fleet (#367): a member's knowledge base exported by another logast version is exported again, though its commit is
   the same; until now an upgrade kept the old facts (what the new version reads, such as ConfigMaps, needed
