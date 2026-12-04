@@ -85,6 +85,9 @@ final class Fleet implements Callable<Integer> {
     @Option(names = "--service", description = "Named fleet: only this member. With --refresh/--kb its fetch, scan and "
             + "knowledge base (#223: the others' migrations needing its tables still run again); else what `logast scan` printed for it")
     String service;
+    @Option(names = "--report-only", description = "Named fleet: write only the report page (and the overview) from the stored "
+            + "snapshots and knowledge base: nothing fetched, rescanned or exported, also after a logast upgrade")
+    boolean reportOnly;
     @Option(names = "--html", description = "Named fleet: the report page is written by every overview (<fleet folder>/report/fleet.html, or --out); kept for scripts")
     boolean html;
     @Option(names = "--open", description = "Named fleet: open the report page in the browser")
@@ -297,7 +300,12 @@ final class Fleet implements Callable<Integer> {
             Out.warn("fleet: no member " + service + " in " + name + ": " + String.join(", ", NamedFleet.members(dir).keySet()));
             return 2;
         }
-        Map<String, String> stale = refresh ? Map.of() : stale(dir, work(NamedFleet.members(dir)));   // #224
+        if (reportOnly && (refresh || kb)) {
+            Out.warn("fleet: --report-only writes the page from what is stored; it does not go with --refresh or --kb");
+            return 2;
+        }
+        // #382: --report-only: the page from the stored snapshots and knowledge base, nothing rescanned
+        Map<String, String> stale = refresh || reportOnly ? Map.of() : stale(dir, work(NamedFleet.members(dir)));   // #224
         if (log != null) {
             intro(name, dir, repos, stale, log);
         }

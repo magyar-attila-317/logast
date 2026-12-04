@@ -9143,6 +9143,15 @@ abstract class E2eGoldenTest {
                     "class='node server' data-name='postgres:orders-db.example.net:5432'",
                     "class='edge data' data-from='orders' data-to='kafka:kafka-1.example.net:9092,kafka-2.example.net:9092'",
                     "database: orders", "from spring.datasource.url (its configuration)").doesNotContain("<select class=env-pick");
+            // #382: --report-only writes the page from what is stored: nothing rescanned, also after a logast upgrade
+            Path ordersSnapshot = fleetRepo.resolve("services/orders.json");
+            Files.writeString(ordersSnapshot, Files.readString(ordersSnapshot).replaceFirst("\"logast\"\\s*:\\s*\"[^\"]*\"", "\"logast\":\"0.0.1 (older)\""));
+            Files.delete(fleetRepo.resolve("report/fleet.html"));
+            String reportOnly = run(tmp, "fleet", fleetRepo.toString(), "--report-only");
+            assertThat(reportOnly + STDERR).as(reportOnly + STDERR).doesNotContain("rescan");
+            assertThat(Files.readString(fleetRepo.resolve("report/fleet.html"))).contains("<h2>Connections</h2>", "class='node server'");
+            run(tmp, "fleet", fleetRepo.toString(), "--report-only", "--kb");
+            assertThat(STDERR.toString()).as("not with --kb").contains("does not go with --refresh or --kb");
             assertThat(git(fleetRepo, "status", "--porcelain", "--untracked-files=all").lines().map(l -> l.substring(3)).toList())
                     .as("kb/ is committed; its classpath cache is not").contains("kb/orders/repo.jsonl", "kb/mapped/owners.jsonl")
                     .noneMatch(f -> f.contains("kb-classpath"));

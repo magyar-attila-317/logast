@@ -36,6 +36,8 @@ CLI changes after them. Unreleased entries move under the version when it is rel
   vars and secrets; a service a shared chart runs as a Rollout had no deployment in the facts.
 - Connections (#381): every server box is drawn in one last column, right of every service; services get their columns
   from the calls between them only.
+- `logast fleet <name> --report-only` (#382): writes the report page from the stored snapshots and knowledge base,
+  nothing fetched, rescanned or exported (after an upgrade a plain run rescans every member first).
 
 ## 0.7.10
 
