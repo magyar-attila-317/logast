@@ -20,6 +20,28 @@ class FleetConnectionsTest {
     @TempDir
     Path tmp;
 
+    /** #381: a server is drawn right of every service, also when its service starts a chain of calls. */
+    @Test
+    void serversAreRightOfEveryService() {
+        FleetReport.Service a = new FleetReport.Service("a", null, 1, 0, Map.of(), Map.of(), Map.of(), 100, List.of(), List.of(), null,
+                new ServiceSurface(List.of(new ServiceSurface.Call("kafka", null, "t1", null, "KafkaTemplate", "A.send", "A.java", 3, null)), List.of(), List.of(), null));
+        FleetReport.Service b = new FleetReport.Service("b", null, 1, 1, Map.of(), Map.of(), Map.of(), 100, List.of(), List.of(), null,
+                new ServiceSurface(List.of(new ServiceSurface.Call("kafka", null, "t2", null, "KafkaTemplate", "B.send", "B.java", 3, null)),
+                        List.of(new ServiceSurface.Entry("kafka", null, "t1", "t1", "B.on", "B.java", 2, null)), List.of(), null));
+        FleetReport.Service c = new FleetReport.Service("c", null, 1, 1, Map.of(), Map.of(), Map.of(), 100, List.of(), List.of(), null,
+                new ServiceSurface(List.of(), List.of(new ServiceSurface.Entry("kafka", null, "t2", "t2", "C.on", "C.java", 2, null)), List.of(), null));
+        FleetGraph.Connections conns = new FleetGraph.Connections(Map.of("", List.of(new FleetGraph.Connection("a", "postgres:db:5432", "postgres db:5432", "postgres", List.of("database: a")))),
+                Map.of());
+        String html = FleetGraph.svg(List.of("a", "b", "c"), FleetLinks.of(List.of(a, b, c)), conns);
+        java.util.regex.Matcher box = java.util.regex.Pattern.compile("data-name='([^']+)'><title>[^<]*</title><rect x=(\\d+)").matcher(html);
+        Map<String, Integer> x = new java.util.HashMap<>();
+        while (box.find()) {
+            x.put(box.group(1), Integer.parseInt(box.group(2)));
+        }
+        assertThat(x.get("a")).isLessThan(x.get("b"));
+        assertThat(x.get("postgres:db:5432")).as("not in b's column, after c's").isGreaterThan(x.get("c"));
+    }
+
     @Test
     void eachEnvironmentShowsTheServersItsDeploymentsName() throws IOException {
         Path kb = Files.createDirectories(tmp.resolve("kb/finance"));
@@ -55,6 +77,13 @@ class FleetConnectionsTest {
                 "class='node server' data-name='postgres:pg-prod:5432'", ">postgres pg-prod:5432</text>",
                 "class='edge data' data-from='finance' data-to='kafka:k1:9093,k2:9093'", "publishes: prod.report",
                 "No link to or from another service: ledger");
+        // #381: servers in the last column, right of every service
+        java.util.regex.Matcher box = java.util.regex.Pattern.compile("data-name='([^']+)'><title>[^<]*</title><rect x=(\\d+)").matcher(html.substring(0, html.indexOf("data-env='ppe'")));
+        Map<String, Integer> x = new java.util.HashMap<>();
+        while (box.find()) {
+            x.put(box.group(1), Integer.parseInt(box.group(2)));
+        }
+        assertThat(x.get("postgres:pg-prod:5432")).isGreaterThan(x.get("finance")).isEqualTo(x.get("kafka:k1:9093,k2:9093"));
         assertThat(FleetConnections.of(tmp.resolve("none"), List.of(finance))).as("no knowledge base: no servers").isSameAs(FleetGraph.Connections.NONE);
         assertThat(FleetGraph.svg(List.of("finance"), FleetLinks.of(List.of(finance)), FleetGraph.Connections.NONE))
                 .as("no servers, no links").contains("nothing to draw");

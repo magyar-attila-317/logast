@@ -34,6 +34,8 @@ CLI changes after them. Unreleased entries move under the version when it is rel
   `--- # comment` that the split did not see); only the first was read.
 - Helm facts (#380): an Argo `Rollout` is a workload, read as a Deployment is (`workload: Rollout`): its images, env
   vars and secrets; a service a shared chart runs as a Rollout had no deployment in the facts.
+- Connections (#381): every server box is drawn in one last column, right of every service; services get their columns
+  from the calls between them only.
 
 ## 0.7.10
 

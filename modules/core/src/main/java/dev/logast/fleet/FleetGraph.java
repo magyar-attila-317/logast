@@ -274,7 +274,14 @@ public final class FleetGraph {
             linked.add(e.from());
             linked.add(e.to());
         });
-        List<List<String>> cols = order(columns(linked, edges), edges);
+        // #381: services in columns by their calls; servers (#370) all in one last column, right of every service
+        Set<String> services = new TreeSet<>(linked);
+        services.removeAll(labels.keySet());
+        Map<String, Integer> col = new TreeMap<>(columns(services, edges.stream().filter(e -> !DATA.equals(e.match())).toList()));
+        col.keySet().retainAll(services);
+        int last = col.values().stream().mapToInt(Integer::intValue).max().orElse(-1) + 1;
+        labels.keySet().stream().filter(linked::contains).forEach(server -> col.put(server, last));
+        List<List<String>> cols = order(col, edges);
         int rows = cols.stream().mapToInt(List::size).max().orElse(1);
         int longest = linked.stream().mapToInt(n -> labels.getOrDefault(n, n).length()).max().orElse(10);
         int boxW = Math.max(120, Math.min(MAX_BOX_W, longest * CHAR_W + 24));
