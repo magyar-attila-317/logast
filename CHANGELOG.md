@@ -15,6 +15,8 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 - Fleet links over Kafka, RabbitMQ and JMS (#366): a topic or queue named by an env var the deployment sets (often from
   a ConfigMap) is resolved with each service's deployments in the fleet's knowledge base, so producer and listener are
   linked; such a name was dropped before, and `${TOPIC:default}` matched on its default only.
+- `init` and the first `apply`: every vocabulary term logast writes into logast.yml has an empty `aliases: []`, so the
+  place for other words of the term is there to fill in.
 
 ## 0.7.8
 

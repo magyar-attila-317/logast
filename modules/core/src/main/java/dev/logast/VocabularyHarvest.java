@@ -238,7 +238,7 @@ public final class VocabularyHarvest {
         for (Term t : r.terms()) {
             String head = "  " + yamlKey(t.key()) + ":";
             sb.append(head).append(" ".repeat(Math.max(1, width - head.length()))).append("# ").append(counts(t))
-                    .append("\n    mdc: ").append(mdc(t)).append('\n');
+                    .append("\n    aliases: []\n    mdc: ").append(mdc(t)).append('\n');
         }
         if (!r.unused().isEmpty()) {
             sb.append("\n# Identifiers declared in the code that no log or MDC uses yet; remove the \"#\" to add one:\n");

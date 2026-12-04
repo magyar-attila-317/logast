@@ -84,16 +84,22 @@ entrypoints:
 # Delete the keys that are not business terms (technical ones like retryCount).
 vocabulary:
   pledgeId:      # 0 / 32 / 29, 22 files
+    aliases: []
     mdc: { key: pledgeId, sources: { params: [pledgeId] } }
   runCode:       # 1 / 5 / 0, 2 files
+    aliases: []
     mdc: { key: runCode }
   orderId:       # 0 / 3 / 2, 3 files
+    aliases: []
     mdc: { key: orderId, sources: { params: [orderId] } }
   sponsorshipId: # 0 / 2 / 1, 2 files
+    aliases: []
     mdc: { key: sponsorshipId, sources: { params: [sponsorshipId] } }
   tableId:       # 0 / 1 / 1, 2 files
+    aliases: []
     mdc: { key: tableId, sources: { params: [tableId] } }
   batchNumber:   # 0 / 1 / 0, 1 file
+    aliases: []
     mdc: { key: batchNumber }
 
 # ---------------------------------------------------------------------------------------------
