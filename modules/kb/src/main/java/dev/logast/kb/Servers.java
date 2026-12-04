@@ -38,6 +38,8 @@ public final class Servers {
 
     /** #372: the server id of one named in a secret, followed by the service. */
     static final String SECRET = "secret:";
+    /** #376: the server id of one the code connects to whose address no fact gives, followed by the service. */
+    static final String UNKNOWN = "unknown:";
 
     private Servers() {
     }
@@ -54,7 +56,7 @@ public final class Servers {
     public record Use(String service, String repo, String env, String kind, String server, String detail, String key, String via) {
         /** #372: the deployment names the server in a secret: its address is not in the facts. */
         public boolean secret() {
-            return server.startsWith(SECRET);
+            return server.startsWith(SECRET) || server.startsWith(UNKNOWN);
         }
 
         /** The server's id across the fleet: {@code kind:server}. */
@@ -64,6 +66,9 @@ public final class Servers {
 
         /** The server as a box reads it: a Kafka cluster's first broker and how many more. */
         public String label() {
+            if (server.startsWith(UNKNOWN)) {
+                return kind + " (address not known: " + service + ")";
+            }
             if (secret()) {
                 return kind + " (address hidden: " + service + ")";
             }
@@ -94,10 +99,11 @@ public final class Servers {
                     continue;
                 }
                 deployed = true;
-                read(name, f.header().repo(), wn.env(), env, config, bootstrap(svc), DeployedEnv.active(env, wn.env()), wn.id(), out);
+                boolean secretEnv = wn.attrs().get("envFrom") instanceof List<?> from && from.stream().anyMatch(x -> String.valueOf(x).startsWith("k8s-secret:"));
+                read(name, f.header().repo(), wn.env(), env, config, bootstrap(svc), DeployedEnv.active(env, wn.env()), wn.id(), secretEnv, out);
             }
             if (!deployed && (!config.isEmpty() || !bootstrap(svc).isEmpty())) {
-                read(name, f.header().repo(), null, Map.of(), config, bootstrap(svc), List.of(), null, out);
+                read(name, f.header().repo(), null, Map.of(), config, bootstrap(svc), List.of(), null, false, out);
             }
         }
         return List.copyOf(out);
@@ -109,7 +115,7 @@ public final class Servers {
     }
 
     private static void read(String service, String repo, String env, Map<?, ?> vars, Map<?, ?> config, List<String> bootstrap,
-                             List<String> profiles, String via, Set<Use> out) {
+                             List<String> profiles, String via, boolean secretEnv, Set<Use> out) {
         for (String key : DATABASE_KEYS) {
             String url = DeployedEnv.resolve("${" + key + "}", vars, config, profiles);
             if (url != null && url.contains(DeployedEnv.SECRET)) {   // #372: a server no fact may show: one box per service
@@ -133,6 +139,12 @@ public final class Servers {
             if (cluster != null && clusters.add(cluster)) {
                 out.add(new Use(service, repo, env, "kafka", cluster, null, key, via));
             }
+        }
+        if (clusters.isEmpty() && !bootstrap.isEmpty()) {
+            // #376: the code connects to Kafka, but no value of its brokers is known here: from the deployment's secret
+            // (envFrom secretRef), or set where the facts do not reach; still an edge, to a box of its own
+            String key = bootstrap.getFirst().replaceAll("^\\$\\{([^}:]+).*$", "$1") + " (the code's bootstrap.servers)";
+            out.add(new Use(service, repo, env, "kafka", (secretEnv ? SECRET : UNKNOWN) + service, null, key, via));
         }
     }
 

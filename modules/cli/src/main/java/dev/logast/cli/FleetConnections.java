@@ -87,7 +87,8 @@ final class FleetConnections {
                 lines.add("from " + u.key() + (u.via() != null ? " (" + u.via() + (u.env() == null ? "" : ", " + u.env()) + ")" : " (its configuration)"));
                 out.add(new FleetGraph.Connection(member, u.id(), u.label(), u.kind(), lines));
                 Set<String> info = serverInfo.computeIfAbsent(u.id(), k -> new LinkedHashSet<>(List.of(u.label(),
-                        u.secret() ? "its deployment sets the address from a secret, or the value looked like a credential and the facts hid it"
+                        u.server().startsWith("unknown:") ? "the code connects to it, but no deployment value or configuration the facts hold gives its address"
+                                : u.secret() ? "its deployment sets the address from a secret, or the value looked like a credential and the facts hid it"
                                 : (u.kind().equals("kafka") ? "brokers: " : "address: ") + u.server())));
                 info.add((u.env() == null ? "every environment" : u.env()) + ": " + member + (u.detail() != null ? " (" + u.detail() + ")" : ""));
             }

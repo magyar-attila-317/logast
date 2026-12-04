@@ -81,6 +81,22 @@ class ServersTest {
                         "ppe kafka:kafka-eu.example.net:9093 (streams.orders.producer.bootstrapServers (the code's bootstrap.servers))");
     }
 
+    /** #376: brokers the code configures whose value nothing in the facts gives: still an edge, to a box of its own. */
+    @Test
+    void brokersTheCodeConfiguresWithoutAKnownValueAreStillAConnection() throws IOException {
+        Files.writeString(tmp.resolve("hooks.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"hooks"}}
+                {"node":{"id":"service:hooks","kind":"service","attrs":{"kafkaBootstrap":["${streams.order.producer.bootstrapServers}"],"serverConfig":{"streams.order.producer.bootstrapServers":{"base":"${PRODUCER_BROKERS}"}}},"evidence":{"file":"build.gradle"}}}
+                """);
+        Files.writeString(tmp.resolve("hooks.helm.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"helm","repo":"hooks"}}
+                {"node":{"id":"deployment:hooks","kind":"deployment","env":"prod","attrs":{"env":{"OTHER":"x"},"envFrom":["configmap:hooks-config","k8s-secret:hooks-kafka"]},"evidence":{"file":"values-prod.yml"}}}
+                {"node":{"id":"deployment:hooks","kind":"deployment","env":"ppe","attrs":{"env":{"OTHER":"x"}},"evidence":{"file":"values-ppe.yml"}}}
+                """);
+        assertThat(KnowledgeBase.load(List.of(tmp)).servers()).extracting(u -> u.env() + " " + u.label())
+                .containsExactlyInAnyOrder("prod kafka (address hidden: hooks)", "ppe kafka (address not known: hooks)");
+    }
+
     /** #372: a server the deployment names in a secret (or whose value the facts redacted): its own box, not a default. */
     @Test
     void aServerNamedInASecretIsNoAddress() throws IOException {
