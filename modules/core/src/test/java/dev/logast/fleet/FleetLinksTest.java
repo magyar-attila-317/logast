@@ -139,6 +139,22 @@ class FleetLinksTest {
                 .extracting(t -> t.call().target()).containsExactly("audit");
     }
 
+    /** #371: producer and listener name the topic by the same property, whose value is known nowhere: a likely link. */
+    @Test
+    void theSamePropertyWithoutAValueIsALikelyLink() {
+        FleetReport.Service producer = new FleetReport.Service("catalog", null, 1, 0, Map.of(), Map.of(), Map.of(), 100, List.of(), List.of(), null,
+                new ServiceSurface(List.of(new ServiceSurface.Call("kafka", null, "${kafka.clusters.location-command.topic}", null, "KafkaTemplate", "P.send", "P.java", 4, null),
+                        new ServiceSurface.Call("kafka", null, "${kafka.clusters.refresh.topic:}", null, "KafkaTemplate", "P.refresh", "P.java", 8, null)),
+                        List.of(), List.of(), null));
+        FleetReport.Service builder = new FleetReport.Service("builder", null, 1, 2, Map.of(), Map.of(), Map.of(), 100, List.of(), List.of(), null,
+                new ServiceSurface(List.of(), List.of(new ServiceSurface.Entry("kafka", null, "${kafka.clusters.location-command.topic}", "l", "L.on", "L.java", 3, null),
+                        new ServiceSurface.Entry("kafka", null, "${kafka.clusters.other.topic}", "o", "L.other", "L.java", 9, null)), List.of(), null));
+        assertThat(FleetLinks.of(List.of(producer, builder)).trace())
+                .extracting(t -> t.caller() + " -> " + t.callee() + " " + t.match() + ": " + t.note())
+                .as("an empty default names no topic; another property is no link")
+                .containsExactly("catalog -> builder pathOnly: likely: both name kafka.clusters.location-command.topic, its value is not known");
+    }
+
     /** #368: {@code topics = "#{'${…}'.split(',')}"}: one property, several topics, also when the deployment sets it. */
     @Test
     void aSpelSplitOfAPropertyIsSeveralTopics() {

@@ -98,6 +98,12 @@ public final class FleetLinks {
                 all.stream().filter(t -> DIFFERENT_HOST.equals(t.match())).toList());
     }
 
+    /** #371: the property a template names: {@code split(,):${a.b:x}} → {@code a.b}. */
+    static String key(String template) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\$\\{([^}:]+)").matcher(template);
+        return m.find() ? m.group(1) : template;
+    }
+
     /** #366: a service whose topic and queue templates are resolved: one call or entry per name its deployments give. */
     static FleetReport.Service resolved(FleetReport.Service s, List<Map<String, String>> envs) {
         ServiceSurface sf = s.surface();
@@ -131,6 +137,9 @@ public final class FleetLinks {
         }
         if (out.isEmpty()) {
             out.addAll(ServiceSurface.names(target, Map.of()));
+        }
+        if (out.isEmpty()) {
+            out.add(target);   // #371: no value known: the property itself, which meets the same property on the other side
         }
         return List.copyOf(out);
     }
@@ -195,7 +204,11 @@ public final class FleetLinks {
                     continue;
                 }
                 if (!call.kind().equals("http")) {   // every listener of the topic or queue receives the message
-                    hits.forEach((b, entries) -> entries.forEach(e -> out.add(link(a, call, b, e, null, null))));
+                    // #371: both sides name the same property whose value is known nowhere: likely the same topic
+                    boolean property = call.target().contains("${");
+                    hits.forEach((b, entries) -> entries.forEach(e -> out.add(link(a, call, b, e,
+                            property ? "likely: both name " + key(call.target()) + ", its value is not known" : null,
+                            property ? PATH_ONLY : null))));
                 } else {
                     http(a, call, hits, services, out);
                 }

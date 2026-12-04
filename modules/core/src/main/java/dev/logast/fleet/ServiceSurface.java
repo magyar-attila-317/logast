@@ -284,7 +284,7 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
                     .filter(x -> !x.isEmpty()).toList();
         }
         String t = resolve(target, env);
-        return t == null ? List.of() : List.of(t);
+        return t == null || t.isBlank() ? List.of() : List.of(t);   // #371: an empty default names no topic
     }
 
     /**

@@ -372,7 +372,8 @@ public final class FleetGraph {
               URL names this service (its host is the service's name), or it is a message to a topic or queue the service listens to</span></div>
             <div><svg width=44 height=10><line x1=0 y1=5 x2=44 y2=5 class='edge pathOnly'/></svg><span><b>likely</b>: the URL's
               host is not in the code (it comes from config logast could not read), but only this service has an endpoint
-              with that URL path and method</span></div>
+              with that URL path and method; or both sides name a topic by the same property, whose value logast can't
+              see</span></div>
             <div><svg width=44 height=10><line x1=0 y1=5 x2=44 y2=5 class='edge ambiguous'/></svg><span><b>unsure</b>: several
               services have an endpoint with that URL path and the host doesn't decide: an arrow to each</span></div>
             <div><svg width=44 height=10><line x1=0 y1=5 x2=44 y2=5 class='edge confirmed broken'/></svg><span><b>red</b>: on

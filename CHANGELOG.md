@@ -9,6 +9,9 @@ CLI changes after them. Unreleased entries move under the version when it is rel
   the servers the members connect to (databases by host and port, Kafka clusters by brokers), one diagram per
   environment as its deployments set them (a switcher, prod first); the lines say the database and tables, or the
   topics published and consumed. The Java facts' service has `serverConfig`.
+- Fleet links (#371): a producer and a listener that name their topic by the same property, whose value is known
+  nowhere (no application*.yml value, no deployment env var), are a **likely** link (dashed); an empty default
+  (`${topic:}`) names no topic.
 
 ## 0.7.10
 
