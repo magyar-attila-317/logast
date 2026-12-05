@@ -40,6 +40,24 @@ class GapQrTest {
         return out;
     }
 
+    /**
+     * Real phone photos of a screen showing the sample app's two codes (cropped to the codes). The first decodes only at
+     * some smaller sizes (moiré, a slight turn), not at its own size: the decoder tries a ladder of sizes.
+     */
+    @Test
+    void realPhonePhotosOfAScreenDecode() throws IOException, java.net.URISyntaxException {
+        List<String> texts = new ArrayList<>();
+        for (String name : List.of("phone-qr-01.jpg", "phone-qr-02.jpg")) {
+            Path photo = Path.of(GapQrTest.class.getResource("/gap/" + name).toURI());
+            List<String> found = GapQr.decode(photo);
+            assertThat(found).as(name).hasSize(1);
+            texts.addAll(found);
+        }
+        GapQr.Assembled a = GapQr.assemble(texts);
+        assertThat(a.problem()).isNull();
+        assertThat(dev.logast.gap.GapBundle.parse(a.bundle()).field("kind")).isEqualTo("kafka");
+    }
+
     @Test
     void base45IsRfc9285() {
         assertThat(GapQr.base45("AB".getBytes(StandardCharsets.US_ASCII))).isEqualTo("BB8");

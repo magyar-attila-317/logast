@@ -1,6 +1,7 @@
 package dev.logast.cli;
 
 import com.google.zxing.BarcodeFormat;
+import com.google.zxing.Binarizer;
 import com.google.zxing.BinaryBitmap;
 import com.google.zxing.DecodeHintType;
 import com.google.zxing.EncodeHintType;
@@ -11,6 +12,7 @@ import com.google.zxing.ReaderException;
 import com.google.zxing.Result;
 import com.google.zxing.WriterException;
 import com.google.zxing.common.BitMatrix;
+import com.google.zxing.common.GlobalHistogramBinarizer;
 import com.google.zxing.common.HybridBinarizer;
 import com.google.zxing.multi.qrcode.QRCodeMultiReader;
 import com.google.zxing.qrcode.QRCodeReader;
@@ -121,23 +123,35 @@ final class GapQr {
             throw new IOException("not an image this Java reads (PNG, JPEG, GIF, BMP): " + image);
         }
         List<String> out = new ArrayList<>();
-        // a phone photo is large; a smaller copy decodes faster and often better, so try both
-        for (BufferedImage candidate : List.of(img, scaled(img, 1600))) {
-            BinaryBitmap bitmap = new BinaryBitmap(new HybridBinarizer(luminance(candidate)));
-            Map<DecodeHintType, Object> hints = Map.of(DecodeHintType.TRY_HARDER, Boolean.TRUE);
-            try {
-                for (Result r : new QRCodeMultiReader().decodeMultiple(bitmap, hints)) {
-                    out.add(r.getText());
-                }
-            } catch (NotFoundException e) {
-                try {
-                    out.add(new QRCodeReader().decode(bitmap, hints).getText());
-                } catch (ReaderException ignored) {
-                    // not in this copy
-                }
+        // a phone photo of a screen decodes at some sizes and not others (moiré, perspective): try a ladder of sizes,
+        // each with both binarizers, until one gives codes. Real photos (#384) each read only at a few sizes between
+        // 800 and 1900 pixels, not at their own 2016.
+        Map<DecodeHintType, Object> hints = Map.of(DecodeHintType.TRY_HARDER, Boolean.TRUE);
+        for (int max : new int[]{Integer.MAX_VALUE, 1200, 1000, 1400, 1100, 1300, 1600, 900, 1700, 800, 1900, 2400, 700, 600}) {
+            BufferedImage candidate = scaled(img, max);
+            if (max != Integer.MAX_VALUE && candidate == img) {
+                continue;
             }
-            if (!out.isEmpty()) {
-                break;
+            LuminanceSource source = luminance(candidate);
+            for (Binarizer binarizer : List.of(new HybridBinarizer(source), new GlobalHistogramBinarizer(source))) {
+                BinaryBitmap bitmap = new BinaryBitmap(binarizer);
+                try {
+                    for (Result r : new QRCodeMultiReader().decodeMultiple(bitmap, hints)) {
+                        out.add(r.getText());
+                    }
+                } catch (NotFoundException e) {
+                    // none found as several: the single reader below
+                }
+                if (out.isEmpty()) {
+                    try {
+                        out.add(new QRCodeReader().decode(bitmap, hints).getText());
+                    } catch (ReaderException ignored) {
+                        // not at this size
+                    }
+                }
+                if (!out.isEmpty()) {
+                    return out;
+                }
             }
         }
         return out;
@@ -201,7 +215,7 @@ final class GapQr {
         int h = (int) (img.getHeight() * f);
         BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         var g = out.createGraphics();
-        g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
         g.drawImage(img, 0, 0, w, h, null);
         g.dispose();
         return out;
