@@ -525,7 +525,7 @@ logast gap unpack report.md --to /tmp/slice         # on the other side: rebuild
   libraries is named: its code is not in this repo). These are hints for the report, matched partly by name; they never
   become facts. **`--at`** adds a file you know matters.
 - **The bundle** (`report.md`): what was expected and found, where logast looked, a self-check, then the slice: the
-  setup code, `application*.yml`, each environment's deployment env (`deploy/<env>.env`) and the libraries. Names are
+  setup code, two of the files that use the connection (the smallest: they show how), `application*.yml`, each environment's deployment env (`deploy/<env>.env`) and the libraries. Names are
   replaced as `logast shape` replaces them, the same word the same way in code, configuration and env, so a key still
   binds and `${ORDERS_DB_URL}` still finds its env var; a host name is replaced whole, a port and `localhost` stay.
   Read it and `kept-words.txt` before sending; `mapping.txt` (the way back) stays with you. Over 30,000 characters,

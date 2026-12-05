@@ -74,6 +74,19 @@ class GapCmdTest {
                     }
                 }
                 """);
+        Files.writeString(src.resolve("AccrualEntries.java"), """
+                package com.quillon.accrual;
+
+                import org.springframework.jdbc.core.JdbcTemplate;
+
+                class AccrualEntries {
+                    private final JdbcTemplate jdbc;
+
+                    AccrualEntries(JdbcTemplate jdbc) {
+                        this.jdbc = jdbc;
+                    }
+                }
+                """);
         Files.writeString(src.resolve("AccrualLedger.java"), """
                 package com.quillon.accrual;
 
@@ -116,9 +129,10 @@ class GapCmdTest {
         assertThat(text.toLowerCase()).as("no name of the service's own leaves").doesNotContain("quillon", "accrual");
         GapBundle b = GapBundle.parse(text);
         assertThat(b.files().keySet()).as("the setup, the properties it binds, the configuration, the deployment; not the rest")
-                .hasSize(5).contains("src/main/resources/application.yml", "deploy/prod.env", "libraries.txt");
+                .hasSize(6).contains("src/main/resources/application.yml", "deploy/prod.env", "libraries.txt");
         assertThat(b.files().values()).noneMatch(c -> c.contains("unrelated"));
-        assertThat(text).contains("sets up a connection (DataSource, HikariConfig, setJdbcUrl", "binds the configuration", "env var ");
+        assertThat(text).contains("sets up a connection (DataSource, HikariConfig, setJdbcUrl", "binds the configuration", "env var ",
+                "uses one (JdbcTemplate): in the slice as an example");
         assertThat(b.files().get("src/main/resources/application.yml")).as("a local default stays local").contains("//localhost:5432/");
         Matcher placeholder = Pattern.compile("\\$\\{(\\w+):").matcher(b.files().get("src/main/resources/application.yml"));
         assertThat(placeholder.find()).isTrue();

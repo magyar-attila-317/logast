@@ -43,6 +43,7 @@ public final class GapSearch {
     private static final Map<String, Pattern> CONFIG = Map.of(
             "database", Pattern.compile("(?i)jdbc|r2dbc|datasource|hikari|database|\\bdb[._-]?(host|url|name|server)|[._-]db\\b"),
             "kafka", Pattern.compile("(?i)kafka|bootstrap|broker"));
+    private static final int MAX_USING = 2;
     private static final Pattern CONFIG_FILE = Pattern.compile("(application|bootstrap)(-[A-Za-z0-9_-]+)?\\.(ya?ml|properties)");
 
     private GapSearch() {
@@ -106,13 +107,13 @@ public final class GapSearch {
                         signals.add(Signal.in(f.relPath(), line.isEmpty() ? 0 : Integer.parseInt(line.substring(1)), "pointed at"));
                     }, () -> signals.add(Signal.at("--at", "no Java file of the project is {}", file)));
         }
-        int usingFiles = 0;
+        Map<String, Set<String>> using = new LinkedHashMap<>();   // file → the types it uses a connection through
         for (SourceFileInfo f : a.project.files()) {
             if (f.relPath().contains("/test/")) {
                 continue;
             }
             String[] lines = f.text().split("\n", -1);
-            boolean used = false;
+            Set<String> used = new TreeSet<>();
             int first = 0;
             Set<String> tokens = new LinkedHashSet<>();
             for (int i = 0; i < lines.length; i++) {
@@ -125,16 +126,28 @@ public final class GapSearch {
                     tokens.add(m.group().replace("\"", ""));
                     first = first == 0 ? i + 1 : first;
                 }
-                used |= use.matcher(l).find();
+                var u = use.matcher(l);
+                while (u.find()) {
+                    used.add(u.group());
+                }
             }
             if (!tokens.isEmpty() && slice.add(f.relPath())) {
                 signals.add(Signal.in(f.relPath(), first, "sets up a connection (" + String.join(", ", tokens) + ")"));
             }
-            usingFiles += used ? 1 : 0;
+            if (!used.isEmpty() && !slice.contains(f.relPath())) {
+                using.put(f.relPath(), used);
+            }
         }
-        if (usingFiles > 0) {
-            signals.add(Signal.at("code", usingFiles + " file(s) use a connection set up elsewhere ("
-                    + use.pattern().replaceAll("\\\\b|[()]", "").replace("|", ", ") + ")", null));
+        if (!using.isEmpty()) {
+            Set<String> types = new TreeSet<>();
+            using.values().forEach(types::addAll);
+            signals.add(Signal.at("code", using.size() + " file(s) use a connection set up elsewhere (" + String.join(", ", types) + ")", null));
+            // two of them, the smallest, show how: an injected template, a repository, a listener
+            using.keySet().stream().sorted(java.util.Comparator.comparingInt((String r) -> a.project.byRelPath().get(r).text().length()))
+                    .limit(MAX_USING).forEach(r -> {
+                        slice.add(r);
+                        signals.add(Signal.in(r, 0, "uses one (" + String.join(", ", using.get(r)) + "): in the slice as an example"));
+                    });
         }
         // the @ConfigurationProperties types the slice's files name: what binds the keys they read
         for (String rel : List.copyOf(slice)) {
