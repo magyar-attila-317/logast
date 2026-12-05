@@ -541,7 +541,9 @@ logast gap unpack IMG_0412.jpg IMG_0413.jpg         # on the other side: from th
   report.md`, for a bundle edited by hand) writes the bundle compressed as `qr-01.png …`, about 800 bytes of
   compressed text each (a 30,000-character bundle is roughly 8 codes). Open them full screen and photograph each,
   straight on. `unpack` takes the photos (PNG or JPEG; several codes in one photo work too), in any order, says
-  which codes are missing, and then checks the bundle as above.
+  which codes are missing, and then checks the bundle as above. A code that will not decode from a photo (glare, a
+  close shot that bends it): read it with the phone's camera and paste its text (`LG1 …`, one code per line) into a
+  file; `unpack` takes such files next to the photos.
 
 ## update
 

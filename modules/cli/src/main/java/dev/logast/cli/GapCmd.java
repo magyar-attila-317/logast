@@ -396,7 +396,7 @@ final class GapCmd implements Callable<Integer> {
     @Command(name = "unpack", description = "Rebuild a gap bundle's slice (a file, - for standard input, or photos of its QR codes), export it and "
             + "check that it shows the gap")
     static final class Unpack implements Callable<Integer> {
-        @Parameters(arity = "1..*", description = "The bundle: a file, - to read it from standard input, or photos of its QR codes")
+        @Parameters(arity = "1..*", description = "The bundle: a file, - to read it from standard input, photos of its QR codes, or files with the codes' text (LG1 …)")
         List<String> sources;
         @Option(names = "--to", description = "Where to write the slice (default: a new temporary folder)")
         Path to;
@@ -435,17 +435,28 @@ final class GapCmd implements Callable<Integer> {
 
         /** The bundle's text: a file, standard input, or the QR codes in photos (null: said why not). */
         static String read(List<String> sources) throws IOException {
-            if (sources.stream().noneMatch(GapQr::isImage)) {
-                String s = sources.getFirst();
-                return s.equals("-") ? new String(System.in.readAllBytes(), StandardCharsets.UTF_8) : Files.readString(Path.of(s));
-            }
             List<String> texts = new ArrayList<>();
+            String bundle = null;
             for (String s : sources) {
-                List<String> found = GapQr.decode(Path.of(s));
-                if (found.isEmpty()) {
-                    Out.warn("gap unpack: no QR code readable in " + s + ": photograph it again, closer and straight on");
+                if (GapQr.isImage(s)) {
+                    List<String> found = GapQr.decode(Path.of(s));
+                    if (found.isEmpty()) {
+                        Out.warn("gap unpack: no QR code readable in " + s + ": photograph it again, from further away with the 2x "
+                                + "camera, or read it with the phone's camera and paste its text into a file");
+                    }
+                    texts.addAll(found);
+                    continue;
                 }
-                texts.addAll(found);
+                String text = s.equals("-") ? new String(System.in.readAllBytes(), StandardCharsets.UTF_8) : Files.readString(Path.of(s));
+                List<String> parts = GapQr.partLines(text);
+                if (parts.isEmpty()) {
+                    bundle = text;   // the bundle itself
+                } else {
+                    texts.addAll(parts);   // #384: codes a phone read, pasted as text
+                }
+            }
+            if (texts.isEmpty() && bundle != null) {
+                return bundle;
             }
             GapQr.Assembled a = GapQr.assemble(texts);
             if (a.bundle() == null) {

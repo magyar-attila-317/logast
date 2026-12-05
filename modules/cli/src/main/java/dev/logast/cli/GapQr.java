@@ -201,6 +201,22 @@ final class GapQr {
         }
     }
 
+    /**
+     * The codes' texts in pasted text: each line that starts with the magic (a phone's QR reader gives one code's text;
+     * several pasted one per line). Base45 has no line breaks, so a line is a whole code; a trailing line break or
+     * carriage return a paste adds is dropped, a trailing space is data and stays.
+     */
+    static List<String> partLines(String text) {
+        List<String> out = new ArrayList<>();
+        for (String line : text.split("\\r?\\n")) {
+            String l = line.stripLeading();
+            if (PART.matcher(l).matches()) {
+                out.add(l);
+            }
+        }
+        return out;
+    }
+
     static boolean isImage(String name) {
         return name.toLowerCase().matches(".*\\.(png|jpe?g|gif|bmp)$");
     }

@@ -58,6 +58,18 @@ class GapQrTest {
         assertThat(dev.logast.gap.GapBundle.parse(a.bundle()).field("kind")).isEqualTo("kafka");
     }
 
+    /** #384: a code a phone's camera read, pasted as text, joins the codes read from photos. */
+    @Test
+    void codesPastedAsTextJoinThePhotos() throws IOException {
+        List<GapQr.Part> parts = GapQr.parts("x".repeat(100) + new Random(1).ints(3000, 'a', 'z' + 1)
+                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append));
+        assertThat(parts).hasSizeGreaterThan(1);
+        List<String> texts = new ArrayList<>(GapQr.partLines("  " + parts.getFirst().text() + "\r\nsome chat text\n"));
+        assertThat(texts).containsExactly(parts.getFirst().text());
+        parts.stream().skip(1).forEach(p -> texts.add(p.text()));
+        assertThat(GapQr.assemble(texts).problem()).isNull();
+    }
+
     @Test
     void base45IsRfc9285() {
         assertThat(GapQr.base45("AB".getBytes(StandardCharsets.US_ASCII))).isEqualTo("BB8");
