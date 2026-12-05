@@ -53,6 +53,11 @@ public final class KnowledgeBase {
     private KnowledgeBase() {
     }
 
+    /** #383: the links from services to the workloads that run them. */
+    List<Identity.Link> identityLinks() {
+        return List.copyOf(identityLinks);
+    }
+
     /** #370: the servers each service connects to, per environment ({@link Servers}). */
     public List<Servers.Use> servers() {
         return Servers.uses(nodes(), identityLinks);

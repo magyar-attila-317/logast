@@ -56,7 +56,10 @@ public final class ShapeExport {
             // words rules recognise names by: the acting user in audit records
             + "user username principal actor authentication operator initiator performed by "
             // and audit calls (a type or argument named *Audit*, when audit.emitters is empty)
-            + "audit audited auditing auditable").split(" ")));
+            + "audit audited auditing auditable "
+            // #383: what database and broker addresses are made of
+            + "postgresql postgres mysql mariadb sqlserver oracle r2dbc pool hikari datasource bootstrap servers broker brokers "
+            + "ssl sasl plaintext thin www net com org svc cluster namespace localhost docker").split(" ")));
 
     /**
      * Groups and packages of public libraries (#59): their names stay in the export. Everything else on the classpath
@@ -141,36 +144,20 @@ public final class ShapeExport {
         return publicName(name, publicGroups) && (internalPrefix == null || !(name + ".").startsWith(internalPrefix));
     }
 
+    /**
+     * #383: an anonymiser over the whole analysis, ready to map a slice of its files (logast gap): every name is
+     * collected first, so a word gets the same alias in the code, the configuration and the deployments' env.
+     */
+    public static ShapeExport prepared(Analysis a, Collection<String> publicGroups) {
+        ShapeExport s = new ShapeExport();
+        publicGroups.stream().map(String::strip).map(g -> g.endsWith(".") ? g.substring(0, g.length() - 1) : g)
+                .filter(g -> !g.isEmpty()).forEach(s.publicGroups::add);
+        s.prepare(a);
+        return s;
+    }
+
     private Result run(Analysis a, Path out, Path mappingFile) throws IOException {
-        for (ClassInfo c : a.index.classes()) {
-            own.add(c.fqn());
-            String pkg = c.type().getPackageName();
-            if (!pkg.isEmpty()) {
-                ownPackages.add(pkg);
-            }
-        }
-        String app = a.appPackage == null ? "" : a.appPackage;
-        String[] seg = app.split("\\.");
-        internalPrefix = seg.length >= 2 ? seg[0] + "." + seg[1] + "." : null;   // the company's own libraries share it
-        try (InputStream in = ShapeExport.class.getResourceAsStream("/logast-defaults.yaml")) {
-            if (in != null) {
-                Matcher m = LETTERS.matcher(new String(in.readAllBytes(), StandardCharsets.UTF_8));
-                while (m.find()) {
-                    words(m.group()).forEach(w -> generic.add(w.toLowerCase(Locale.ROOT)));
-                }
-            }
-        }
-        vocabulary.addAll(generic);
-        for (SourceFileInfo f : a.project.files()) {
-            collectOwnNames(f.cu());
-        }
-        for (SourceFileInfo f : a.project.files()) {
-            collectProtected(f.cu());
-        }
-        for (String p : protectedNames) {
-            words(p).forEach(w -> generic.add(w.toLowerCase(Locale.ROOT)));
-        }
-        protectedNames.addAll(guessedNames);   // whole names only: their words are not made generic
+        prepare(a);
         deleteDir(out);
         int files = 0;
         for (SourceFileInfo f : a.project.files()) {
@@ -199,11 +186,55 @@ public final class ShapeExport {
                 every word that stayed and is not a generic one. The mapping back (shape-mapping.txt) is NOT in
                 this folder and should stay with you.
                 """);
+        Files.createDirectories(mappingFile.getParent());
+        Files.writeString(mappingFile, mapping());
+        return new Result(out, mappingFile, files, aliases.size());
+    }
+
+    /** The mapping back: alias = original word. It stays with the person; it is never part of an export. */
+    public String mapping() {
         StringBuilder map = new StringBuilder("# alias -> original word (keep this file; it is not part of the export)\n");
         aliases.forEach((word, alias) -> map.append(alias).append(" = ").append(word).append('\n'));
-        Files.createDirectories(mappingFile.getParent());
-        Files.writeString(mappingFile, map.toString());
-        return new Result(out, mappingFile, files, aliases.size());
+        return map.toString();
+    }
+
+    /** Words that stayed as they are and are not generic ones: to read before sending. */
+    public Set<String> kept() {
+        return Collections.unmodifiableSet(kept);
+    }
+
+    private void prepare(Analysis a) {
+        for (ClassInfo c : a.index.classes()) {
+            own.add(c.fqn());
+            String pkg = c.type().getPackageName();
+            if (!pkg.isEmpty()) {
+                ownPackages.add(pkg);
+            }
+        }
+        String app = a.appPackage == null ? "" : a.appPackage;
+        String[] seg = app.split("\\.");
+        internalPrefix = seg.length >= 2 ? seg[0] + "." + seg[1] + "." : null;   // the company's own libraries share it
+        try (InputStream in = ShapeExport.class.getResourceAsStream("/logast-defaults.yaml")) {
+            if (in != null) {
+                Matcher m = LETTERS.matcher(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+                while (m.find()) {
+                    words(m.group()).forEach(w -> generic.add(w.toLowerCase(Locale.ROOT)));
+                }
+            }
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        vocabulary.addAll(generic);
+        for (SourceFileInfo f : a.project.files()) {
+            collectOwnNames(f.cu());
+        }
+        for (SourceFileInfo f : a.project.files()) {
+            collectProtected(f.cu());
+        }
+        for (String p : protectedNames) {
+            words(p).forEach(w -> generic.add(w.toLowerCase(Locale.ROOT)));
+        }
+        protectedNames.addAll(guessedNames);   // whole names only: their words are not made generic
     }
 
     /** Setting names of the policy (records and their nested types): they stay, only vocabulary words are replaced. */
@@ -612,6 +643,86 @@ public final class ShapeExport {
         return sb.toString();
     }
 
+    // ---- #383: a slice for logast gap ----
+
+    /** Java source of the analysed project, mapped as `logast shape` maps it. */
+    public String java(String src) {
+        return mapJava(src);
+    }
+
+    /**
+     * A file's path in the slice: {@code src/main/java} and {@code src/main/resources} stay, the rest is mapped like
+     * the code ({@code application-<profile>.yml} keeps its {@code application-}).
+     */
+    public String path(String rel) {
+        String[] parts = rel.replace('\\', '/').split("/");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < parts.length; i++) {
+            String p = parts[i];
+            int dot = p.lastIndexOf('.');
+            String ext = dot > 0 && i == parts.length - 1 ? p.substring(dot) : "";
+            String base = p.substring(0, p.length() - ext.length());
+            sb.append(i < 3 && List.of("src", "main", "java", "resources", "test").contains(p) ? p : mapIdentifier(base) + ext);
+            sb.append(i < parts.length - 1 ? "/" : "");
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Spring configuration (YAML or properties): comments dropped; keys mapped word by word as the code's names are, so
+     * {@code @ConfigurationProperties} still binds them; values through {@link #value}.
+     */
+    public String config(String text) {
+        StringBuilder sb = new StringBuilder();
+        for (String line : text.split("\n", -1)) {
+            String l = line.replaceAll("\\s+#.*$", "");
+            if (l.strip().startsWith("#") || l.strip().startsWith("!")) {
+                continue;
+            }
+            Matcher m = CONFIG_LINE.matcher(l);
+            if (m.matches()) {
+                sb.append(m.group(1)).append(mapText(m.group(2))).append(m.group(3)).append(value(m.group(4)));
+            } else {
+                sb.append(value(l));
+            }
+            sb.append('\n');
+        }
+        return sb.toString().replaceAll("\n+$", "\n");
+    }
+
+    /** indent, key, separator, value: {@code a.b: x}, {@code a.b=x}, {@code - x} (no key). */
+    private static final Pattern CONFIG_LINE = Pattern.compile("^(\\s*(?:-\\s+)?)([A-Za-z0-9_.\\[\\]-]+)(\\s*[:=]\\s*)(.*)$");
+    private static final Pattern VALUE_TOKEN = Pattern.compile("[A-Za-z0-9]+");
+
+    /**
+     * A configuration or env value: a word of letters is mapped as in the code (so {@code ${ORDERS_BROKERS}} and an env
+     * var ORDERS_BROKERS stay the same name); a token mixing letters and digits (a host name) is replaced whole; a
+     * number (a port) stays; the punctuation of URLs and placeholders stays.
+     */
+    public String value(String v) {
+        Matcher m = VALUE_TOKEN.matcher(v);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            String t = m.group();
+            boolean digits = t.chars().anyMatch(Character::isDigit);
+            boolean letters = t.chars().anyMatch(Character::isLetter);
+            String r = digits && letters ? alias(t.toLowerCase(Locale.ROOT)) : letters ? mapIdentifier(t) : t;
+            m.appendReplacement(sb, Matcher.quoteReplacement(r));
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    /** A free text (an env var's name, a note): mapped word by word. */
+    public String text(String s) {
+        return mapText(s);
+    }
+
+    /** The classpath's libraries as {@code logast shape} lists them: public ones by name, others mapped. */
+    public String libraryList(List<Path> classpath) {
+        return libraries(classpath);
+    }
+
     /**
      * Every library on the classpath, so the export can be analysed with the same one: group:artifact:version from
      * Gradle's cache or a Maven repository (~/.m2), else the jar's file name, listed apart so they are checked before
@@ -645,7 +756,7 @@ public final class ShapeExport {
     }
 
     /** ".../files-2.1/group/artifact/version/hash/x.jar" → group:artifact:version. */
-    static String gradleCoordinate(String s) {
+    public static String gradleCoordinate(String s) {
         int at = s.indexOf("/files-2.1/");
         if (at < 0) {
             return null;
@@ -655,7 +766,7 @@ public final class ShapeExport {
     }
 
     /** ".../repository/org/slf4j/slf4j-api/2.0.17/slf4j-api-2.0.17.jar" → org.slf4j:slf4j-api:2.0.17. */
-    static String mavenCoordinate(String s) {
+    public static String mavenCoordinate(String s) {
         int at = s.indexOf("/repository/");
         if (at < 0 || !s.endsWith(".jar")) {
             return null;

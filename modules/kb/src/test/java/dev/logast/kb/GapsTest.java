@@ -1,0 +1,59 @@
+package dev.logast.kb;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** #383: a service whose facts contradict each other (tables but no database, topics but no broker) is a gap. */
+class GapsTest {
+    @TempDir
+    Path tmp;
+
+    @Test
+    void tablesWithoutADatabaseAndTopicsWithoutABrokerAreGaps() throws IOException {
+        Files.writeString(tmp.resolve("accrual.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"accrual"}}
+                {"node":{"id":"service:accrual","kind":"service","attrs":{"kafkaBootstrap":["${streams.brokers}"]},"evidence":{"file":"build.gradle"}}}
+                {"edge":{"from":"endpoint:accrual:GET /a","kind":"reads","to":"table:public.accrual","provenance":"extracted","evidence":{"file":"A.java","line":3}}}
+                {"edge":{"from":"job:accrual:x","kind":"publishes","to":"topic:accruals","provenance":"extracted","evidence":{"file":"A.java","line":9}}}
+                """);
+        Files.writeString(tmp.resolve("ledger.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"ledger"}}
+                {"node":{"id":"service:ledger","kind":"service","attrs":{"serverConfig":{"spring.datasource.url":{"base":"${DB_URL}"}}},"evidence":{"file":"build.gradle"}}}
+                {"edge":{"from":"endpoint:ledger:GET /l","kind":"writes","to":"table:public.ledger","provenance":"extracted","evidence":{"file":"L.java","line":3}}}
+                """);
+        Files.writeString(tmp.resolve("ledger.helm.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"helm","repo":"ledger"}}
+                {"node":{"id":"deployment:ledger","kind":"deployment","env":"prod","attrs":{"env":{"DB_URL":"jdbc:postgresql://pg.example.net/ledger","LOG_LEVEL":"info"}},"evidence":{"file":"values-prod.yml"}}}
+                """);
+        KnowledgeBase kb = KnowledgeBase.load(List.of(tmp));
+        assertThat(Gaps.of(kb)).extracting(Gaps.Gap::id).containsExactly("database:accrual", "kafka:accrual");
+        assertThat(Gaps.of(kb).getFirst().evidence()).containsExactly("tables: public.accrual");
+        assertThat(Gaps.known(kb, Gaps.KAFKA, "accrual")).as("the broker box whose address is not known")
+                .anySatisfy(k -> assertThat(k).contains("address not known"));
+        assertThat(Gaps.deployedEnv(kb, "ledger")).isEqualTo(Map.of("prod", Map.of("DB_URL", "jdbc:postgresql://pg.example.net/ledger", "LOG_LEVEL", "info")));
+        assertThat(Gaps.known(kb, Gaps.DATABASE, "ledger")).contains("prod: postgres pg.example.net:5432 (from spring.datasource.url)",
+                "configuration key read: spring.datasource.url");
+    }
+
+    @Test
+    void aServerNamedInASecretIsNoGap() throws IOException {
+        Files.writeString(tmp.resolve("vault.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"vault"}}
+                {"node":{"id":"service:vault","kind":"service","attrs":{"serverConfig":{"spring.datasource.url":{"base":"${DB_URL}"}}},"evidence":{"file":"build.gradle"}}}
+                {"edge":{"from":"endpoint:vault:GET /v","kind":"reads","to":"table:public.vault","provenance":"extracted","evidence":{"file":"V.java","line":3}}}
+                """);
+        Files.writeString(tmp.resolve("vault.helm.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"helm","repo":"vault"}}
+                {"node":{"id":"deployment:vault","kind":"deployment","env":"prod","attrs":{"env":{"DB_URL":"secret:vault-db/url"}},"evidence":{"file":"values-prod.yml"}}}
+                """);
+        assertThat(Gaps.of(KnowledgeBase.load(List.of(tmp)))).isEmpty();
+    }
+}

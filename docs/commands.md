@@ -18,6 +18,7 @@ examples. Output samples are illustrations; counts and ids differ per service an
 | `logast fleet tidy <name> [--follow-company] [--service <svc>]` | removes from each joined member's logast.yaml what the fleet's company.yaml already sets (join does the same for one service); own overrides are listed, `--follow-company` removes them too ([fleet.md](fleet.md#the-workflow)) |
 | `logast fleet add <name> <repo…> [--from <file>] [--scan] [--classpath-file <f>]` / `fleet remove <name> <repo\|service>…` | registers repos in a fleet without writing anything into them; their policy is the fleet's company.yaml (under the repo's own logast.yaml if it has one), their scans write to `<fleet>/services/<service>/` ([fleet.md](fleet.md#adding-repos-without-touching-them)) |
 | `logast fleet <name> [--refresh [--threads n]] [--kb [--kb-full] [--kb-threads n] [--flyway]] [--report-only] [--service <svc>] [--html] [--json] [--vocabulary]` | the fleet's overview from the snapshots: members added / joined, scores, open findings, trace breaks, one outcome under several metric names, vocabulary conflicts; `--service` prints one member's findings from its last scan (with `--refresh`/`--kb`: works on that member only); `--vocabulary` writes the fleet's worksheet and company.yaml; `--report-only` writes the page from the stored snapshots and knowledge base, nothing rescanned (also after an upgrade, which otherwise rescans every member) |
+| `logast gap <fleet\|root> [<id> \| --service <svc> --expect database\|kafka] [--at File.java:42] [--note …] [--copy]` / `logast gap unpack <file\|->` | what logast cannot discover: the contradictions in the facts, and an anonymised bundle of the code that matters to paste where logast is worked on ([below](#gap)) |
 | `logast fleet <svc>…` | the earlier form: scans the given services and writes the report; calls whose trace stops between two services; one outcome counted under several metric names |
 | `logast fleet --vocabulary [--central <dir>] <svc>…` | per service, the keys in the code the vocabulary makes aliases (what apply would rename); with `--central`, as if every service extended `<dir>/company.yaml` |
 | `logast schemas [dir] [--check <file>…]` | the JSON schemas of every file you edit by hand, for the IDE ([configuration](configuration.md#in-the-ide-schemas-defaults-and-examples)); `--check` checks files against them |
@@ -499,6 +500,41 @@ that the vocabulary makes aliases, with their places, i.e. what apply would rena
 now) is extended. Without `--central`, each service's own policy counts. For a named fleet, `logast fleet <name>
 --vocabulary` writes the worksheet in the fleet folder from the snapshots, and its members extend the fleet's
 company.yaml by name.
+
+## gap
+
+When logast misses something on a real service (a database line, a Kafka broker, a link), `logast gap` turns it into
+a report that can leave the machine with the code: one block of text, names replaced, checked to still show the miss.
+Nothing is posted anywhere; you read the bundle and paste it (or copy the file) to whoever works on logast.
+
+```bash
+logast gap payments-fleet                           # the contradictions in the fleet's knowledge base
+logast gap payments-fleet database:ledger           # report one: .cache/gap/database-ledger/report.md in the fleet
+logast gap payments-fleet --service ledger --expect database --at LedgerDb.java:42 --copy
+logast gap .                                        # one service, without its deployments
+logast gap unpack report.md --to /tmp/slice         # on the other side: rebuild the slice and check the gap shows
+```
+
+- **Contradictions** need no hint: a service that reads or writes tables but connects to no database server, one that
+  publishes or consumes Kafka topics with no broker address known. Ids are `<kind>:<service>`. A server named in a
+  secret is known to exist and is not a gap.
+- **`--expect database|kafka`** reports a miss the facts do not show (with `--service` in a fleet). logast looks for
+  where the connection could come from: code that sets one up (`DataSource`, `HikariConfig`, `DataSourceBuilder`,
+  `ProducerConfig`, `BOOTSTRAP_SERVERS_CONFIG`, …) and the `@ConfigurationProperties` it binds, configuration keys and
+  deployment env vars that look like an address, drivers and starters on the classpath (one outside the public
+  libraries is named: its code is not in this repo). These are hints for the report, matched partly by name; they never
+  become facts. **`--at`** adds a file you know matters.
+- **The bundle** (`report.md`): what was expected and found, where logast looked, a self-check, then the slice: the
+  setup code, `application*.yml`, each environment's deployment env (`deploy/<env>.env`) and the libraries. Names are
+  replaced as `logast shape` replaces them, the same word the same way in code, configuration and env, so a key still
+  binds and `${ORDERS_DB_URL}` still finds its env var; a host name is replaced whole, a port and `localhost` stay.
+  Read it and `kept-words.txt` before sending; `mapping.txt` (the way back) stays with you. Over 30,000 characters,
+  logast says which files are largest.
+- **Self-check**: the slice is exported on its own with its deployments' env. "reproduces" means it gives no server of
+  that kind either; "does not reproduce" means the slice does give one, so the miss is in what it left out.
+- **`unpack`** reads a bundle (a file, or `-` for standard input), refuses a damaged paste (cut off, changed: a checksum
+  covers the files; line ends and trailing spaces do not count), writes the slice, finds its libraries in the local
+  Gradle and Maven caches, and runs the same check: exit 0 when the gap shows, 1 when it does not.
 
 ## update
 
