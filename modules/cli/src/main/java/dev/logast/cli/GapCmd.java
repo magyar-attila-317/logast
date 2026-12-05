@@ -155,9 +155,20 @@ final class GapCmd implements Callable<Integer> {
                     + (scope.fleet() != null ? " --service <name>" : ""));
             return 0;
         }
+        Gaps.Unlinked unlinked = scope.fleet() != null ? Gaps.unlinked(scope.kb()) : new Gaps.Unlinked(List.of(), List.of());
         for (Gaps.Gap g : gaps) {
-            System.out.println(g.id() + "  " + g.summary());
+            System.out.println(g.id() + "  " + g.summary()
+                    + (unlinked.services().contains(g.service()) ? " (no deployment is linked to it)" : ""));
             g.evidence().forEach(e -> System.out.println("    " + e));
+        }
+        List<String> gapServices = gaps.stream().map(Gaps.Gap::service).filter(unlinked.services()::contains).distinct().toList();
+        if (!gapServices.isEmpty() && !unlinked.workloads().isEmpty()) {
+            System.out.println();
+            System.out.println("no deployment is linked to " + gapServices.size() + " of them, so their deployment env is unknown; "
+                    + "deployments no service is linked to:");
+            System.out.println("    " + String.join(", ", unlinked.workloads()));
+            System.out.println("when one of these runs a service, say so in kb/knowledge.yml (services: {\"" + gapServices.getFirst()
+                    + "\": [<deployment>]}) and run logast gap " + target + " again");
         }
         System.out.println();
         System.out.println("report one: logast gap " + target + " <id>   (writes an anonymised bundle to review and paste)");

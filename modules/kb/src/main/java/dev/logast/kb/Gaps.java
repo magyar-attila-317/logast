@@ -114,6 +114,41 @@ public final class Gaps {
         return out;
     }
 
+    /**
+     * The services no deployment is linked to (neither by an identity link nor in their own repo), so their deployment
+     * env is unknown, and the workloads no service is linked to: the two sides of a {@code knowledge.yml}
+     * {@code services:} alias a person can write.
+     */
+    public record Unlinked(List<String> services, List<String> workloads) {
+    }
+
+    public static Unlinked unlinked(KnowledgeBase kb) {
+        Set<String> linkedServices = new TreeSet<>();
+        Set<String> linkedWorkloads = new TreeSet<>();
+        kb.identityLinks().forEach(l -> {
+            linkedServices.add(l.service().substring("service:".length()));
+            linkedWorkloads.add(l.workload());
+        });
+        Map<String, String> services = services(kb);
+        Set<String> serviceRepos = new TreeSet<>(services.values());
+        Set<String> reposWithDeployments = new TreeSet<>();
+        Set<String> workloads = new TreeSet<>();
+        for (KnowledgeBase.Fact<Node> f : kb.nodes()) {
+            Node n = f.fact();
+            if (!n.kind().equals("deployment") || f.header() == null) {
+                continue;
+            }
+            reposWithDeployments.add(f.header().repo());
+            if (!linkedWorkloads.contains(n.id()) && !serviceRepos.contains(f.header().repo())) {
+                workloads.add(n.id().substring(n.id().lastIndexOf(':') + 1));
+            }
+        }
+        List<String> unlinkedServices = services.entrySet().stream()
+                .filter(e -> !linkedServices.contains(e.getKey()) && !reposWithDeployments.contains(e.getValue()))
+                .map(Map.Entry::getKey).sorted().toList();
+        return new Unlinked(unlinkedServices, List.copyOf(workloads));
+    }
+
     /** The services of the knowledge base, each with its repo. */
     public static Map<String, String> services(KnowledgeBase kb) {
         Map<String, String> out = new LinkedHashMap<>();

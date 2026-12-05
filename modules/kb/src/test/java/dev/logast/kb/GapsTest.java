@@ -43,6 +43,36 @@ class GapsTest {
                 "configuration key read: spring.datasource.url");
     }
 
+    /** A service named apart from the workload that runs it: both sides listed, for a knowledge.yml alias. */
+    @Test
+    void unlinkedServicesAndWorkloadsAreListed() throws IOException {
+        Files.writeString(tmp.resolve("coupons.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"coupons"}}
+                {"node":{"id":"service:Coupon Service","kind":"service","attrs":{},"evidence":{"file":"build.gradle"}}}
+                {"edge":{"from":"endpoint:Coupon Service:GET /c","kind":"reads","to":"table:public.coupon","provenance":"extracted","evidence":{"file":"C.java","line":3}}}
+                """);
+        Files.writeString(tmp.resolve("ledger.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"ledger"}}
+                {"node":{"id":"service:ledger","kind":"service","attrs":{},"evidence":{"file":"build.gradle"}}}
+                """);
+        Files.writeString(tmp.resolve("deploy.helm.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"helm","repo":"deploy"}}
+                {"node":{"id":"deployment:cpn-svc","kind":"deployment","env":"prod","attrs":{"env":{"LOG_LEVEL":"info"}},"evidence":{"file":"values-prod.yml"}}}
+                {"node":{"id":"deployment:ledger","kind":"deployment","env":"prod","attrs":{"env":{"LOG_LEVEL":"info"}},"evidence":{"file":"values-prod.yml"}}}
+                """);
+        Gaps.Unlinked u = Gaps.unlinked(KnowledgeBase.load(List.of(tmp)));
+        assertThat(u.services()).containsExactly("Coupon Service");
+        assertThat(u.workloads()).as("ledger is linked by its name").containsExactly("cpn-svc");
+
+        Files.writeString(tmp.resolve("knowledge.yml"), """
+                services:
+                  "Coupon Service": [cpn-svc]
+                """);
+        Gaps.Unlinked after = Gaps.unlinked(KnowledgeBase.load(List.of(tmp)));
+        assertThat(after.services()).isEmpty();
+        assertThat(after.workloads()).isEmpty();
+    }
+
     @Test
     void aServerNamedInASecretIsNoGap() throws IOException {
         Files.writeString(tmp.resolve("vault.java.jsonl"), """
