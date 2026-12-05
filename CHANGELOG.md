@@ -38,6 +38,8 @@ CLI changes after them. Unreleased entries move under the version when it is rel
   from the calls between them only.
 - `logast fleet <name> --report-only` (#382): writes the report page from the stored snapshots and knowledge base,
   nothing fetched, rescanned or exported (after an upgrade a plain run rescans every member first).
+- `logast gap --qr` (#384): the bundle as QR codes to photograph, and `logast gap unpack <photos>` reads them back
+  (compressed, Base45; parts in any order; missing ones named). For a machine that cannot paste text anywhere.
 - `logast gap` (#383): reports what logast cannot discover. `logast gap <fleet>` lists the contradictions in the
   facts (tables but no database server, Kafka topics but no broker); `logast gap <fleet> <id>`, or `--service s
   --expect database|kafka [--at File.java:42]`, writes one anonymised bundle of text (`report.md`) with where logast

@@ -1,0 +1,75 @@
+package dev.logast.cli;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import javax.imageio.ImageIO;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** #384: a gap bundle as QR codes, read back from photos of them. */
+class GapQrTest {
+    @TempDir
+    Path tmp;
+
+    /** A code as a phone sees it: smaller, slightly turned, on a grey screen, JPEG. */
+    static Path photo(Path code, Path out) throws IOException {
+        BufferedImage img = ImageIO.read(code.toFile());
+        int size = (int) (img.getWidth() * 1.6);
+        BufferedImage p = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = p.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.setColor(new Color(90, 90, 95));
+        g.fillRect(0, 0, size, size);
+        g.rotate(Math.toRadians(4), size / 2.0, size / 2.0);
+        int w = (int) (img.getWidth() * 0.9);
+        g.drawImage(img, (size - w) / 2, (size - w) / 2, w, w, null);
+        g.dispose();
+        ImageIO.write(p, "jpg", out.toFile());
+        return out;
+    }
+
+    @Test
+    void base45IsRfc9285() {
+        assertThat(GapQr.base45("AB".getBytes(StandardCharsets.US_ASCII))).isEqualTo("BB8");
+        assertThat(GapQr.base45("Hello!!".getBytes(StandardCharsets.US_ASCII))).isEqualTo("%69 VD92EX0");
+        assertThat(GapQr.base45("base-45".getBytes(StandardCharsets.US_ASCII))).isEqualTo("UJCLQE7W581");
+        assertThat(new String(GapQr.unbase45("QED8WEX0"), StandardCharsets.US_ASCII)).isEqualTo("ietf!");
+    }
+
+    @Test
+    void aLargeBundleTravelsAsSeveralPhotosInAnyOrder() throws IOException {
+        // text that compresses badly, so it needs several codes
+        Random r = new Random(383);
+        StringBuilder sb = new StringBuilder("# a bundle\n");
+        while (sb.length() < 6000) {
+            sb.append(Long.toString(r.nextLong(), 36)).append(r.nextInt(7) == 0 ? "\n" : " ");
+        }
+        String bundle = sb.toString();
+        List<Path> codes = GapQr.write(bundle, Files.createDirectories(tmp.resolve("codes")));
+        assertThat(codes).hasSizeGreaterThan(2);
+
+        List<String> texts = new ArrayList<>();
+        for (int i = codes.size() - 1; i >= 0; i--) {
+            texts.addAll(GapQr.decode(photo(codes.get(i), tmp.resolve("photo-" + i + ".jpg"))));
+        }
+        texts.add(texts.getFirst());   // one photographed twice
+        assertThat(GapQr.assemble(texts).bundle()).isEqualTo(bundle);
+
+        GapQr.Assembled partial = GapQr.assemble(texts.subList(1, texts.size() - 1));
+        assertThat(partial.bundle()).isNull();
+        assertThat(partial.problem()).contains("missing: qr-" + String.format("%02d", codes.size()));
+        assertThat(GapQr.assemble(List.of("something else")).problem()).contains("no logast QR code");
+    }
+}

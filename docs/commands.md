@@ -513,6 +513,8 @@ logast gap payments-fleet database:ledger           # report one: .cache/gap/dat
 logast gap payments-fleet --service ledger --expect database --at LedgerDb.java:42 --copy
 logast gap .                                        # one service, without its deployments
 logast gap unpack report.md --to /tmp/slice         # on the other side: rebuild the slice and check the gap shows
+logast gap payments-fleet database:ledger --qr      # also as QR codes (qr-01.png …) to photograph
+logast gap unpack IMG_0412.jpg IMG_0413.jpg         # on the other side: from the photos, in any order
 ```
 
 - **Contradictions** need no hint: a service that reads or writes tables but connects to no database server, one that
@@ -535,6 +537,11 @@ logast gap unpack report.md --to /tmp/slice         # on the other side: rebuild
 - **`unpack`** reads a bundle (a file, or `-` for standard input), refuses a damaged paste (cut off, changed: a checksum
   covers the files; line ends and trailing spaces do not count), writes the slice, finds its libraries in the local
   Gradle and Maven caches, and runs the same check: exit 0 when the gap shows, 1 when it does not.
+- **QR codes** (#384), for a machine whose screen only a phone camera can carry away: `--qr` (or `logast gap qr
+  report.md`, for a bundle edited by hand) writes the bundle compressed as `qr-01.png …`, about 800 bytes of
+  compressed text each (a 30,000-character bundle is roughly 8 codes). Open them full screen and photograph each,
+  straight on. `unpack` takes the photos (PNG or JPEG; several codes in one photo work too), in any order, says
+  which codes are missing, and then checks the bundle as above.
 
 ## update
 

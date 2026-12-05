@@ -1,0 +1,300 @@
+package dev.logast.cli;
+
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.BinaryBitmap;
+import com.google.zxing.DecodeHintType;
+import com.google.zxing.EncodeHintType;
+import com.google.zxing.LuminanceSource;
+import com.google.zxing.NotFoundException;
+import com.google.zxing.RGBLuminanceSource;
+import com.google.zxing.ReaderException;
+import com.google.zxing.Result;
+import com.google.zxing.WriterException;
+import com.google.zxing.common.BitMatrix;
+import com.google.zxing.common.HybridBinarizer;
+import com.google.zxing.multi.qrcode.QRCodeMultiReader;
+import com.google.zxing.qrcode.QRCodeReader;
+import com.google.zxing.qrcode.QRCodeWriter;
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.DataFormatException;
+import java.util.zip.Deflater;
+import java.util.zip.Inflater;
+
+/**
+ * #384: a gap bundle as QR codes, for a machine whose screen only a phone camera can carry away. The bundle is deflated
+ * and written in Base45, which is exactly the QR alphanumeric alphabet (5.5 bits a character), then cut into parts:
+ * {@code LG1 <id> <i>/<n> <data>}, one per image. Unpacking takes photos, decodes every code in them, and puts the
+ * parts of one bundle back together by id and index.
+ */
+final class GapQr {
+    static final String MAGIC = "LG1";
+    /** Base45 characters a code carries: about 800 bytes of deflated text, a code a phone photographs from a screen. */
+    static final int PART_CHARS = 1200;
+    private static final int MODULE_PX = 8;
+    private static final String B45 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+    private static final Pattern PART = Pattern.compile("^" + MAGIC + " ([0-9A-F]{4}) (\\d+)/(\\d+) (.*)$", Pattern.DOTALL);
+
+    static {
+        // images only, no window: on macOS AWT would otherwise put an icon in the Dock
+        System.setProperty("java.awt.headless", "true");
+    }
+
+    private GapQr() {
+    }
+
+    /** One QR code's text. */
+    record Part(String id, int index, int count, String data) {
+        String text() {
+            return MAGIC + " " + id + " " + index + "/" + count + " " + data;
+        }
+    }
+
+    /** The bundle's parts, in order. */
+    static List<Part> parts(String bundle) {
+        String data = base45(deflate(bundle.getBytes(StandardCharsets.UTF_8)));
+        String id = id(data);
+        int n = Math.max(1, (data.length() + PART_CHARS - 1) / PART_CHARS);
+        List<Part> out = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            out.add(new Part(id, i + 1, n, data.substring(i * PART_CHARS, Math.min(data.length(), (i + 1) * PART_CHARS))));
+        }
+        return out;
+    }
+
+    /** Writes {@code qr-01.png …} into the folder (removing older ones); returns the files. */
+    static List<Path> write(String bundle, Path dir) throws IOException {
+        try (var old = Files.list(dir)) {
+            for (Path p : old.filter(p -> p.getFileName().toString().matches("qr-\\d+\\.png")).toList()) {
+                Files.delete(p);
+            }
+        }
+        List<Path> out = new ArrayList<>();
+        for (Part p : parts(bundle)) {
+            Path file = dir.resolve(String.format("qr-%02d.png", p.index()));
+            ImageIO.write(image(p.text()), "png", file.toFile());
+            out.add(file);
+        }
+        return out;
+    }
+
+    static BufferedImage image(String text) {
+        BitMatrix m;
+        try {
+            m = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0,
+                    Map.of(EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.M, EncodeHintType.MARGIN, 4));
+        } catch (WriterException e) {
+            throw new IllegalStateException("gap: cannot encode a QR code: " + e.getMessage(), e);
+        }
+        int w = m.getWidth() * MODULE_PX;
+        int h = m.getHeight() * MODULE_PX;
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_BYTE_BINARY);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                img.setRGB(x, y, m.get(x / MODULE_PX, y / MODULE_PX) ? 0xFF000000 : 0xFFFFFFFF);
+            }
+        }
+        return img;
+    }
+
+    /** The codes' texts found in an image (none: an empty list). */
+    static List<String> decode(Path image) throws IOException {
+        BufferedImage img = ImageIO.read(image.toFile());
+        if (img == null) {
+            throw new IOException("not an image this Java reads (PNG, JPEG, GIF, BMP): " + image);
+        }
+        List<String> out = new ArrayList<>();
+        // a phone photo is large; a smaller copy decodes faster and often better, so try both
+        for (BufferedImage candidate : List.of(img, scaled(img, 1600))) {
+            BinaryBitmap bitmap = new BinaryBitmap(new HybridBinarizer(luminance(candidate)));
+            Map<DecodeHintType, Object> hints = Map.of(DecodeHintType.TRY_HARDER, Boolean.TRUE);
+            try {
+                for (Result r : new QRCodeMultiReader().decodeMultiple(bitmap, hints)) {
+                    out.add(r.getText());
+                }
+            } catch (NotFoundException e) {
+                try {
+                    out.add(new QRCodeReader().decode(bitmap, hints).getText());
+                } catch (ReaderException ignored) {
+                    // not in this copy
+                }
+            }
+            if (!out.isEmpty()) {
+                break;
+            }
+        }
+        return out;
+    }
+
+    /** What decoding the images gave: the bundle, or why not. */
+    record Assembled(String bundle, String problem) {
+    }
+
+    /** The bundle from the codes' texts: one bundle's parts, all of them, in any order and repeated. */
+    static Assembled assemble(List<String> texts) {
+        Map<String, Map<Integer, Part>> byId = new LinkedHashMap<>();
+        for (String t : texts) {
+            Matcher m = PART.matcher(t);
+            if (m.matches()) {
+                Part p = new Part(m.group(1), Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)), m.group(4));
+                byId.computeIfAbsent(p.id(), k -> new TreeMap<>()).put(p.index(), p);
+            }
+        }
+        if (byId.isEmpty()) {
+            return new Assembled(null, "no logast QR code found in the images");
+        }
+        if (byId.size() > 1) {
+            return new Assembled(null, "the images hold parts of " + byId.size() + " bundles (" + String.join(", ", byId.keySet())
+                    + "): unpack one at a time");
+        }
+        Map<Integer, Part> parts = byId.values().iterator().next();
+        int n = parts.values().iterator().next().count();
+        List<Integer> missing = new ArrayList<>();
+        StringBuilder data = new StringBuilder();
+        for (int i = 1; i <= n; i++) {
+            Part p = parts.get(i);
+            if (p == null) {
+                missing.add(i);
+            } else {
+                data.append(p.data());
+            }
+        }
+        if (!missing.isEmpty()) {
+            return new Assembled(null, "found " + (n - missing.size()) + " of " + n + " codes; missing: "
+                    + String.join(", ", missing.stream().map(i -> String.format("qr-%02d", i)).toList()));
+        }
+        try {
+            return new Assembled(new String(inflate(unbase45(data.toString())), StandardCharsets.UTF_8), null);
+        } catch (IllegalArgumentException | DataFormatException e) {
+            return new Assembled(null, "the codes do not decode to a bundle: " + e.getMessage());
+        }
+    }
+
+    static boolean isImage(String name) {
+        return name.toLowerCase().matches(".*\\.(png|jpe?g|gif|bmp)$");
+    }
+
+    private static BufferedImage scaled(BufferedImage img, int max) {
+        int big = Math.max(img.getWidth(), img.getHeight());
+        if (big <= max) {
+            return img;
+        }
+        double f = (double) max / big;
+        int w = (int) (img.getWidth() * f);
+        int h = (int) (img.getHeight() * f);
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        var g = out.createGraphics();
+        g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.drawImage(img, 0, 0, w, h, null);
+        g.dispose();
+        return out;
+    }
+
+    private static LuminanceSource luminance(BufferedImage img) {
+        int[] px = img.getRGB(0, 0, img.getWidth(), img.getHeight(), null, 0, img.getWidth());
+        return new RGBLuminanceSource(img.getWidth(), img.getHeight(), px);
+    }
+
+    private static String id(String data) {
+        try {
+            byte[] d = MessageDigest.getInstance("SHA-256").digest(data.getBytes(StandardCharsets.US_ASCII));
+            return HexFormat.of().withUpperCase().formatHex(d, 0, 2);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    static byte[] deflate(byte[] in) {
+        Deflater d = new Deflater(Deflater.BEST_COMPRESSION);
+        d.setInput(in);
+        d.finish();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        while (!d.finished()) {
+            out.write(buf, 0, d.deflate(buf));
+        }
+        d.end();
+        return out.toByteArray();
+    }
+
+    static byte[] inflate(byte[] in) throws DataFormatException {
+        Inflater i = new Inflater();
+        i.setInput(in);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        while (!i.finished()) {
+            int n = i.inflate(buf);
+            if (n == 0 && (i.needsInput() || i.needsDictionary())) {
+                throw new DataFormatException("the data ends early");
+            }
+            out.write(buf, 0, n);
+        }
+        i.end();
+        return out.toByteArray();
+    }
+
+    /** RFC 9285: two bytes as three characters, a last single byte as two. */
+    static String base45(byte[] in) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i + 1 < in.length; i += 2) {
+            int v = (in[i] & 0xFF) * 256 + (in[i + 1] & 0xFF);
+            sb.append(B45.charAt(v % 45)).append(B45.charAt(v / 45 % 45)).append(B45.charAt(v / 2025));
+        }
+        if (in.length % 2 == 1) {
+            int v = in[in.length - 1] & 0xFF;
+            sb.append(B45.charAt(v % 45)).append(B45.charAt(v / 45));
+        }
+        return sb.toString();
+    }
+
+    static byte[] unbase45(String s) {
+        if (s.length() % 3 == 1) {
+            throw new IllegalArgumentException("Base45 of a length no encoding gives");
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        for (int i = 0; i < s.length(); i += 3) {
+            int a = digit(s.charAt(i));
+            int b = digit(s.charAt(i + 1));
+            if (i + 2 < s.length()) {
+                int v = a + b * 45 + digit(s.charAt(i + 2)) * 2025;
+                if (v > 0xFFFF) {
+                    throw new IllegalArgumentException("Base45 out of range");
+                }
+                out.write(v >> 8);
+                out.write(v & 0xFF);
+            } else {
+                int v = a + b * 45;
+                if (v > 0xFF) {
+                    throw new IllegalArgumentException("Base45 out of range");
+                }
+                out.write(v);
+            }
+        }
+        return out.toByteArray();
+    }
+
+    private static int digit(char c) {
+        int d = B45.indexOf(c);
+        if (d < 0) {
+            throw new IllegalArgumentException("not a Base45 character: '" + c + "'");
+        }
+        return d;
+    }
+}

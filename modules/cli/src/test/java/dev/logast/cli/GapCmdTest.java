@@ -11,6 +11,9 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -154,6 +157,26 @@ class GapCmdTest {
 
         Files.writeString(tmp.resolve("damaged.md"), text.replace("5432", "5433"));
         assertThat(run("gap", "unpack", tmp.resolve("damaged.md").toString()).exit()).isEqualTo(2);
+
+        // #384: the same bundle as QR codes, carried as phone photos of the screen
+        Run qr = run("gap", fleet.toString(), "database:accrual-service", "--qr");
+        assertThat(qr.exit()).as(qr.out()).isZero();
+        assertThat(qr.out()).contains("QR code(s)");
+        List<String> args = new ArrayList<>(List.of("gap", "unpack"));
+        try (var files = Files.list(file.getParent())) {
+            // photographed last code first
+            for (Path code : files.filter(p -> p.getFileName().toString().matches("qr-\\d+\\.png")).sorted(Comparator.reverseOrder()).toList()) {
+                args.add(GapQrTest.photo(code, tmp.resolve(code.getFileName() + ".jpg")).toString());
+            }
+        }
+        assertThat(args).as("the bundle needs several codes").hasSizeGreaterThan(3);
+        args.addAll(List.of("--to", tmp.resolve("slice-qr").toString()));
+        Run fromPhoto = run(args.toArray(String[]::new));
+        assertThat(fromPhoto.exit()).as(fromPhoto.out()).isZero();
+        assertThat(fromPhoto.out()).contains("it shows the gap");
+        Files.copy(file.resolveSibling("qr-01.png"), tmp.resolve("only-first.png"));
+        Run partial = run("gap", "unpack", tmp.resolve("only-first.png").toString());
+        assertThat(partial.exit()).isEqualTo(2);
     }
 
     /** The anonymised slice still says what logast reads: a Spring datasource URL from the deployment resolves to a server. */

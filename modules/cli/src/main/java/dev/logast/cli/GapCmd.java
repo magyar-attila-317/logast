@@ -47,7 +47,7 @@ import java.util.stream.Stream;
 @Command(name = "gap", description = "Report what logast cannot discover: list the contradictions in a fleet's facts "
         + "(a service that uses tables but connects to no database, Kafka topics but no broker); with an id, or "
         + "--expect, write an anonymised bundle of the code that matters, to paste where logast is worked on",
-        subcommands = {GapCmd.Unpack.class})
+        subcommands = {GapCmd.Unpack.class, GapCmd.Qr.class})
 final class GapCmd implements Callable<Integer> {
     static final int MAX_CHARS = 30_000;
 
@@ -65,6 +65,8 @@ final class GapCmd implements Callable<Integer> {
     String note;
     @Option(names = "--copy", description = "Also put the bundle on the clipboard")
     boolean copy;
+    @Option(names = "--qr", description = "Also write the bundle as QR codes (qr-01.png …) to photograph; unpack reads the photos")
+    boolean qr;
     @Option(names = "--public-group", split = ",", description = "A library group/package whose names may stay (as `logast shape`)")
     List<String> publicGroups = new ArrayList<>();
     @Option(names = "--classpath-file", description = "The service's classpath file (default: its .logast/classpath*.txt, else the fleet's cache)")
@@ -238,10 +240,18 @@ final class GapCmd implements Callable<Integer> {
                     + "); the largest files: " + largest(files) + ". Leave some out by deleting their blocks: unpack then "
                     + "says the checksum does not match, which is expected after that edit");
         }
+        if (qr) {
+            printQr(GapQr.write(bundle, dir));
+        }
         if (copy) {
             System.out.println(copyToClipboard(bundle) ? "copied to the clipboard" : "no clipboard tool found (pbcopy, wl-copy, xclip, xsel, clip): copy the file");
         }
         return 0;
+    }
+
+    static void printQr(List<Path> codes) {
+        System.out.println("wrote " + codes.size() + " QR code(s): " + codes.getFirst().getParent().resolve("qr-*.png")
+                + "; photograph each one full screen (any order); `logast gap unpack <photos>` reads them");
     }
 
     /** A fleet member's code: the folder it joined from, else its clone of repos.yaml; the service's own root in it. */
@@ -364,17 +374,39 @@ final class GapCmd implements Callable<Integer> {
         }
     }
 
-    @Command(name = "unpack", description = "Rebuild a gap bundle's slice (a file, or - for standard input), export it and "
+    @Command(name = "qr", description = "Write a bundle (a report.md, also one edited by hand) as QR codes next to it, to photograph")
+    static final class Qr implements Callable<Integer> {
+        @Parameters(index = "0", description = "The bundle file")
+        Path file;
+
+        @Override
+        public Integer call() throws IOException {
+            String text = Files.readString(file);
+            try {
+                GapBundle.parse(text);
+            } catch (GapBundle.Damaged e) {
+                Out.warn("gap qr: " + e.getMessage() + " (encoded anyway: unpack will say the same)");
+            }
+            Path dir = file.toAbsolutePath().getParent();
+            printQr(GapQr.write(text, dir));
+            return 0;
+        }
+    }
+
+    @Command(name = "unpack", description = "Rebuild a gap bundle's slice (a file, - for standard input, or photos of its QR codes), export it and "
             + "check that it shows the gap")
     static final class Unpack implements Callable<Integer> {
-        @Parameters(index = "0", description = "The bundle: a file, or - to read it from standard input")
-        String source;
+        @Parameters(arity = "1..*", description = "The bundle: a file, - to read it from standard input, or photos of its QR codes")
+        List<String> sources;
         @Option(names = "--to", description = "Where to write the slice (default: a new temporary folder)")
         Path to;
 
         @Override
         public Integer call() throws IOException {
-            String text = source.equals("-") ? new String(System.in.readAllBytes(), StandardCharsets.UTF_8) : Files.readString(Path.of(source));
+            String text = read(sources);
+            if (text == null) {
+                return 2;
+            }
             GapBundle b;
             try {
                 b = GapBundle.parse(text);
@@ -399,6 +431,27 @@ final class GapCmd implements Callable<Integer> {
                     + (missing.size() > 5 ? ", …" : "") + "): their types stay unresolved"));
             System.out.println("here: " + o.text());
             return o.reproduced() ? 0 : 1;
+        }
+
+        /** The bundle's text: a file, standard input, or the QR codes in photos (null: said why not). */
+        static String read(List<String> sources) throws IOException {
+            if (sources.stream().noneMatch(GapQr::isImage)) {
+                String s = sources.getFirst();
+                return s.equals("-") ? new String(System.in.readAllBytes(), StandardCharsets.UTF_8) : Files.readString(Path.of(s));
+            }
+            List<String> texts = new ArrayList<>();
+            for (String s : sources) {
+                List<String> found = GapQr.decode(Path.of(s));
+                if (found.isEmpty()) {
+                    Out.warn("gap unpack: no QR code readable in " + s + ": photograph it again, closer and straight on");
+                }
+                texts.addAll(found);
+            }
+            GapQr.Assembled a = GapQr.assemble(texts);
+            if (a.bundle() == null) {
+                Out.warn("gap unpack: " + a.problem());
+            }
+            return a.bundle();
         }
 
         /** Each group:artifact:version of the list, from Gradle's cache or the local Maven repository. */
