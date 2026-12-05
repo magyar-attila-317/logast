@@ -122,6 +122,10 @@ class GapCmdTest {
         assertThat(list.exit()).isZero();
         assertThat(list.out()).contains("database:accrual-service  reads or writes 1 table(s), but no database server is known for it");
 
+        // the classpath the fleet's export cached for the repo's root
+        Path jar = Path.of(CommandLine.class.getProtectionDomain().getCodeSource().getLocation().getPath());
+        Path cache = Files.createDirectories(fleet.resolve(".cache/kb-classpath/accrual/repo"));
+        Files.writeString(cache.resolve("classpath.txt"), jar + "\n");
         Run report = run("gap", fleet.toString(), "database:accrual-service");
         assertThat(report.exit()).as(report.out()).isZero();
         Path file = fleet.resolve(".cache/gap/database-accrual-service/report.md");
@@ -131,6 +135,8 @@ class GapCmdTest {
         assertThat(b.files().keySet()).as("the setup, the properties it binds, the configuration, the deployment; not the rest")
                 .hasSize(6).contains("src/main/resources/application.yml", "deploy/prod.env", "libraries.txt");
         assertThat(b.files().values()).noneMatch(c -> c.contains("unrelated"));
+        assertThat(b.files().get("libraries.txt")).as("the classpath the fleet cached (a library outside the public ones, its name replaced): " + jar)
+                .startsWith("info.").contains(":4.7.7").doesNotContain("picocli");
         assertThat(text).contains("sets up a connection (DataSource, HikariConfig, setJdbcUrl", "binds the configuration", "env var ",
                 "uses one (JdbcTemplate): in the slice as an example");
         assertThat(b.files().get("src/main/resources/application.yml")).as("a local default stays local").contains("//localhost:5432/");

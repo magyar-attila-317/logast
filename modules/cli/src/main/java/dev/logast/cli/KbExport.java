@@ -240,7 +240,7 @@ final class KbExport {
         }
     }
 
-    private static String slug(Path repo, Path root) {
+    static String slug(Path repo, Path root) {
         String rel = repo.relativize(root.toAbsolutePath().normalize()).toString().replace('\\', '/');
         return rel.isEmpty() ? "repo" : rel.replace('/', '_');
     }

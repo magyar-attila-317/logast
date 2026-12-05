@@ -71,6 +71,8 @@ final class GapCmd implements Callable<Integer> {
     Path classpathFile;
     @Mixin
     Fleet.FleetsDir fleetsDir;
+    /** The member's repo (its clone, or the folder it joined from): the fleet's classpath cache is per root in it. */
+    private Path memberRepo;
 
     /** Where the facts come from: a fleet's knowledge base, or one service exported for this run. */
     private record Scope(Path fleet, Path root, KnowledgeBase kb, Export.Analysed analysed) {
@@ -166,7 +168,7 @@ final class GapCmd implements Callable<Integer> {
             return 2;
         }
         List<Path> cp = scope.analysed() != null ? scope.analysed().classpath() : KbExport.classpath(root,
-                scope.fleet().resolve(".cache/kb-classpath").resolve(repo), classpathFile, true);
+                scope.fleet().resolve(".cache/kb-classpath").resolve(repo).resolve(KbExport.slug(memberRepo, root)), classpathFile, true);
         if (cp.isEmpty()) {
             Out.warn("gap: no classpath for " + root + ": types stay unresolved (`logast classpath " + root + "` reads it)");
         }
@@ -255,6 +257,8 @@ final class GapCmd implements Callable<Integer> {
                     + " --refresh` clones the repos of repos.yaml");
             return null;
         }
+        root = root.toAbsolutePath().normalize();
+        memberRepo = root;
         for (KnowledgeBase.Fact<Node> f : scope.kb().nodes()) {
             Evidence ev = f.fact().evidence();
             if (f.fact().id().equals("service:" + svc) && ev != null && ev.root() != null && !ev.root().isBlank()
