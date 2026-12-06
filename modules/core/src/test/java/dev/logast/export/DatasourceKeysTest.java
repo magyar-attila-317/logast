@@ -65,4 +65,37 @@ class DatasourceKeysTest {
         assertThat(service).as(out.toString()).contains("\"datasourceKeys\":[\"spring.datasource.primary.url\","
                 + "\"spring.datasource.primary.configuration.jdbc-url\",\"spring.datasource.primary.configuration.url\"]");
     }
+
+    @Test
+    void aMicronautDatasourceNamesItsUrlKeyEvenWhenOnlyAProfileOrTheEnvGivesTheUrl() throws IOException {
+        Path root = tmp.resolve("ledger");
+        Path src = Files.createDirectories(root.resolve("src/main/java/com/example/ledger"));
+        Files.writeString(root.resolve("build.gradle.kts"), "plugins { java }\n");
+        Files.writeString(src.resolve("EntryRepository.java"), """
+                package com.example.ledger;
+
+                public interface EntryRepository {
+                }
+                """);
+        Path res = Files.createDirectories(root.resolve("src/main/resources"));
+        Files.writeString(res.resolve("application.yml"), """
+                datasources:
+                  default:
+                    username: ledger
+                r2dbc:
+                  datasources:
+                    audit:
+                      username: audit
+                """);
+        Files.writeString(res.resolve("application-test.yml"), """
+                datasources:
+                  reporting:
+                    url: jdbc:postgresql://reports.example.org:5432/reports
+                """);
+        StringWriter out = new StringWriter();
+        Export.java(root, Fixtures.classpath(), Logast.policy(root, null), "ledger", "test", out);
+        String service = out.toString().lines().filter(l -> l.contains("\"kind\":\"service\"")).findFirst().orElseThrow();
+        assertThat(service).as(out.toString()).contains("\"datasourceKeys\":[\"datasources.default.url\","
+                + "\"r2dbc.datasources.audit.url\",\"datasources.reporting.url\"]");
+    }
 }

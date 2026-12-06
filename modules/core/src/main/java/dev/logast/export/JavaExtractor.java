@@ -107,7 +107,8 @@ public final class JavaExtractor implements Extractor {
         if (!bootstrap.isEmpty()) {
             attrs.put("kafkaBootstrap", bootstrap);
         }
-        List<String> datasources = datasourceKeys(a);
+        List<String> datasources = new ArrayList<>(datasourceKeys(a));
+        configDatasourceKeys(root).stream().filter(k -> !datasources.contains(k)).forEach(datasources::add);
         if (!datasources.isEmpty()) {
             attrs.put("datasourceKeys", datasources);
         }
@@ -438,6 +439,43 @@ public final class JavaExtractor implements Extractor {
             }
         }
         out.removeAll(SERVER_KEYS);
+        return List.copyOf(out);
+    }
+
+    /** Micronaut's datasources: {@code datasources.<name>.*} (JDBC) and {@code r2dbc.datasources.<name>.*}. */
+    private static final Pattern MICRONAUT_DATASOURCE = Pattern.compile("^((?:r2dbc\\.)?datasources\\.[^.]+)\\..+");
+
+    /**
+     * The URL keys of the datasources the configuration names in Micronaut's documented way: a key under
+     * {@code datasources.<name>} (or {@code r2dbc.datasources.<name>}) in the base or a profile's file names that
+     * datasource, whose server is {@code <...>.url}; the URL itself may come from the deployment's env alone
+     * ({@code DATASOURCES_DEFAULT_URL}).
+     */
+    static List<String> configDatasourceKeys(Path root) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        Path resources = root == null ? null : dev.logast.SpringProperties.appResources(root);
+        if (resources == null) {
+            return List.of();
+        }
+        List<String> names = new ArrayList<>(dev.logast.SpringProperties.FILES);
+        for (String profile : profiles(root)) {
+            for (String ext : List.of("yml", "yaml", "properties")) {
+                names.add("application-" + profile + "." + ext);
+            }
+        }
+        for (Path dir : List.of(resources, resources.resolve("config"))) {
+            for (String n : names) {
+                Path f = dir.resolve(n);
+                if (Files.isRegularFile(f)) {
+                    for (String k : dev.logast.SpringProperties.allKeys(f)) {
+                        Matcher m = MICRONAUT_DATASOURCE.matcher(k);
+                        if (m.matches()) {
+                            out.add(m.group(1) + ".url");
+                        }
+                    }
+                }
+            }
+        }
         return List.copyOf(out);
     }
 
