@@ -26,6 +26,11 @@ final class Identity {
     private Identity() {
     }
 
+    /** Whether the node is something Kubernetes runs: a deployment (any pod workload) or a CronJob. */
+    static boolean workload(Node n) {
+        return n.kind().equals("deployment") || n.kind().equals("job") && "cronjob".equals(n.attrs().get("entrypoint"));
+    }
+
     static final Header HEADER = Header.of("logast-identity", null, "derived", null);
 
     /** The links, and (as text) the workloads more than one service claims. */
@@ -41,7 +46,7 @@ final class Identity {
         List<String> ambiguous = new ArrayList<>();
         for (KnowledgeBase.Fact<Node> w : nodes) {
             Node wn = w.fact();
-            boolean workload = wn.kind().equals("deployment") || wn.kind().equals("job") && "cronjob".equals(wn.attrs().get("entrypoint"));
+            boolean workload = workload(wn);
             if (!workload) {
                 continue;
             }
@@ -110,7 +115,7 @@ final class Identity {
         }
         for (KnowledgeBase.Fact<Node> w : nodes) {
             Node wn = w.fact();
-            boolean workload = wn.kind().equals("deployment") || wn.kind().equals("job") && "cronjob".equals(wn.attrs().get("entrypoint"));
+            boolean workload = workload(wn);
             if (!workload || !(wn.attrs().get("env") instanceof Map<?, ?> env) || env.get("SPRING_PROFILES_ACTIVE") == null) {
                 continue;
             }

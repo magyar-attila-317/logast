@@ -46,7 +46,7 @@ final class DeployedEnv {
             Map<String, Set<String>> byEnv = new TreeMap<>();
             for (KnowledgeBase.Fact<Node> w : nodes) {
                 Node wn = w.fact();
-                if (!wn.kind().equals("deployment") || wn.env() == null || !(wn.attrs().get("env") instanceof Map<?, ?> env)
+                if (!Identity.workload(wn) || wn.env() == null || !(wn.attrs().get("env") instanceof Map<?, ?> env)
                         || !(linked.isEmpty() ? Objects.equals(w.header().repo(), f.header().repo()) : linked.contains(wn.id()))) {
                     continue;
                 }

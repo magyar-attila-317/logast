@@ -95,6 +95,28 @@ class GapsTest {
     }
 
     @Test
+    void aServiceThatRunsAsACronJobIsDeployed() throws IOException {
+        Files.writeString(tmp.resolve("vouchers.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"vouchers"}}
+                {"node":{"id":"service:Voucher Service","kind":"service","attrs":{"serverConfig":{"spring.datasource.url":{"base":"${DB_URL}"}}},"evidence":{"file":"build.gradle"}}}
+                {"edge":{"from":"endpoint:Voucher Service:GET /v","kind":"reads","to":"table:public.voucher","provenance":"extracted","evidence":{"file":"V.java","line":3}}}
+                """);
+        Files.writeString(tmp.resolve("deploy.helm.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"helm","repo":"deploy"}}
+                {"node":{"id":"job:services:vchr-svc","kind":"job","env":"prod","attrs":{"entrypoint":"cronjob","schedule":"0 1 * * *","env":{"DB_URL":"jdbc:postgresql://db.prod:5432/vouchers"}},"evidence":{"file":"values-prod.yml"}}}
+                """);
+        Gaps.Unlinked u = Gaps.unlinked(KnowledgeBase.load(List.of(tmp)));
+        assertThat(u.workloads()).as("a CronJob is listed for an alias like a deployment").containsExactly("vchr-svc");
+        assertThat(Gaps.of(KnowledgeBase.load(List.of(tmp)))).hasSize(1);
+
+        Files.writeString(tmp.resolve("knowledge.yml"), """
+                services:
+                  "Voucher Service": [vchr-svc]
+                """);
+        assertThat(Gaps.of(KnowledgeBase.load(List.of(tmp)))).as("the CronJob's env names the server").isEmpty();
+    }
+
+    @Test
     void aServerNamedInASecretIsNoGap() throws IOException {
         Files.writeString(tmp.resolve("vault.java.jsonl"), """
                 {"header":{"schema":"kb-facts/0","extractor":"java","repo":"vault"}}

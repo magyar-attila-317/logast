@@ -87,7 +87,7 @@ public final class Gaps {
         Map<String, Map<String, String>> out = new TreeMap<>();
         for (KnowledgeBase.Fact<Node> f : kb.nodes()) {
             Node n = f.fact();
-            if (!n.kind().equals("deployment") || n.env() == null || f.header() == null || !(n.attrs().get("env") instanceof Map<?, ?> env)
+            if (!Identity.workload(n) || n.env() == null || f.header() == null || !(n.attrs().get("env") instanceof Map<?, ?> env)
                     || !(linked.isEmpty() ? f.header().repo().equals(repo) : linked.contains(n.id()))) {
                 continue;
             }
@@ -147,10 +147,10 @@ public final class Gaps {
                 if (n.attrs().get("application") != null) {
                     serviceNames.add(String.valueOf(n.attrs().get("application")));
                 }
-            } else if (n.kind().equals("deployment") || n.kind().equals("job")) {
+            } else if (Identity.workload(n)) {
                 workloadNames.add(n.id().substring(n.id().lastIndexOf(':') + 1));
             }
-            if (!n.kind().equals("deployment") || f.header() == null) {
+            if (!Identity.workload(n) || f.header() == null) {
                 continue;
             }
             reposWithDeployments.add(f.header().repo());
