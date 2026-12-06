@@ -56,7 +56,7 @@ final class Identity {
                 String rule = null;
                 if (built != null && images.contains(built)) {
                     rule = "image";
-                } else if (svc.equals(knowledge.serviceFor(name))) {
+                } else if (knowledge.sameService(name, svc)) {
                     rule = "alias";   // #163: knowledge.yml says the workload's name is another name of the service
                 } else if (name.equals(svc) || name.equals(s.attrs().get("application"))) {
                     rule = "name";

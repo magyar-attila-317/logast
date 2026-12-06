@@ -119,7 +119,11 @@ public final class Gaps {
      * env is unknown, and the workloads no service is linked to: the two sides of a {@code knowledge.yml}
      * {@code services:} alias a person can write.
      */
-    public record Unlinked(List<String> services, List<String> workloads) {
+    /**
+     * @param entries the {@code services:} entries of knowledge.yml that link nothing, each with what it lacks: none of
+     *                its names is a service logast found, or none is a deployment
+     */
+    public record Unlinked(List<String> services, List<String> workloads, List<String> entries) {
     }
 
     public static Unlinked unlinked(KnowledgeBase kb) {
@@ -133,8 +137,18 @@ public final class Gaps {
         Set<String> serviceRepos = new TreeSet<>(services.values());
         Set<String> reposWithDeployments = new TreeSet<>();
         Set<String> workloads = new TreeSet<>();
+        Set<String> serviceNames = new TreeSet<>();
+        Set<String> workloadNames = new TreeSet<>();
         for (KnowledgeBase.Fact<Node> f : kb.nodes()) {
             Node n = f.fact();
+            if (n.kind().equals("service")) {
+                serviceNames.add(n.id().substring("service:".length()));
+                if (n.attrs().get("application") != null) {
+                    serviceNames.add(String.valueOf(n.attrs().get("application")));
+                }
+            } else if (n.kind().equals("deployment") || n.kind().equals("job")) {
+                workloadNames.add(n.id().substring(n.id().lastIndexOf(':') + 1));
+            }
             if (!n.kind().equals("deployment") || f.header() == null) {
                 continue;
             }
@@ -146,7 +160,17 @@ public final class Gaps {
         List<String> unlinkedServices = services.entrySet().stream()
                 .filter(e -> !linkedServices.contains(e.getKey()) && !reposWithDeployments.contains(e.getValue()))
                 .map(Map.Entry::getKey).sorted().toList();
-        return new Unlinked(unlinkedServices, List.copyOf(workloads));
+        List<String> entries = new java.util.ArrayList<>();
+        kb.knowledge().serviceGroups().forEach((key, names) -> {
+            boolean service = names.stream().anyMatch(serviceNames::contains);
+            boolean workload = names.stream().anyMatch(workloadNames::contains);
+            if (!service || !workload) {
+                entries.add("\"" + key + "\": " + String.join(", ", names) + ": "
+                        + (service ? "" : "no service" + (workload ? "" : " and ")) + (workload ? "" : "no deployment")
+                        + " has any of these names");
+            }
+        });
+        return new Unlinked(unlinkedServices, List.copyOf(workloads), entries);
     }
 
     /** The services of the knowledge base, each with its repo. */

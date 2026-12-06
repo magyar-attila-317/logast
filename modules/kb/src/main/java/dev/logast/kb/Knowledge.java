@@ -59,6 +59,7 @@ public final class Knowledge {
     private final Map<String, Term> terms = new LinkedHashMap<>();
     private final Map<String, String> abbreviations = new LinkedHashMap<>();
     private final Map<String, String> serviceNames = new LinkedHashMap<>();   // other name → service
+    private final Map<String, java.util.Set<String>> serviceGroups = new LinkedHashMap<>();   // entry → all its names
     private final List<Decision> decisions = new ArrayList<>();
     private final Map<String, Flow> flows = new LinkedHashMap<>();
     private final Map<String, Summary> summaries = new LinkedHashMap<>();
@@ -98,7 +99,13 @@ public final class Knowledge {
             terms.put(norm(e.getKey()), new Term(e.getKey(), definition, t.path("source").asText(null), aliases));
         });
         root.path("abbreviations").fields().forEachRemaining(e -> abbreviations.put(norm(e.getKey()), e.getValue().asText()));
-        root.path("services").fields().forEachRemaining(e -> e.getValue().forEach(n -> serviceNames.put(n.asText(), e.getKey())));
+        root.path("services").fields().forEachRemaining(e -> {
+            java.util.Set<String> group = serviceGroups.computeIfAbsent(e.getKey(), k -> new java.util.LinkedHashSet<>(List.of(k)));
+            e.getValue().forEach(n -> {
+                serviceNames.put(n.asText(), e.getKey());
+                group.add(n.asText());
+            });
+        });
         boolean proposed = file.getFileName().toString().startsWith("knowledge.proposed");
         root.path("flows").fields().forEachRemaining(e -> {
             JsonNode f = e.getValue();
@@ -189,6 +196,19 @@ public final class Knowledge {
 
     List<Decision> decisions() {
         return List.copyOf(decisions);
+    }
+
+    /**
+     * Whether a {@code services:} entry holds both names: the entry's key and its list are names of one service, so a
+     * workload listed there links to the service whichever of the names logast found it under.
+     */
+    boolean sameService(String a, String b) {
+        return serviceGroups.values().stream().anyMatch(g -> g.contains(a) && g.contains(b));
+    }
+
+    /** The {@code services:} entries, each with all its names (the key first). */
+    public Map<String, java.util.Set<String>> serviceGroups() {
+        return java.util.Collections.unmodifiableMap(serviceGroups);
     }
 
     /** The service another name stands for, or null. */

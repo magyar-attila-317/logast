@@ -71,6 +71,17 @@ class GapsTest {
         Gaps.Unlinked after = Gaps.unlinked(KnowledgeBase.load(List.of(tmp)));
         assertThat(after.services()).isEmpty();
         assertThat(after.workloads()).isEmpty();
+        assertThat(after.entries()).isEmpty();
+
+        Files.writeString(tmp.resolve("knowledge.yml"), """
+                services:
+                  "Coupons": [cpn-svc, "Coupon Service"]
+                  "Ledger": [ledger-svc]
+                """);
+        Gaps.Unlinked grouped = Gaps.unlinked(KnowledgeBase.load(List.of(tmp)));
+        assertThat(grouped.services()).as("an entry's key and list name one service, in any order").isEmpty();
+        assertThat(grouped.workloads()).isEmpty();
+        assertThat(grouped.entries()).containsExactly("\"Ledger\": Ledger, ledger-svc: no service and no deployment has any of these names");
     }
 
     @Test
