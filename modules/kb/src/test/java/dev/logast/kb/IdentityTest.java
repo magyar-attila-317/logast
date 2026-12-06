@@ -51,6 +51,31 @@ class IdentityTest {
         assertThat(kb.path("service:orders", "image:registry.example.com/shop/orders-api", 4)).contains("-deployed-as->", "-deploys->");
     }
 
+    /** A workload named like the repo of the service (its only one) runs it: a repo's chart is often named after the repo. */
+    @Test
+    void aWorkloadNamedLikeTheServicesRepoRunsIt() throws IOException {
+        Files.writeString(tmp.resolve("code.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"pay-runner-service"}}
+                {"node":{"id":"service:Pay Runner","kind":"service","evidence":{"file":"build.gradle"}}}
+                """);
+        Files.writeString(tmp.resolve("mono.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"tools"}}
+                {"node":{"id":"service:tool-a","kind":"service","evidence":{"file":"a/build.gradle"}}}
+                {"node":{"id":"service:tool-b","kind":"service","evidence":{"file":"b/build.gradle"}}}
+                """);
+        Files.writeString(tmp.resolve("deploy.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"helm","repo":"deploy"}}
+                {"node":{"id":"job:services:pay-runner-service-nightlyjob","kind":"job","env":"prod","attrs":{"entrypoint":"cronjob","subchart":"pay-runner-service"},"evidence":{"file":"charts/pay-runner-service/templates/job.yaml"}}}
+                {"node":{"id":"deployment:tools","kind":"deployment","env":"prod","evidence":{"file":"charts/tools/templates/deployment.yaml"}}}
+                """);
+        KnowledgeBase kb = KnowledgeBase.load(List.of(tmp));
+        assertThat(kb.neighbors("service:Pay Runner", "out", List.of("deployed-as"), 10)).as("the subchart is named like the repo")
+                .contains("job:services:pay-runner-service-nightlyjob [prod] [inferred via identity:repo]");
+        assertThat(kb.neighbors("deployment:tools", "in", List.of("deployed-as"), 10)).as("a repo of two services names neither")
+                .doesNotContain("deployed-as");
+        assertThat(kb.ambiguous()).isEmpty();
+    }
+
     /** #211: a CronJob that starts the service with a job's profile active runs that job. */
     @Test
     void aWorkloadRunsTheJobOfTheProfileItActivates() throws IOException {

@@ -16,7 +16,8 @@ import java.util.Objects;
  * #161: which deployments run which service's code. A service ({@code service:<name>}, with the {@code image} its build
  * pushes when the build says so) and a workload ({@code deployment:<name>} or a CronJob's {@code job:…}, which
  * {@code deploys} {@code image:<repository>}) are linked by the strongest rule that holds: the same image repository,
- * the same name, or the image's last path segment equal to the service's name. A workload two services claim by the
+ * the same name, the image's last path segment equal to the service's name, or the workload (or the umbrella subchart
+ * it is rendered from) named like the repo of the service, when that repo holds no other service. A workload two services claim by the
  * same rule is left unlinked and reported as ambiguous.
  */
 final class Identity {
@@ -44,7 +45,14 @@ final class Identity {
     static Map.Entry<List<Link>, List<String>> links(List<KnowledgeBase.Fact<Node>> nodes, Map<String, List<KnowledgeBase.Fact<Edge>>> out,
                                                      Knowledge knowledge) {
         Map<String, Node> services = new LinkedHashMap<>();
+        Map<String, String> repoOf = new HashMap<>();   // the service's repo, when the repo holds only that service
+        Map<String, Integer> servicesIn = new HashMap<>();
         for (KnowledgeBase.Fact<Node> n : nodes) {
+            if (n.fact().kind().equals("service") && n.header() != null && n.header().repo() != null
+                    && !services.containsKey(n.fact().id())) {
+                repoOf.put(n.fact().id(), n.header().repo());
+                servicesIn.merge(n.header().repo(), 1, Integer::sum);
+            }
             if (n.fact().kind().equals("service")) {
                 services.putIfAbsent(n.fact().id(), n.fact());
             }
@@ -74,12 +82,14 @@ final class Identity {
                     rule = "name";
                 } else if (images.stream().anyMatch(i -> i.substring(i.lastIndexOf('/') + 1).equals(svc))) {
                     rule = "image-name";
+                } else if (repoOf.get(s.id()) != null && servicesIn.get(repoOf.get(s.id())) == 1 && names.contains(repoOf.get(s.id()))) {
+                    rule = "repo";   // the workload (or its subchart) is named like the service's repo, a repo of one service
                 }
                 if (rule != null) {
                     byRule.computeIfAbsent(rule, k -> new ArrayList<>()).add(s.id());
                 }
             }
-            for (String rule : List.of("image", "alias", "name", "image-name")) {
+            for (String rule : List.of("image", "alias", "name", "image-name", "repo")) {
                 List<String> claim = byRule.get(rule);
                 if (claim == null) {
                     continue;
@@ -89,7 +99,8 @@ final class Identity {
                         case "image" -> 0.95;
                         case "alias" -> 0.9;
                         case "name" -> 0.8;
-                        default -> 0.7;
+                        case "image-name" -> 0.7;
+                        default -> 0.65;
                     };
                     links.add(new Link(claim.getFirst(), wn.id(), wn.env(), rule, confidence, w));
                 } else {
