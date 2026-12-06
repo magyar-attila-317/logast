@@ -63,6 +63,22 @@ class ServersTest {
                 .extracting(Servers.Use::service).containsExactlyInAnyOrder("finance", "finance", "ledger");
     }
 
+    /** A datasource the service binds itself ({@code spring.datasource.primary}), its URL set by the deployment. */
+    @Test
+    void aDatasourceTheCodeBindsIsResolvedPerEnvironment() throws IOException {
+        Files.writeString(tmp.resolve("payroll.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"payroll"}}
+                {"node":{"id":"service:payroll","kind":"service","attrs":{"datasourceKeys":["spring.datasource.primary.url"]},"evidence":{"file":"build.gradle"}}}
+                """);
+        Files.writeString(tmp.resolve("payroll.helm.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"helm","repo":"payroll"}}
+                {"node":{"id":"deployment:payroll","kind":"deployment","env":"prod","attrs":{"env":{"SPRING_DATASOURCE_PRIMARY_URL":"jdbc:postgresql://pg-prod.example.net:5432/payroll?sslmode=require"}},"evidence":{"file":"helm-values/prod.yml"}}}
+                """);
+        KnowledgeBase kb = KnowledgeBase.load(List.of(tmp));
+        assertThat(kb.servers()).extracting(u -> u.service() + " " + u.env() + " " + u.id() + " (" + u.key() + ")")
+                .containsExactly("payroll prod postgres:pg-prod.example.net:5432 (spring.datasource.primary.url)");
+    }
+
     /** #374: brokers the service's own code configures, from its properties' key, as each deployment sets it. */
     @Test
     void brokersTheCodeConfiguresAreResolvedPerEnvironment() throws IOException {

@@ -1,0 +1,68 @@
+package dev.logast.export;
+
+import dev.logast.Fixtures;
+import dev.logast.Logast;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.io.StringWriter;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * A datasource the service configures itself (Spring Boot's documented way to a second one): a {@code @Bean} with
+ * {@code @ConfigurationProperties("<prefix>")} returning {@code DataSourceProperties} reads {@code <prefix>.url}.
+ */
+class DatasourceKeysTest {
+    @TempDir
+    Path tmp;
+
+    @Test
+    void aDatasourceBoundUnderItsOwnPrefixNamesItsUrlKey() throws IOException {
+        Path root = tmp.resolve("payroll");
+        Path src = Files.createDirectories(root.resolve("src/main/java/com/example/payroll"));
+        Files.writeString(root.resolve("build.gradle.kts"), "plugins { java }\n");
+        Files.writeString(src.resolve("PrimaryDbConfiguration.java"), """
+                package com.example.payroll;
+
+                import com.zaxxer.hikari.HikariDataSource;
+                import javax.sql.DataSource;
+                import org.springframework.boot.context.properties.ConfigurationProperties;
+                import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
+                import org.springframework.context.annotation.Bean;
+                import org.springframework.context.annotation.Configuration;
+                import org.springframework.context.annotation.Primary;
+
+                @Configuration
+                public class PrimaryDbConfiguration {
+                    @Bean
+                    @Primary
+                    @ConfigurationProperties("spring.datasource.primary")
+                    public DataSourceProperties primaryDataSourceProperties() {
+                        return new DataSourceProperties();
+                    }
+
+                    @Bean
+                    @ConfigurationProperties(prefix = "spring.datasource.primary.configuration")
+                    public DataSource primaryDataSource() {
+                        return primaryDataSourceProperties().initializeDataSourceBuilder().type(HikariDataSource.class).build();
+                    }
+                }
+                """);
+        Path res = Files.createDirectories(root.resolve("src/main/resources"));
+        Files.writeString(res.resolve("application.yml"), """
+                spring:
+                  datasource:
+                    primary:
+                      maximum-pool-size: 20
+                """);
+        StringWriter out = new StringWriter();
+        Export.java(root, Fixtures.classpath(), Logast.policy(root, null), "payroll", "test", out);
+        String service = out.toString().lines().filter(l -> l.contains("\"kind\":\"service\"")).findFirst().orElseThrow();
+        assertThat(service).as(out.toString()).contains("\"datasourceKeys\":[\"spring.datasource.primary.url\","
+                + "\"spring.datasource.primary.configuration.jdbc-url\",\"spring.datasource.primary.configuration.url\"]");
+    }
+}

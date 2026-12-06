@@ -100,13 +100,22 @@ public final class Servers {
                 }
                 deployed = true;
                 boolean secretEnv = wn.attrs().get("envFrom") instanceof List<?> from && from.stream().anyMatch(x -> String.valueOf(x).startsWith("k8s-secret:"));
-                read(name, f.header().repo(), wn.env(), env, config, bootstrap(svc), DeployedEnv.active(env, wn.env()), wn.id(), secretEnv, out);
+                read(name, f.header().repo(), wn.env(), env, config, bootstrap(svc), databaseKeys(svc), DeployedEnv.active(env, wn.env()), wn.id(), secretEnv, out);
             }
             if (!deployed && (!config.isEmpty() || !bootstrap(svc).isEmpty())) {
-                read(name, f.header().repo(), null, Map.of(), config, bootstrap(svc), List.of(), null, false, out);
+                read(name, f.header().repo(), null, Map.of(), config, bootstrap(svc), databaseKeys(svc), List.of(), null, false, out);
             }
         }
         return List.copyOf(out);
+    }
+
+    /** Spring Boot's datasource keys, then those of the datasources the service's code binds itself. */
+    static List<String> databaseKeys(Node svc) {
+        List<String> out = new ArrayList<>(DATABASE_KEYS);
+        if (svc.attrs().get("datasourceKeys") instanceof List<?> l) {
+            l.forEach(k -> out.add(String.valueOf(k)));
+        }
+        return out;
     }
 
     /** #374: the brokers the service's code configures itself, as templates. */
@@ -115,8 +124,8 @@ public final class Servers {
     }
 
     private static void read(String service, String repo, String env, Map<?, ?> vars, Map<?, ?> config, List<String> bootstrap,
-                             List<String> profiles, String via, boolean secretEnv, Set<Use> out) {
-        for (String key : DATABASE_KEYS) {
+                             List<String> databaseKeys, List<String> profiles, String via, boolean secretEnv, Set<Use> out) {
+        for (String key : databaseKeys) {
             String url = DeployedEnv.resolve("${" + key + "}", vars, config, profiles);
             if (url != null && url.contains(DeployedEnv.SECRET)) {   // #372: a server no fact may show: one box per service
                 out.add(new Use(service, repo, env, "database", SECRET + service, null, key, via));

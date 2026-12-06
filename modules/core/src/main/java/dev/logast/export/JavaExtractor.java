@@ -107,7 +107,12 @@ public final class JavaExtractor implements Extractor {
         if (!bootstrap.isEmpty()) {
             attrs.put("kafkaBootstrap", bootstrap);
         }
+        List<String> datasources = datasourceKeys(a);
+        if (!datasources.isEmpty()) {
+            attrs.put("datasourceKeys", datasources);
+        }
         List<String> serverTexts = new ArrayList<>(SERVER_KEYS.stream().map(k -> "${" + k + "}").toList());
+        datasources.forEach(k -> serverTexts.add("${" + k + "}"));
         serverTexts.addAll(bootstrap);
         Map<String, Map<String, String>> servers = configChain(String.join(" ", serverTexts));
         if (!servers.isEmpty()) {
@@ -406,6 +411,35 @@ public final class JavaExtractor implements Extractor {
     /** #370: the Spring Boot keys that name a server the service connects to (the knowledge base's Servers reads them). */
     static final List<String> SERVER_KEYS = List.of("spring.datasource.url", "spring.r2dbc.url", "spring.kafka.bootstrap-servers",
             "spring.kafka.producer.bootstrap-servers", "spring.kafka.consumer.bootstrap-servers");
+
+    /**
+     * The URL keys of the datasources the service binds itself: a {@code @Bean} method with
+     * {@code @ConfigurationProperties("<prefix>")} that returns Spring Boot's {@code DataSourceProperties} binds
+     * {@code <prefix>.url}; one that returns a {@code DataSource} (Hikari's binds {@code jdbcUrl}) binds
+     * {@code <prefix>.jdbc-url} or {@code <prefix>.url}. Spring Boot documents both ways to configure a second datasource.
+     */
+    static List<String> datasourceKeys(dev.logast.Analysis a) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        for (MethodInfo m : a.index.methods()) {
+            String prefix = m.decl().getLeadingAnnotations().stream()
+                    .filter(an -> dev.logast.model.Annotations.is(an, "org.springframework.boot.context.properties.ConfigurationProperties"))
+                    .map(an -> dev.logast.model.Annotations.stringAttribute(an, "prefix", "value").orElse(null))
+                    .filter(java.util.Objects::nonNull).findFirst().orElse(null);
+            if (prefix == null || prefix.isBlank() || m.decl().getReturnTypeExpression() == null) {
+                continue;
+            }
+            String type = m.decl().getReturnTypeExpression().printTrimmed();
+            type = type.substring(type.lastIndexOf('.') + 1);
+            if (type.equals("DataSourceProperties")) {
+                out.add(prefix + ".url");
+            } else if (type.equals("DataSource") || type.equals("HikariDataSource")) {
+                out.add(prefix + ".jdbc-url");
+                out.add(prefix + ".url");
+            }
+        }
+        out.removeAll(SERVER_KEYS);
+        return List.copyOf(out);
+    }
 
     private static final java.util.regex.Pattern PLACEHOLDER_KEY = java.util.regex.Pattern.compile("\\$\\{([^}:${]+)");
 

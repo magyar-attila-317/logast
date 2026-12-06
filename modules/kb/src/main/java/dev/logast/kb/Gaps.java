@@ -108,7 +108,7 @@ public final class Gaps {
         for (KnowledgeBase.Fact<Node> f : kb.nodes()) {
             if (f.fact().id().equals("service:" + service) && f.fact().attrs().get("serverConfig") instanceof Map<?, ?> m) {
                 m.keySet().stream().map(String::valueOf).filter(k -> kind.equals(KAFKA) ? Servers.KAFKA_KEYS.contains(k) || k.toLowerCase().contains("bootstrap")
-                        : Servers.DATABASE_KEYS.contains(k)).forEach(k -> out.add("configuration key read: " + k));
+                        : Servers.databaseKeys(f.fact()).contains(k)).forEach(k -> out.add("configuration key read: " + k));
             }
         }
         return out;
