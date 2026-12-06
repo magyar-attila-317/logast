@@ -50,6 +50,10 @@ final class GapQr {
     static final String MAGIC = "LG1";
     /** Base45 characters a code carries: about 800 bytes of deflated text, a code a phone photographs from a screen. */
     static final int PART_CHARS = 1200;
+    /** The most a code carries (QR version 40 holds 4296 alphanumerics at ECC L; the part's header takes a few). */
+    static final int MAX_PART_CHARS = 4200;
+    /** Above this a code drops to ECC L: version 40 holds 3391 alphanumerics at ECC M. */
+    private static final int ECC_M_CHARS = 3300;
     private static final int MODULE_PX = 8;
     private static final String B45 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
     private static final Pattern PART = Pattern.compile("^" + MAGIC + " ([0-9A-F]{4}) (\\d+)/(\\d+) (.*)$", Pattern.DOTALL);
@@ -71,25 +75,38 @@ final class GapQr {
 
     /** The bundle's parts, in order. */
     static List<Part> parts(String bundle) {
+        return parts(bundle, PART_CHARS);
+    }
+
+    /** The bundle's parts of at most {@code chars} characters each: larger codes, fewer of them. */
+    static List<Part> parts(String bundle, int chars) {
+        if (chars < 100 || chars > MAX_PART_CHARS) {
+            throw new IllegalArgumentException("a QR code carries 100 to " + MAX_PART_CHARS + " characters, not " + chars);
+        }
         String data = base45(deflate(bundle.getBytes(StandardCharsets.UTF_8)));
         String id = id(data);
-        int n = Math.max(1, (data.length() + PART_CHARS - 1) / PART_CHARS);
+        int n = Math.max(1, (data.length() + chars - 1) / chars);
         List<Part> out = new ArrayList<>();
         for (int i = 0; i < n; i++) {
-            out.add(new Part(id, i + 1, n, data.substring(i * PART_CHARS, Math.min(data.length(), (i + 1) * PART_CHARS))));
+            out.add(new Part(id, i + 1, n, data.substring(i * chars, Math.min(data.length(), (i + 1) * chars))));
         }
         return out;
     }
 
     /** Writes {@code qr-01.png …} into the folder (removing older ones); returns the files. */
     static List<Path> write(String bundle, Path dir) throws IOException {
+        return write(bundle, dir, PART_CHARS);
+    }
+
+    static List<Path> write(String bundle, Path dir, int chars) throws IOException {
+        List<Part> parts = parts(bundle, chars);
         try (var old = Files.list(dir)) {
             for (Path p : old.filter(p -> p.getFileName().toString().matches("qr-\\d+\\.png")).toList()) {
                 Files.delete(p);
             }
         }
         List<Path> out = new ArrayList<>();
-        for (Part p : parts(bundle)) {
+        for (Part p : parts) {
             Path file = dir.resolve(String.format("qr-%02d.png", p.index()));
             ImageIO.write(image(p.text()), "png", file.toFile());
             out.add(file);
@@ -101,7 +118,8 @@ final class GapQr {
         BitMatrix m;
         try {
             m = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0,
-                    Map.of(EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.M, EncodeHintType.MARGIN, 4));
+                    Map.of(EncodeHintType.ERROR_CORRECTION, text.length() > ECC_M_CHARS ? ErrorCorrectionLevel.L : ErrorCorrectionLevel.M,
+                            EncodeHintType.MARGIN, 4));
         } catch (WriterException e) {
             throw new IllegalStateException("gap: cannot encode a QR code: " + e.getMessage(), e);
         }

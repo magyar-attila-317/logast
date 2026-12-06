@@ -543,7 +543,8 @@ logast gap unpack IMG_0412.jpg IMG_0413.jpg         # on the other side: from th
   straight on. `unpack` takes the photos (PNG or JPEG; several codes in one photo work too), in any order, says
   which codes are missing, and then checks the bundle as above. A code that will not decode from a photo (glare, a
   close shot that bends it): read it with the phone's camera and paste its text (`LG1 …`, one code per line) into a
-  file; `unpack` takes such files next to the photos.
+  file; `unpack` takes such files next to the photos. `--qr-chars 4200` makes the largest codes (about three times the data each, so a third as
+  many): too dense for a photo to decode reliably, but a phone's QR reader reads them from a full screen.
 
 ## update
 

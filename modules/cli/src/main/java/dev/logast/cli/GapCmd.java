@@ -67,6 +67,9 @@ final class GapCmd implements Callable<Integer> {
     boolean copy;
     @Option(names = "--qr", description = "Also write the bundle as QR codes (qr-01.png …) to photograph; unpack reads the photos")
     boolean qr;
+    @Option(names = "--qr-chars", defaultValue = "" + GapQr.PART_CHARS, description = "Characters per QR code (up to "
+            + GapQr.MAX_PART_CHARS + "): larger codes, fewer of them; a phone's QR reader takes the largest from a full screen")
+    int qrChars;
     @Option(names = "--public-group", split = ",", description = "A library group/package whose names may stay (as `logast shape`)")
     List<String> publicGroups = new ArrayList<>();
     @Option(names = "--classpath-file", description = "The service's classpath file (default: its .logast/classpath*.txt, else the fleet's cache)")
@@ -257,13 +260,21 @@ final class GapCmd implements Callable<Integer> {
                     + "); the largest files: " + largest(files) + ". Leave some out by deleting their blocks: unpack then "
                     + "says the checksum does not match, which is expected after that edit");
         }
-        if (qr) {
-            printQr(GapQr.write(bundle, dir));
+        if (qr && !badQrChars(qrChars)) {
+            printQr(GapQr.write(bundle, dir, qrChars));
         }
         if (copy) {
             System.out.println(copyToClipboard(bundle) ? "copied to the clipboard" : "no clipboard tool found (pbcopy, wl-copy, xclip, xsel, clip): copy the file");
         }
         return 0;
+    }
+
+    private static boolean badQrChars(int chars) {
+        if (chars >= 100 && chars <= GapQr.MAX_PART_CHARS) {
+            return false;
+        }
+        Out.warn("gap: --qr-chars takes 100 to " + GapQr.MAX_PART_CHARS + ", not " + chars);
+        return true;
     }
 
     static void printQr(List<Path> codes) {
@@ -395,9 +406,15 @@ final class GapCmd implements Callable<Integer> {
     static final class Qr implements Callable<Integer> {
         @Parameters(index = "0", description = "The bundle file")
         Path file;
+        @Option(names = "--qr-chars", defaultValue = "" + GapQr.PART_CHARS, description = "Characters per QR code (up to "
+                + GapQr.MAX_PART_CHARS + ")")
+        int qrChars;
 
         @Override
         public Integer call() throws IOException {
+            if (badQrChars(qrChars)) {
+                return 2;
+            }
             String text = Files.readString(file);
             try {
                 GapBundle.parse(text);
@@ -405,7 +422,7 @@ final class GapCmd implements Callable<Integer> {
                 Out.warn("gap qr: " + e.getMessage() + " (encoded anyway: unpack will say the same)");
             }
             Path dir = file.toAbsolutePath().getParent();
-            printQr(GapQr.write(text, dir));
+            printQr(GapQr.write(text, dir, qrChars));
             return 0;
         }
     }

@@ -102,4 +102,22 @@ class GapQrTest {
         assertThat(partial.problem()).contains("missing: qr-" + String.format("%02d", codes.size()));
         assertThat(GapQr.assemble(List.of("something else")).problem()).contains("no logast QR code");
     }
+
+    @Test
+    void largerCodesMakeFewer() throws IOException {
+        Random r = new Random(384);
+        StringBuilder sb = new StringBuilder("# a bundle\n");
+        while (sb.length() < 12000) {
+            sb.append(Long.toString(r.nextLong(), 36)).append(r.nextInt(7) == 0 ? "\n" : " ");
+        }
+        String bundle = sb.toString();
+        int small = GapQr.parts(bundle).size();
+        List<Path> codes = GapQr.write(bundle, Files.createDirectories(tmp.resolve("large")), GapQr.MAX_PART_CHARS);
+        assertThat(codes).hasSizeLessThan(small / 3 + 1);
+        List<String> texts = new ArrayList<>();
+        for (Path c : codes) {
+            texts.addAll(GapQr.decode(c));
+        }
+        assertThat(GapQr.assemble(texts).bundle()).as("the largest codes (ECC L) decode").isEqualTo(bundle);
+    }
 }
