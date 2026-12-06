@@ -81,7 +81,17 @@ class GapsTest {
         Gaps.Unlinked grouped = Gaps.unlinked(KnowledgeBase.load(List.of(tmp)));
         assertThat(grouped.services()).as("an entry's key and list name one service, in any order").isEmpty();
         assertThat(grouped.workloads()).isEmpty();
-        assertThat(grouped.entries()).containsExactly("\"Ledger\": Ledger, ledger-svc: no service and no deployment has any of these names");
+        assertThat(grouped.entries()).as("Ledger names nothing logast found, and ledger is linked anyway").isEmpty();
+
+        Files.writeString(tmp.resolve("knowledge.yml"), """
+                services:
+                  "Coupons": [cpn-svc]
+                  "Coupon Service": [coupon-svc]
+                  "Ledger": [ledger-svc]
+                """);
+        assertThat(Gaps.unlinked(KnowledgeBase.load(List.of(tmp))).entries()).containsExactly(
+                "\"Coupons\" names the deployment cpn-svc, but no service has any of its names",
+                "\"Coupon Service\" names the service Coupon Service, but no deployment has any of its names");
     }
 
     @Test

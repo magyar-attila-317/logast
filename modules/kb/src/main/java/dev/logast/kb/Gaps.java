@@ -120,8 +120,9 @@ public final class Gaps {
      * {@code services:} alias a person can write.
      */
     /**
-     * @param entries the {@code services:} entries of knowledge.yml that link nothing, each with what it lacks: none of
-     *                its names is a service logast found, or none is a deployment
+     * @param entries the {@code services:} entries of knowledge.yml that leave a service or a deployment unlinked: they
+     *                name an unlinked service but no deployment, or an unlinked deployment but no service (an entry
+     *                naming neither, such as a library's repo, is left out)
      */
     public record Unlinked(List<String> services, List<String> workloads, List<String> entries) {
     }
@@ -162,12 +163,12 @@ public final class Gaps {
                 .map(Map.Entry::getKey).sorted().toList();
         List<String> entries = new java.util.ArrayList<>();
         kb.knowledge().serviceGroups().forEach((key, names) -> {
-            boolean service = names.stream().anyMatch(serviceNames::contains);
-            boolean workload = names.stream().anyMatch(workloadNames::contains);
-            if (!service || !workload) {
-                entries.add("\"" + key + "\": " + String.join(", ", names) + ": "
-                        + (service ? "" : "no service" + (workload ? "" : " and ")) + (workload ? "" : "no deployment")
-                        + " has any of these names");
+            List<String> service = names.stream().filter(unlinkedServices::contains).toList();
+            List<String> workload = names.stream().filter(workloads::contains).toList();
+            if (!service.isEmpty() && names.stream().noneMatch(workloadNames::contains)) {
+                entries.add("\"" + key + "\" names the service " + String.join(", ", service) + ", but no deployment has any of its names");
+            } else if (!workload.isEmpty() && names.stream().noneMatch(serviceNames::contains)) {
+                entries.add("\"" + key + "\" names the deployment " + String.join(", ", workload) + ", but no service has any of its names");
             }
         });
         return new Unlinked(unlinkedServices, List.copyOf(workloads), entries);
