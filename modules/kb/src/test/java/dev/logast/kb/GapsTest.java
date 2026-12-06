@@ -103,17 +103,20 @@ class GapsTest {
                 """);
         Files.writeString(tmp.resolve("deploy.helm.jsonl"), """
                 {"header":{"schema":"kb-facts/0","extractor":"helm","repo":"deploy"}}
-                {"node":{"id":"job:services:vchr-svc","kind":"job","env":"prod","attrs":{"entrypoint":"cronjob","schedule":"0 1 * * *","env":{"DB_URL":"jdbc:postgresql://db.prod:5432/vouchers"}},"evidence":{"file":"values-prod.yml"}}}
+                {"node":{"id":"job:services:vchr-svc-nightlyjob","kind":"job","env":"prod","attrs":{"entrypoint":"cronjob","subchart":"vchr-svc","schedule":"0 1 * * *","env":{"DB_URL":"jdbc:postgresql://db.prod:5432/vouchers"}},"evidence":{"file":"values-prod.yml"}}}
+                {"node":{"id":"job:services:vchr-svc-preloadjob","kind":"job","env":"prod","attrs":{"entrypoint":"cronjob","subchart":"vchr-svc","schedule":"0 2 * * *","env":{"DB_URL":"jdbc:postgresql://db.prod:5432/vouchers"}},"evidence":{"file":"values-prod.yml"}}}
                 """);
         Gaps.Unlinked u = Gaps.unlinked(KnowledgeBase.load(List.of(tmp)));
-        assertThat(u.workloads()).as("a CronJob is listed for an alias like a deployment").containsExactly("vchr-svc");
+        assertThat(u.workloads()).as("CronJobs are listed for an alias like a deployment, a subchart's jobs once by the subchart")
+                .containsExactly("vchr-svc");
         assertThat(Gaps.of(KnowledgeBase.load(List.of(tmp)))).hasSize(1);
 
         Files.writeString(tmp.resolve("knowledge.yml"), """
                 services:
                   "Voucher Service": [vchr-svc]
                 """);
-        assertThat(Gaps.of(KnowledgeBase.load(List.of(tmp)))).as("the CronJob's env names the server").isEmpty();
+        assertThat(Gaps.of(KnowledgeBase.load(List.of(tmp)))).as("the subchart's name links all its CronJobs; their env names the server")
+                .isEmpty();
     }
 
     @Test

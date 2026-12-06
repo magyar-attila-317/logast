@@ -148,14 +148,14 @@ public final class Gaps {
                     serviceNames.add(String.valueOf(n.attrs().get("application")));
                 }
             } else if (Identity.workload(n)) {
-                workloadNames.add(n.id().substring(n.id().lastIndexOf(':') + 1));
+                workloadNames.addAll(Identity.names(n));
             }
             if (!Identity.workload(n) || f.header() == null) {
                 continue;
             }
             reposWithDeployments.add(f.header().repo());
             if (!linkedWorkloads.contains(n.id()) && !serviceRepos.contains(f.header().repo())) {
-                workloads.add(n.id().substring(n.id().lastIndexOf(':') + 1));
+                workloads.add(Identity.names(n).getLast());   // a subchart's jobs once, by the subchart
             }
         }
         List<String> unlinkedServices = services.entrySet().stream()

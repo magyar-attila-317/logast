@@ -181,6 +181,7 @@ public final class HelmManifests {
         JsonNode pod = b.at("/spec/template");
         Map<String, Object> attrs = meta(b);
         attrs.put("workload", b.path("kind").asText());
+        subchart(d, attrs);
         if (b.at("/spec/replicas").isNumber()) {
             attrs.put("replicas", b.at("/spec/replicas").asInt());
         }
@@ -200,6 +201,7 @@ public final class HelmManifests {
         attrs.put("schedule", b.at("/spec/schedule").asText());
         attrs.put("scheduleFormat", "unix");
         attrs.put("entrypoint", "cronjob");
+        subchart(d, attrs);
         if (!b.at("/spec/timeZone").asText("").isBlank()) {
             attrs.put("zone", b.at("/spec/timeZone").asText());
         }
@@ -514,6 +516,24 @@ public final class HelmManifests {
             attrs.put("chart", chart);
         }
         return attrs;
+    }
+
+    /**
+     * The subchart of an umbrella chart the workload's template is in ({@code # Source: umbrella/charts/orders/…} →
+     * orders): another name of what the workload runs, which identity links match like the workload's own name, so
+     * the many jobs of one subchart link to its service together.
+     */
+    private static void subchart(Doc d, Map<String, Object> attrs) {
+        String source = d.source();
+        int i = source == null ? -1 : source.lastIndexOf("/charts/");
+        if (i < 0) {
+            return;
+        }
+        String rest = source.substring(i + "/charts/".length());
+        int j = rest.indexOf('/');
+        if (j > 0) {
+            attrs.put("subchart", rest.substring(0, j));
+        }
     }
 
     private Evidence evidence(Doc d) {

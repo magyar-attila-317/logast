@@ -487,6 +487,7 @@ class HelmExtractorTest {
 
         Node prod = c.node("deployment:orders", "prod");
         assertThat(prod.attrs()).containsEntry("replicas", 2).containsEntry("release", "platform").containsEntry("chart", "orders-1.0.0")
+                .as("the umbrella's subchart it is rendered from").containsEntry("subchart", "orders")
                 .containsEntry("envFrom", List.of("configmap:orders-config", "configmap:orders-config"));
         @SuppressWarnings("unchecked")
         Map<String, Object> env = (Map<String, Object>) prod.attrs().get("env");
@@ -518,7 +519,7 @@ class HelmExtractorTest {
 
         assertThat(c.node("ingress:orders", "dev").attrs()).containsEntry("hosts", List.of("orders.dev.example.com"));
         assertThat(c.node("job:platform:orders-cleanup", "prod").attrs()).as("a CronJob is a job with a schedule runs_on reads")
-                .containsEntry("schedule", "0 3 * * *").containsEntry("scheduleFormat", "unix").containsEntry("zone", "Europe/Berlin");
+                .containsEntry("schedule", "0 3 * * *").containsEntry("scheduleFormat", "unix").containsEntry("subchart", "orders").containsEntry("zone", "Europe/Berlin");
         assertThat(c.node("job:platform:orders-cleanup", "dev").attrs()).containsEntry("schedule", "*/30 * * * *");
 
         Node topic = c.node("topic:orders.placed", "prod");

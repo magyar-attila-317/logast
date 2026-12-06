@@ -31,6 +31,13 @@ final class Identity {
         return n.kind().equals("deployment") || n.kind().equals("job") && "cronjob".equals(n.attrs().get("entrypoint"));
     }
 
+    /** The names a workload goes by: its own, and the umbrella chart's subchart it is rendered from. */
+    static List<String> names(Node n) {
+        String name = n.id().substring(n.id().lastIndexOf(':') + 1);
+        Object sub = n.attrs().get("subchart");
+        return sub == null || sub.toString().equals(name) ? List.of(name) : List.of(name, sub.toString());
+    }
+
     static final Header HEADER = Header.of("logast-identity", null, "derived", null);
 
     /** The links, and (as text) the workloads more than one service claims. */
@@ -53,7 +60,7 @@ final class Identity {
             List<String> images = out.getOrDefault(wn.id(), List.of()).stream()
                     .filter(e -> e.fact().kind().equals("deploys") && Objects.equals(e.fact().env(), wn.env()))
                     .map(e -> e.fact().to().substring("image:".length())).toList();
-            String name = wn.id().substring(wn.id().lastIndexOf(':') + 1);
+            List<String> names = names(wn);
             Map<String, List<String>> byRule = new LinkedHashMap<>();
             for (Node s : services.values()) {
                 String svc = s.id().substring("service:".length());
@@ -61,9 +68,9 @@ final class Identity {
                 String rule = null;
                 if (built != null && images.contains(built)) {
                     rule = "image";
-                } else if (knowledge.sameService(name, svc)) {
+                } else if (names.stream().anyMatch(name -> knowledge.sameService(name, svc))) {
                     rule = "alias";   // #163: knowledge.yml says the workload's name is another name of the service
-                } else if (name.equals(svc) || name.equals(s.attrs().get("application"))) {
+                } else if (names.contains(svc) || names.contains(String.valueOf(s.attrs().get("application")))) {
                     rule = "name";
                 } else if (images.stream().anyMatch(i -> i.substring(i.lastIndexOf('/') + 1).equals(svc))) {
                     rule = "image-name";
