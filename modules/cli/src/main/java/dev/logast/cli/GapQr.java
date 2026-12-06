@@ -85,6 +85,7 @@ final class GapQr {
         }
         String data = base45(deflate(bundle.getBytes(StandardCharsets.UTF_8)));
         String id = id(data);
+        chars -= chars % 3;   // whole Base45 triplets per code: a code's text checks on its own (see repaired)
         int n = Math.max(1, (data.length() + chars - 1) / chars);
         List<Part> out = new ArrayList<>();
         for (int i = 0; i < n; i++) {
@@ -212,10 +213,99 @@ final class GapQr {
             return new Assembled(null, "found " + (n - missing.size()) + " of " + n + " codes; missing: "
                     + String.join(", ", missing.stream().map(i -> String.format("qr-%02d", i)).toList()));
         }
+        String joined = data.toString();
+        String id = parts.values().iterator().next().id();
+        if (!id(joined).equals(id)) {
+            joined = repaired(parts, n, id);
+            if (joined == null) {
+                return new Assembled(null, "the codes' texts do not match the bundle they came from (a character lost or "
+                        + "changed on the way: read the codes again)");
+            }
+        }
         try {
-            return new Assembled(new String(inflate(unbase45(data.toString())), StandardCharsets.UTF_8), null);
+            return new Assembled(new String(inflate(unbase45(joined)), StandardCharsets.UTF_8), null);
         } catch (IllegalArgumentException | DataFormatException e) {
             return new Assembled(null, "the codes do not decode to a bundle: " + e.getMessage());
+        }
+    }
+
+    /**
+     * The codes' data with the spaces a paste lost put back: chat and mail turn two spaces into one, and a space is a
+     * Base45 digit. Every code but the last holds the same number of characters (whole triplets), so a shorter one
+     * lost some; each place next to a space (or at an end) is tried, a candidate kept when its triplets are valid
+     * Base45, and the result taken only when the bundle's id (a hash of all data) matches. Null when nothing does.
+     */
+    private static String repaired(Map<Integer, Part> parts, int n, String id) {
+        int size = 0;
+        for (int i = 1; i < n; i++) {
+            size = Math.max(size, parts.get(i).data().length());
+        }
+        size += (3 - size % 3) % 3;   // a code holds whole triplets: when every code lost a space, the longest is short too
+        List<List<String>> options = new ArrayList<>();
+        for (int i = 1; i <= n; i++) {
+            String d = parts.get(i).data();
+            int lost = i < n ? size - d.length() : 0;
+            List<String> ways = lost == 0 ? List.of(d) : spaced(d, lost).stream().filter(GapQr::wholeTriplets).toList();
+            if (i == n && lost == 0) {
+                List<String> more = new ArrayList<>(List.of(d));
+                more.addAll(spaced(d, 1));
+                more.addAll(spaced(d, 2));
+                ways = more;
+            }
+            if (ways.isEmpty() || lost > 3) {
+                return null;
+            }
+            options.add(ways);
+        }
+        long combinations = options.stream().mapToLong(List::size).reduce(1, (a, b) -> a * b);
+        if (combinations > 100_000) {
+            return null;
+        }
+        return search(options, 0, new StringBuilder(), id);
+    }
+
+    private static String search(List<List<String>> options, int i, StringBuilder prefix, String id) {
+        if (i == options.size()) {
+            return id(prefix.toString()).equals(id) ? prefix.toString() : null;
+        }
+        for (String way : options.get(i)) {
+            int len = prefix.length();
+            prefix.append(way);
+            String found = search(options, i + 1, prefix, id);
+            prefix.setLength(len);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /** The text with {@code count} spaces added, each next to a space or at an end: where a paste merges spaces. */
+    private static java.util.Set<String> spaced(String text, int count) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>(List.of(text));
+        for (int k = 0; k < count; k++) {
+            java.util.Set<String> next = new java.util.LinkedHashSet<>();
+            for (String t : out) {
+                for (int i = 0; i <= t.length(); i++) {
+                    if (i == 0 || i == t.length() || t.charAt(i - 1) == ' ' || t.charAt(i) == ' ') {
+                        next.add(t.substring(0, i) + " " + t.substring(i));
+                    }
+                }
+            }
+            out = next;
+        }
+        return out;
+    }
+
+    private static boolean wholeTriplets(String s) {
+        if (s.length() % 3 != 0) {
+            return false;
+        }
+        try {
+            unbase45(s);
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
         }
     }
 

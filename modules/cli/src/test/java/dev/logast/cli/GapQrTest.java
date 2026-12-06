@@ -120,4 +120,57 @@ class GapQrTest {
         }
         assertThat(GapQr.assemble(texts).bundle()).as("the largest codes (ECC L) decode").isEqualTo(bundle);
     }
+
+    @Test
+    void spacesAPasteMergedArePutBack() {
+        Random r = new Random(385);
+        StringBuilder sb = new StringBuilder("# a bundle\n");
+        while (sb.length() < 30000) {
+            sb.append(Long.toString(r.nextLong(), 36)).append(r.nextInt(7) == 0 ? "\n" : " ");
+        }
+        String bundle = sb.toString();
+        List<GapQr.Part> parts = GapQr.parts(bundle);
+        List<String> pasted = new ArrayList<>();
+        int merged = 0;
+        for (GapQr.Part p : parts) {
+            String t = p.text();
+            int at = t.indexOf("  ", 15);
+            if (at > 0 && merged < 2) {
+                t = t.substring(0, at) + t.substring(at + 1);   // what a chat does to two spaces
+                merged++;
+            }
+            pasted.add(t);
+        }
+        assertThat(merged).as("the test data has double spaces to merge").isEqualTo(2);
+        assertThat(GapQr.assemble(pasted).bundle()).isEqualTo(bundle);
+
+        String large = null;   // a bundle whose every full code has a double space: each lost one, so the longest is short too
+        for (int seed = 0; large == null && seed < 200; seed++) {
+            Random rs = new Random(seed);
+            StringBuilder b = new StringBuilder("# a bundle\n");
+            while (b.length() < 12000) {
+                b.append(Long.toString(rs.nextLong(), 36)).append(rs.nextInt(7) == 0 ? "\n" : " ");
+            }
+            List<GapQr.Part> ps = GapQr.parts(b.toString(), GapQr.MAX_PART_CHARS);
+            if (ps.size() > 2 && ps.subList(0, ps.size() - 1).stream().allMatch(p -> p.data().contains("  "))) {
+                large = b.toString();
+            }
+        }
+        assertThat(large).isNotNull();
+        List<String> everyOne = new ArrayList<>();
+        for (GapQr.Part p : GapQr.parts(large, GapQr.MAX_PART_CHARS)) {
+            String data = p.data();
+            if (p.index() < p.count()) {
+                int at = data.indexOf("  ");
+                data = data.substring(0, at) + data.substring(at + 1);
+            }
+            everyOne.add("LG1 " + p.id() + " " + p.index() + "/" + p.count() + " " + data);
+        }
+        assertThat(GapQr.assemble(everyOne).bundle()).isEqualTo(large);
+
+        List<String> changed = new ArrayList<>(parts.stream().map(GapQr.Part::text).toList());
+        String first = changed.getFirst();
+        changed.set(0, first.substring(0, 20) + (first.charAt(20) == 'A' ? 'B' : 'A') + first.substring(21));
+        assertThat(GapQr.assemble(changed).problem()).contains("do not match");
+    }
 }
