@@ -125,16 +125,18 @@ public final class Servers {
 
     private static void read(String service, String repo, String env, Map<?, ?> vars, Map<?, ?> config, List<String> bootstrap,
                              List<String> databaseKeys, List<String> profiles, String via, boolean secretEnv, Set<Use> out) {
+        Set<String> databases = new LinkedHashSet<>();   // a service may use several (each datasource it binds), each once
         for (String key : databaseKeys) {
             String url = DeployedEnv.resolve("${" + key + "}", vars, config, profiles);
             if (url != null && url.contains(DeployedEnv.SECRET)) {   // #372: a server no fact may show: one box per service
-                out.add(new Use(service, repo, env, "database", SECRET + service, null, key, via));
-                break;
+                if (databases.add(SECRET)) {
+                    out.add(new Use(service, repo, env, "database", SECRET + service, null, key, via));
+                }
+                continue;
             }
             String[] db = url == null ? null : database(url);
-            if (db != null) {
+            if (db != null && databases.add(db[0] + ":" + db[1] + "/" + db[2])) {
                 out.add(new Use(service, repo, env, db[0], db[1], db[2], key, via));
-                break;
             }
         }
         Set<String> clusters = new LinkedHashSet<>();

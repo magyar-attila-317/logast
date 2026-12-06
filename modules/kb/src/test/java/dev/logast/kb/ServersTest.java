@@ -79,6 +79,22 @@ class ServersTest {
                 .containsExactly("payroll prod postgres:pg-prod.example.net:5432 (spring.datasource.primary.url)");
     }
 
+    /** A service binding several datasources connects to each of them, not only to the first one found. */
+    @Test
+    void everyDatasourceTheServiceBindsIsAServer() throws IOException {
+        Files.writeString(tmp.resolve("apportion.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"apportion"}}
+                {"node":{"id":"service:apportion","kind":"service","attrs":{"datasourceKeys":["spring.datasource.main.url","spring.datasource.legacy.url","spring.datasource.legacy-archive.url","spring.datasource.legacy-archive.jdbc-url"]},"evidence":{"file":"build.gradle"}}}
+                """);
+        Files.writeString(tmp.resolve("apportion.helm.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"helm","repo":"apportion"}}
+                {"node":{"id":"deployment:apportion","kind":"deployment","env":"prod","attrs":{"env":{"SPRING_DATASOURCE_MAIN_URL":"jdbc:postgresql://pg.example.net:5432/main","SPRING_DATASOURCE_LEGACY_URL":"jdbc:oracle:thin:@//ora.example.net:1521/LEGACY.example.net","SPRING_DATASOURCE_LEGACYARCHIVE_URL":"jdbc:oracle:thin:@//ora.example.net:1521/ARCHIVE.example.net","SPRING_DATASOURCE_LEGACYARCHIVE_JDBCURL":"jdbc:oracle:thin:@//ora.example.net:1521/ARCHIVE.example.net"}},"evidence":{"file":"values-prod.yml"}}}
+                """);
+        assertThat(KnowledgeBase.load(List.of(tmp)).servers()).extracting(u -> u.env() + " " + u.id() + " " + u.detail())
+                .containsExactly("prod postgres:pg.example.net:5432 main", "prod oracle:ora.example.net:1521 LEGACY.example.net",
+                        "prod oracle:ora.example.net:1521 ARCHIVE.example.net");
+    }
+
     /** Kafka properties the code binds under its own prefix: the env var (relaxed binding, dash dropped) names the brokers. */
     @Test
     void brokersOfKafkaPropertiesTheCodeBindsAreResolvedPerEnvironment() throws IOException {
