@@ -848,6 +848,9 @@ public final class JavaExtractor implements Extractor {
             if (x.table() != null) {
                 kind = x.write() ? "writes" : "reads";
                 to = "table:" + x.table();
+            } else if (x.entityClass() != null) {   // an entity of a library: the knowledge base maps it to its table
+                kind = x.write() ? "writes" : "reads";
+                to = "entity-class:" + x.entityClass();
             } else {   // SQL built at runtime: where it runs is known, not which table
                 kind = "uses-sql";
                 Node sql = Node.of("sql", svc + ":" + x.file() + ":" + x.line(), Map.of("via", x.via(), "resolved", false), at);

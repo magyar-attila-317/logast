@@ -40,7 +40,14 @@ import java.util.regex.Pattern;
  */
 final class DataAccess {
     /** One read or write of a table, or (table null) a statement whose SQL is not a constant. */
-    record Access(MethodInfo method, boolean write, String table, String via, String file, int line, boolean parsed) {
+    /**
+     * @param entityClass when the table is not known here: the entity class a repository manages whose source is
+     *                    elsewhere (a library of the fleet), for the knowledge base to map to its table
+     */
+    record Access(MethodInfo method, boolean write, String table, String via, String file, int line, boolean parsed, String entityClass) {
+        Access(MethodInfo method, boolean write, String table, String via, String file, int line, boolean parsed) {
+            this(method, write, table, via, file, line, parsed, null);
+        }
     }
 
     /** An entity class and its table. */
@@ -134,7 +141,8 @@ final class DataAccess {
             return;
         }
         Entity entity = entityOfRepository(selectType, new LinkedHashSet<>());
-        if (entity == null) {
+        String outside = entity == null ? outsideEntity(selectType, new LinkedHashSet<>()) : null;
+        if (entity == null && outside == null) {
             return;
         }
         String via = simple(selectType) + "." + name;
@@ -158,7 +166,7 @@ final class DataAccess {
             }
             return;
         }
-        out.add(new Access(m, WRITE_PREFIX.matcher(name).find(), entity.table(), via, file, line, true));
+        out.add(new Access(m, WRITE_PREFIX.matcher(name).find(), entity == null ? null : entity.table(), via, file, line, true, outside));
     }
 
     // ---- SQL ----------------------------------------------------------------------------------------------------------
@@ -369,6 +377,65 @@ final class DataAccess {
                 if (e != null) {
                     return e;
                 }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The entity class a repository interface manages when its source is not in this repository (a library's): the fully
+     * qualified name of the first type argument of the {@code …Repository<T, ID>} it extends, from its type or the file's
+     * imports; null when the repository is not the project's, or the name cannot be told.
+     */
+    private String outsideEntity(String fqn, Set<String> seen) {
+        if (!seen.add(fqn)) {
+            return null;
+        }
+        ClassInfo c = index.clazz(fqn);
+        if (c == null || !c.isInterface()) {
+            return null;
+        }
+        List<TypeTree> supers = new ArrayList<>();
+        if (c.decl().getExtends() != null) {
+            supers.add(c.decl().getExtends());
+        }
+        if (c.decl().getImplements() != null) {
+            supers.addAll(c.decl().getImplements());
+        }
+        for (TypeTree t : supers) {
+            if (t instanceof J.ParameterizedType pt && pt.getTypeParameters() != null && !pt.getTypeParameters().isEmpty()
+                    && pt.getClazz() != null && simpleName(pt.getClazz()).matches(".*Repository")) {
+                Expression arg = pt.getTypeParameters().getFirst();
+                String argFqn = fqn(arg.getType());
+                if (argFqn == null && arg instanceof J.Identifier id) {
+                    argFqn = imported(c, id.getSimpleName());
+                } else if (argFqn == null && arg instanceof J.FieldAccess fa) {
+                    argFqn = fa.printTrimmed().replaceAll("\\s+", "");
+                }
+                if (argFqn != null && argFqn.contains(".")) {
+                    return argFqn;
+                }
+            }
+            String superFqn = fqn(t.getType());
+            if (superFqn != null) {
+                String e = outsideEntity(superFqn, seen);
+                if (e != null) {
+                    return e;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The fully qualified name a file's single-type import gives a simple name; null when none does. */
+    private static String imported(ClassInfo c, String simpleName) {
+        if (c.file().cu() == null) {
+            return null;
+        }
+        for (J.Import im : c.file().cu().getImports()) {
+            String name = im.getQualid().printTrimmed().replaceAll("\\s+", "");
+            if (!im.isStatic() && name.endsWith("." + simpleName)) {
+                return name;
             }
         }
         return null;

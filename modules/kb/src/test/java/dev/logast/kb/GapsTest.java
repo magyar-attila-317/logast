@@ -43,6 +43,25 @@ class GapsTest {
                 "configuration key read: spring.datasource.url");
     }
 
+    /** A repository of a library's entity: the library's facts give its table, so the service uses that table. */
+    @Test
+    void anEntityOfALibraryInTheFleetMapsTheServicesUseToItsTable() throws IOException {
+        Files.writeString(tmp.resolve("shared-db.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"shared-db"}}
+                {"node":{"id":"entity:shared-db:com.example.shared.entity.InvoiceEntity","kind":"entity","attrs":{"name":"InvoiceEntity","table":"billing.invoice"},"evidence":{"file":"InvoiceEntity.java","line":8}}}
+                {"edge":{"from":"entity:shared-db:com.example.shared.entity.InvoiceEntity","kind":"maps","to":"table:billing.invoice","provenance":"extracted","evidence":{"file":"InvoiceEntity.java","line":8}}}
+                """);
+        Files.writeString(tmp.resolve("billing-jobs.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"billing-jobs"}}
+                {"node":{"id":"service:billing-jobs","kind":"service","attrs":{},"evidence":{"file":"build.gradle"}}}
+                {"edge":{"from":"service:billing-jobs","kind":"writes","to":"entity-class:com.example.shared.entity.InvoiceEntity","provenance":"extracted","evidence":{"file":"InvoiceJob.java","line":12}}}
+                """);
+        KnowledgeBase kb = KnowledgeBase.load(List.of(tmp));
+        assertThat(kb.incoming("table:billing.invoice")).extracting(f -> f.fact().from() + " " + f.fact().kind())
+                .contains("service:billing-jobs writes");
+        assertThat(Gaps.of(kb)).extracting(Gaps.Gap::id).containsExactly("database:billing-jobs");
+    }
+
     /** A service named apart from the workload that runs it: both sides listed, for a knowledge.yml alias. */
     @Test
     void unlinkedServicesAndWorkloadsAreListed() throws IOException {

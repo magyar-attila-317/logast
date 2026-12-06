@@ -36,6 +36,7 @@ public final class Lineage {
         List<Derived> out = new ArrayList<>();
         http(kb, out);
         sameTable(kb, out);
+        entityTables(kb, out);
         runners(kb, out);
         return out;
     }
@@ -170,6 +171,31 @@ public final class Lineage {
                     out.add(new Derived(new Edge(t, "same-as", qualified.getFirst(), null, Map.of(), Provenance.INFERRED, 0.8,
                             "table:schema", null, basis.fact().evidence()), basis));
                 }
+            }
+        }
+    }
+
+    /**
+     * A repository whose entity class is another repository's (a library of the fleet): the use of {@code entity-class:<fqn>}
+     * becomes one of the table that class maps, as the library's facts give it ({@code entity:<svc>:<fqn> -maps-> table:…}).
+     */
+    private static void entityTables(KnowledgeBase kb, List<Derived> out) {
+        Map<String, Set<String>> tablesOf = new java.util.HashMap<>();   // fqn → tables
+        for (KnowledgeBase.Fact<Edge> e : kb.allEdges()) {
+            Edge m = e.fact();
+            if (m.kind().equals("maps") && m.from().startsWith("entity:") && m.to().startsWith("table:")) {
+                String id = m.from();
+                tablesOf.computeIfAbsent(id.substring(id.lastIndexOf(':') + 1), k -> new TreeSet<>()).add(m.to());
+            }
+        }
+        for (KnowledgeBase.Fact<Edge> e : kb.allEdges()) {
+            Edge use = e.fact();
+            if (!use.to().startsWith("entity-class:")) {
+                continue;
+            }
+            for (String table : tablesOf.getOrDefault(use.to().substring("entity-class:".length()), Set.of())) {
+                out.add(new Derived(new Edge(use.from(), use.kind(), table, use.env(), use.attrs(), Provenance.INFERRED, 0.9,
+                        "entity:library", null, use.evidence()), e));
             }
         }
     }
