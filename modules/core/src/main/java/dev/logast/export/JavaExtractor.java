@@ -103,7 +103,8 @@ public final class JavaExtractor implements Extractor {
         }
         // #370: what the service connects to (databases, Kafka): each key's value per config source, resolved per environment
         // #374: brokers the code configures itself (put(BOOTSTRAP_SERVERS_CONFIG, …)), as templates the deployment fills
-        List<String> bootstrap = ServiceSurface.kafkaBootstrap(a, scan);
+        List<String> bootstrap = new ArrayList<>(ServiceSurface.kafkaBootstrap(a, scan));
+        kafkaPropertiesKeys(a).stream().map(k -> "${" + k + "}").filter(t -> !bootstrap.contains(t)).forEach(bootstrap::add);
         if (!bootstrap.isEmpty()) {
             attrs.put("kafkaBootstrap", bootstrap);
         }
@@ -440,6 +441,50 @@ public final class JavaExtractor implements Extractor {
         }
         out.removeAll(SERVER_KEYS);
         return List.copyOf(out);
+    }
+
+    /**
+     * The broker keys of the Kafka properties the service binds itself: a class with
+     * {@code @ConfigurationProperties("<prefix>")} that extends Spring Boot's {@code KafkaProperties}, or a {@code @Bean}
+     * method so annotated that returns one, binds {@code <prefix>.bootstrap-servers} (and its producer's and consumer's).
+     */
+    static List<String> kafkaPropertiesKeys(dev.logast.Analysis a) {
+        java.util.Set<String> prefixes = new java.util.LinkedHashSet<>();
+        for (ClassInfo c : a.index.classes()) {
+            String prefix = propertiesPrefix(c.decl().getLeadingAnnotations());
+            if (prefix != null && c.decl().getExtends() != null && simpleName(c.decl().getExtends().printTrimmed()).equals("KafkaProperties")) {
+                prefixes.add(prefix);
+            }
+        }
+        for (MethodInfo m : a.index.methods()) {
+            String prefix = propertiesPrefix(m.decl().getLeadingAnnotations());
+            if (prefix != null && m.decl().getReturnTypeExpression() != null
+                    && simpleName(m.decl().getReturnTypeExpression().printTrimmed()).equals("KafkaProperties")) {
+                prefixes.add(prefix);
+            }
+        }
+        List<String> out = new ArrayList<>();
+        for (String p : prefixes) {
+            for (String k : List.of(".bootstrap-servers", ".producer.bootstrap-servers", ".consumer.bootstrap-servers")) {
+                if (!SERVER_KEYS.contains(p + k)) {
+                    out.add(p + k);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static String propertiesPrefix(List<J.Annotation> annotations) {
+        String prefix = annotations.stream()
+                .filter(an -> dev.logast.model.Annotations.is(an, "org.springframework.boot.context.properties.ConfigurationProperties"))
+                .map(an -> dev.logast.model.Annotations.stringAttribute(an, "prefix", "value").orElse(null))
+                .filter(java.util.Objects::nonNull).findFirst().orElse(null);
+        return prefix == null || prefix.isBlank() ? null : prefix;
+    }
+
+    private static String simpleName(String type) {
+        String t = type.replaceAll("<.*", "").strip();
+        return t.substring(t.lastIndexOf('.') + 1);
     }
 
     /** Micronaut's datasources: {@code datasources.<name>.*} (JDBC) and {@code r2dbc.datasources.<name>.*}. */

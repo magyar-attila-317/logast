@@ -98,4 +98,30 @@ class DatasourceKeysTest {
         assertThat(service).as(out.toString()).contains("\"datasourceKeys\":[\"datasources.default.url\","
                 + "\"r2dbc.datasources.audit.url\",\"datasources.reporting.url\"]");
     }
+
+    @Test
+    void kafkaPropertiesBoundUnderTheirOwnPrefixNameTheirBrokerKeys() throws IOException {
+        Path root = tmp.resolve("tickets");
+        Path src = Files.createDirectories(root.resolve("src/main/java/com/example/tickets"));
+        Files.writeString(root.resolve("build.gradle.kts"), "plugins { java }\n");
+        Files.writeString(src.resolve("KafkaConfig.java"), """
+                package com.example.tickets;
+
+                import org.springframework.boot.context.properties.ConfigurationProperties;
+                import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
+                import org.springframework.context.annotation.Configuration;
+
+                @Configuration
+                public class KafkaConfig {
+                    @ConfigurationProperties("kafka.tickets")
+                    public static class TicketsKafkaProperties extends KafkaProperties {
+                    }
+                }
+                """);
+        StringWriter out = new StringWriter();
+        Export.java(root, Fixtures.classpath(), Logast.policy(root, null), "tickets", "test", out);
+        String service = out.toString().lines().filter(l -> l.contains("\"kind\":\"service\"")).findFirst().orElseThrow();
+        assertThat(service).as(out.toString()).contains("\"kafkaBootstrap\":[\"${kafka.tickets.bootstrap-servers}\","
+                + "\"${kafka.tickets.producer.bootstrap-servers}\",\"${kafka.tickets.consumer.bootstrap-servers}\"]");
+    }
 }

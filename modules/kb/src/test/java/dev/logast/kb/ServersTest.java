@@ -79,6 +79,21 @@ class ServersTest {
                 .containsExactly("payroll prod postgres:pg-prod.example.net:5432 (spring.datasource.primary.url)");
     }
 
+    /** Kafka properties the code binds under its own prefix: the env var (relaxed binding, dash dropped) names the brokers. */
+    @Test
+    void brokersOfKafkaPropertiesTheCodeBindsAreResolvedPerEnvironment() throws IOException {
+        Files.writeString(tmp.resolve("tickets.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"tickets"}}
+                {"node":{"id":"service:tickets","kind":"service","attrs":{"kafkaBootstrap":["${kafka.tickets.bootstrap-servers}","${kafka.tickets.producer.bootstrap-servers}"],"serverConfig":{"kafka.tickets.bootstrap-servers":{"local":"localhost:29092"}}},"evidence":{"file":"build.gradle"}}}
+                """);
+        Files.writeString(tmp.resolve("tickets.helm.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"helm","repo":"tickets"}}
+                {"node":{"id":"deployment:tickets","kind":"deployment","env":"prod","attrs":{"env":{"KAFKA_TICKETS_BOOTSTRAPSERVERS":"kafka-prod.example.net:9092"}},"evidence":{"file":"values-prod.yml"}}}
+                """);
+        assertThat(KnowledgeBase.load(List.of(tmp)).servers()).extracting(u -> u.env() + " " + u.id())
+                .containsExactly("prod kafka:kafka-prod.example.net:9092");
+    }
+
     /** #374: brokers the service's own code configures, from its properties' key, as each deployment sets it. */
     @Test
     void brokersTheCodeConfiguresAreResolvedPerEnvironment() throws IOException {
