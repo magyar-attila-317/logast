@@ -17,7 +17,7 @@
   function safe(url) { return /^https?:\/\//i.test(url) || url.indexOf(':') < 0; }
 
   // ------------------------------------------------------------ views
-  var views = ['fleet', 'map', 'state', 'packs', 'trace', 'gaps'];
+  var views = ['fleet', 'map', 'state', 'packs', 'trace', 'gaps', 'changes'];
   function show(view) {
     if (views.indexOf(view) < 0) view = 'fleet';
     each('.view', null, function (v) { v.classList.toggle('on', v.dataset.view === view); });

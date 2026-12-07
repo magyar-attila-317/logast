@@ -5,6 +5,9 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+- Fleet report (#394): a Changes view against the last earlier day: services, links between services, trace breaks,
+  the servers each member connects to (now kept in the daily history file) and scores that moved.
+
 - Fleet report (#393): a Gaps view lists what logast could not discover about the members (tables but no database,
   topics but no broker) with why, and the command that reports each; the header counts them, a service's panel shows its own.
 

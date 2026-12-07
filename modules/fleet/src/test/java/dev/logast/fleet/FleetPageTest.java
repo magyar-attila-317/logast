@@ -23,6 +23,10 @@ class FleetPageTest {
 
     /** A sample fleet: orders calls billing over HTTP (the trace breaks at orders), billing publishes to shipping. */
     static String samplePage() {
+        return samplePage(null);
+    }
+
+    static String samplePage(FleetReport.Snapshot previous) {
         ServiceSurface.Break lost = new ServiceSurface.Break("RestTemplate built with new", "REST_TEMPLATE_UNTRACED", null, "build it from the RestTemplateBuilder");
         FleetReport.Service orders = service("orders", 62.5, Map.of("high", 3, "medium", 4), Map.of("REST_TEMPLATE_UNTRACED", 1, "SWALLOWED_EXCEPTION", 3),
                 Map.of("logging", 70.0, "tracing", 55.0, "metrics", 100.0),
@@ -49,7 +53,7 @@ class FleetPageTest {
                         new LinkedHashMap<>(Map.of("design", "https://wiki.example.com/billing", "bad", "javascript:alert(1)"))),
                 "kafka:k1.example.net:9092,k2.example.net:9092", new FleetGraph.Note("Shared Kafka", "platform team", null, true, Map.of()));
         FleetReport.Snapshot now = new FleetReport.Snapshot("2026-12-07T21:00:00Z", all, FleetLinks.of(all));
-        return FleetPage.html(now, null, List.of(), List.of("Close 1 trace break between services: `logast apply .` in orders"),
+        return FleetPage.html(now, previous, List.of(), List.of("Close 1 trace break between services: `logast apply .` in orders"),
                 new FleetGraph.Connections(byEnv, servers, notes).withGaps(List.of(new FleetGraph.Gap("kafka:shipping", "kafka", "shipping",
                         "publishes or consumes 1 Kafka topic(s), but no broker address is known for it",
                         List.of("topics: invoice-created", "why: spring.kafka.bootstrap-servers has no value in the configuration")))));
@@ -90,5 +94,24 @@ class FleetPageTest {
                 "<article class='card gap' tabindex=0 data-name='shipping'",
                 "<li>spring.kafka.bootstrap-servers has no value in the configuration</li>",
                 "<pre class=cmd>logast gap . kafka:shipping --issue</pre>", "\"gaps\":[{\"id\":\"kafka:shipping\"");
+    }
+
+    /** #394: what changed since the last earlier report: services, links, trace breaks, servers, scores. */
+    @Test
+    void theChangesSinceTheLastEarlierReport() {
+        FleetReport.Service orders = service("orders", 70.0, Map.of(), Map.of(), Map.of(), new ServiceSurface(List.of(), List.of(), List.of(), null));
+        FleetReport.Service billing = service("billing", 93.0, Map.of(), Map.of(), Map.of(), new ServiceSurface(List.of(), List.of(), List.of(), null));
+        FleetReport.Service legacy = service("legacy", 50.0, Map.of(), Map.of(), Map.of(), new ServiceSurface(List.of(), List.of(), List.of(), null));
+        FleetReport.Snapshot previous = new FleetReport.Snapshot("2026-12-06T08:00:00Z", List.of(orders, billing, legacy),
+                FleetLinks.of(List.of(orders, billing, legacy)), Map.of("orders", List.of("prod: postgres:pg-old.example.net:5432")));
+        String html = samplePage(previous);
+        assertThat(html).contains("<a href='#changes' data-view='changes' role=tab>Changes</a>", "Since 2026-12-06 08:00:00 UTC",
+                "<li class=up data-search='service shipping'><b>+</b> service shipping</li>",
+                "<li class=down data-search='service legacy (gone)'><b>−</b> service legacy (gone)</li>",
+                "<b>+</b> link orders → billing</li>",
+                "<b>+</b> orders connects to prod: postgres:pg-main.example.net:5432</li>",
+                "<b>−</b> orders connects to prod: postgres:pg-old.example.net:5432 (gone)</li>",
+                "<b>−</b> orders: score 70 → 62.5</li>");
+        assertThat(samplePage(null)).contains("No earlier report to compare with");
     }
 }

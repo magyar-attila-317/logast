@@ -41,7 +41,24 @@ public final class FleetReport {
     }
 
     /** @param links what only the comparison of the services shows (#113); null in snapshots written before it */
-    public record Snapshot(String created, List<Service> services, FleetLinks.Result links) {
+    /**
+     * @param servers #394: the servers each member connects to, as {@code <env>: <server id>} (env "" when no deployment
+     *                names one); null in history files written before it
+     */
+    public record Snapshot(String created, List<Service> services, FleetLinks.Result links, Map<String, List<String>> servers) {
+        public Snapshot(String created, List<Service> services, FleetLinks.Result links) {
+            this(created, services, links, null);
+        }
+
+        /** #394: the servers of {@code connections}, per member, as a history file keeps them. */
+        static Map<String, List<String>> servers(FleetGraph.Connections connections) {
+            Map<String, java.util.Set<String>> out = new TreeMap<>();
+            connections.byEnv().forEach((env, list) -> list.forEach(c ->
+                    out.computeIfAbsent(c.service(), k -> new TreeSet<>()).add((env.isEmpty() ? "" : env + ": ") + c.server())));
+            Map<String, List<String>> r = new TreeMap<>();
+            out.forEach((k, v) -> r.put(k, List.copyOf(v)));
+            return r;
+        }
     }
 
     private FleetReport() {
@@ -128,7 +145,7 @@ public final class FleetReport {
         try {
             Files.createDirectories(out);
             Snapshot previous = latest(out);
-            Snapshot now = new Snapshot(Instant.now().toString(), page.services(), page.links());
+            Snapshot now = new Snapshot(Instant.now().toString(), page.services(), page.links(), Snapshot.servers(page.connections()));
             OrderJson.MAPPER.writeValue(out.resolve("fleet-" + now.created().replace(':', '-') + ".json").toFile(), now);
             Path html = out.resolve("fleet.html");
             Files.writeString(html, FleetPage.html(now, previous, page.company(), page.next(), page.connections()));
@@ -145,7 +162,7 @@ public final class FleetReport {
     public static Path writeDaily(Path out, Page page) {
         try {
             Files.createDirectories(out);
-            Snapshot now = new Snapshot(Instant.now().toString(), page.services(), page.links());
+            Snapshot now = new Snapshot(Instant.now().toString(), page.services(), page.links(), Snapshot.servers(page.connections()));
             String today = "fleet-" + now.created().substring(0, 10);
             Snapshot previous = latest(out, today);
             OrderJson.MAPPER.writeValue(out.resolve(today + ".json").toFile(), now);

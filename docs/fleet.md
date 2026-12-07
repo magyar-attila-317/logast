@@ -182,6 +182,7 @@ leads with what the fleet is, then its state (#389), in views chosen at the top 
 | **State** | the next steps; one row per service, lowest score first: score and trend, the state in a word (at the standard, close, *n* high to fix first), and what is left to fix in words: the trace breaks it owns, then its findings by rule |
 | **Packs** | the score of each pack in each service (a cell opens the service at that pack); the rules across the fleet; meters across services |
 | **Trace** | the calls that reach another service and the side that drops the trace; calls to another host; one outcome under several metric names |
+| **Changes** | what changed since the last earlier day (#394): services added and gone, links between services added and dropped, trace breaks new and fixed, servers each member connects to added and gone (history files keep them from 0.10 on), scores that moved a point or more |
 | **Gaps** | what logast could not discover (#393): a member with tables but no known database, topics but no known broker, with the facts that show it and why, and the `logast gap . <id> --issue` that reports it; the header counts them |
 
 The search above the views (`/` focuses it) filters every view by service, server, owner and description, and lights up
