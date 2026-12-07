@@ -18,12 +18,50 @@ logast reads repositories only: code, build files, configuration, Helm, Terrafor
 running system, never commits to a service, and lets an LLM write words, never decide what the code needs.
 [What logast is and is not](docs/vision.md).
 
-## Fix: one command
+## Install
 
 ```bash
-logast apply .     # or ./gradlew logastApply
-git diff           # review, commit
+curl -fsSL https://raw.githubusercontent.com/magyar-attila-317/logast/main/install.sh | bash   # needs Java 21+
+logast update                                                                                 # later releases
 ```
+
+For Spring Boot 3 and 4 services on Java 17+, built with Gradle, with SLF4J + Logback and Micrometer Tracing or
+OpenTelemetry. [Install options](docs/install.md).
+
+## Quick start
+
+### One service
+
+```bash
+cd ~/src/orders
+logast apply .              # brings it to the standard (or ./gradlew logastApply)
+git diff                    # review, commit
+logast review . --open      # optional: the choices it left you (message texts, metrics, retries)
+```
+
+### A fleet
+
+```bash
+mkdir my-fleet && cd my-fleet && git init
+logast fleet init my-fleet                  # repos.yaml, company.yaml, README, a GitHub workflow
+```
+
+Pull in your repos: list them in `repos.yaml`, by URL or local path.
+
+```yaml
+repos:
+  - git@github.com:my-org/orders.git
+  - url: /home/me/src/billing
+```
+
+```bash
+logast fleet . --refresh --kb               # clone, scan read-only, export the knowledge base
+# then open report/fleet.html: scores, trace breaks, how the services connect
+logast mcp config --kb "$PWD/kb" --install claude-code   # your MCP client (cursor, vscode, opencode, …)
+git add . && git commit -m "my fleet" && git push        # to a GitHub repo: its workflow refreshes on push and weekday mornings
+```
+
+## Fix
 
 <table>
 <tr><th>Before</th><th>After <code>logast apply .</code></th></tr>
@@ -69,12 +107,9 @@ default and waits in `logast review`. [More examples](docs/examples.md).
 
 [Every rule](docs/rules.md) · [Commands](docs/commands.md) · [An LLM writes the messages](docs/llm-workflow.md).
 
-## Know: ask about the whole fleet
+## Know
 
-```bash
-logast fleet . --refresh --kb               # in the fleet repo: every repo's facts into kb/
-logast mcp config --kb ~/src/my-company/kb  # the server entry for your MCP client
-```
+Questions no single repo answers, asked in any MCP client:
 
 - *Which jobs write to `billing.invoice`, and which of them run on Mondays in prod?*
 - *Who reads the `order-events` topic, and what stops if the `ledger` service is down?*
@@ -85,28 +120,12 @@ anonymised report to send where logast is worked on. [The MCP server](docs/mcp.m
 
 <img src="docs/img/mcp-query.gif" alt="Over the knowledge base of four services, an assistant asks what runs on Monday and which other services read what it writes, then what is affected downstream if the order-events topic stops, with the file and line of every step" width="100%">
 
-## Keep: the fleet at the standard
-
-```bash
-logast fleet init my-company        # a repo of its own: repos.yaml, README, GitHub workflow
-$EDITOR repos.yaml                  # the repo URLs
-git push                            # the workflow scans every repo, read-only, and writes the report
-```
+## Keep
 
 The report shows scores per service and pack, the calls that lose the trace and which side has to fix them, how the
 services connect and to which servers, and what to do next. In CI, `logast scan . --since origin/main --fail-on high`
 fails only on new problems. A governed rollout versions the company policy and opens a pull request per repo.
 [Fleets](docs/fleet.md) · [CI and the Gradle plugin](docs/gradle-plugin.md) · [For platform teams](docs/platform.md).
-
-## Install
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/magyar-attila-317/logast/main/install.sh | bash   # Java 21+
-logast update                                                                                 # later releases
-```
-
-Works on Spring Boot 3 and 4 services on Java 17+, built with Gradle, with SLF4J + Logback and Micrometer Tracing or
-OpenTelemetry. [Install options](docs/install.md).
 
 ## Documentation
 
