@@ -321,6 +321,7 @@ final class FleetPage {
 
     private static String stateView(FleetReport.Snapshot now, List<Member> members, List<String> next) {
         StringBuilder out = new StringBuilder(FleetReport.nextBox(next));
+        out.append(byOwner(members));
         out.append("<h2>Services (lowest score first)</h2>\n<p class=lead>Where each service stands against the standard, and what is left "
                 + "to fix in words. Score = 100 × files / (files + 3·high + 1·medium + 0.25·low).</p>\n<div class='wrap scroll'><table class=state>\n")
                 .append("<tr><th>Service</th><th>Score · trend</th><th>To fix</th><th class=num>high · med · low</th><th class=num>log coverage</th></tr>\n");
@@ -349,6 +350,40 @@ final class FleetPage {
                     .append("</span> <span class='sev low'>").append(s.severity().getOrDefault("low", 0)).append("</span></td><td class=num>")
                     .append(s.logCoverage() == null ? "<span class=muted>–</span>" : s.logCoverage() + "%").append("</td></tr>\n");
         }
+        return out.append("</table></div>\n").toString();
+    }
+
+    /**
+     * #396: the state per team, by the {@code owner} knowledge.yml gives each service: how many services, high findings
+     * and trace breaks the team owns, its lowest score, its services; services without an owner in a group of their own,
+     * with the hint to add one. Nothing when no service has an owner.
+     */
+    static String byOwner(List<Member> members) {
+        if (members.stream().noneMatch(m -> m.note() != null && m.note().owner() != null)) {
+            return "";
+        }
+        Map<String, List<Member>> teams = new TreeMap<>(Comparator.nullsLast(Comparator.<String>naturalOrder()));
+        members.forEach(m -> teams.computeIfAbsent(m.note() != null ? m.note().owner() : null, k -> new ArrayList<>()).add(m));
+        StringBuilder out = new StringBuilder("<h2>By team</h2>\n<p class=lead>What each team owns and has left to fix, by the "
+                + "<code>owner</code> of its services in <code>kb/knowledge.yml</code>.</p>\n<div class='wrap scroll'><table class=teams>\n"
+                + "<tr><th>Team</th><th class=num>services</th><th class=num>high findings</th><th class=num>trace breaks</th>"
+                + "<th class=num>lowest score</th><th>services</th></tr>\n");
+        teams.forEach((team, ms) -> {
+            int high = ms.stream().mapToInt(m -> m.s().severity().getOrDefault("high", 0)).sum();
+            long breaks = ms.stream().mapToLong(m -> m.toFix().stream().filter(f -> f.startsWith("Trace lost on ")).count()).sum();
+            double low = ms.stream().mapToDouble(m -> m.s().score()).min().orElse(100);
+            out.append("<tr data-search='").append(esc(((team == null ? "no owner" : team) + " "
+                            + ms.stream().map(m -> m.s().name()).collect(Collectors.joining(" "))).toLowerCase(Locale.ROOT)))
+                    .append("'><td><b>").append(team == null ? "<span class=muted>no owner</span>" : esc(team)).append("</b>")
+                    .append(team == null ? "<div class=muted>add <code>owner:</code> to these in kb/knowledge.yml</div>" : "")
+                    .append("</td><td class=num>").append(ms.size()).append("</td><td class=num>")
+                    .append(high > 0 ? "<span class=down>" + high + "</span>" : "0").append("</td><td class=num>")
+                    .append(breaks > 0 ? "<span class=down>" + breaks + "</span>" : "0").append("</td><td class=num>")
+                    .append("<span class=").append(tone(low)).append(">").append(round(low)).append("</span></td><td>");
+            ms.forEach(m -> out.append("<button type=button class=chip data-open='").append(esc(m.s().name())).append("'>")
+                    .append(esc(m.display())).append("</button> "));
+            out.append("</td></tr>\n");
+        });
         return out.append("</table></div>\n").toString();
     }
 

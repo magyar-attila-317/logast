@@ -5,6 +5,9 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+- Fleet report (#396): the State view starts with a table by team, from the `owner` of each service in
+  `knowledge.yml`: services, high findings, trace breaks and lowest score per team.
+
 - Fleet report (#395): a service's and a server's panel say what is affected if it is down, step by step (callers,
   consumers of what it publishes; a server's users first), with a button that lights them up on the map.
 

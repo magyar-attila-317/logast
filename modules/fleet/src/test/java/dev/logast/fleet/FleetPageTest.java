@@ -125,4 +125,16 @@ class FleetPageTest {
                 .contains("\"impact\":[{\"name\":\"billing\",\"step\":1,\"via\":\"connects to it\"},{\"name\":\"shipping\",\"step\":1,"
                         + "\"via\":\"connects to it\"},{\"name\":\"orders\",\"step\":2,\"via\":\"calls billing: POST /invoices\"}]");
     }
+
+    /** #396: the state by team, by the owners knowledge.yml gives; services without one in their own group. */
+    @Test
+    void theStateByTeamComesFromTheOwners() {
+        String html = samplePage();
+        assertThat(html).contains("<h2>By team</h2>",
+                "<td><b>team-payments</b></td><td class=num>1</td><td class=num>0</td><td class=num>0</td><td class=num><span class=good>93</span></td>"
+                        + "<td><button type=button class=chip data-open='billing'>Billing</button> </td>",
+                "<td><b><span class=muted>no owner</span></b><div class=muted>add <code>owner:</code> to these in kb/knowledge.yml</div></td>"
+                        + "<td class=num>2</td><td class=num><span class=down>3</span></td><td class=num><span class=down>1</span></td>");
+        assertThat(html.indexOf("<h2>By team</h2>")).isLessThan(html.indexOf("<h2>Services (lowest score first)</h2>"));
+    }
 }
