@@ -1,4 +1,4 @@
-package dev.logast.cli;
+package dev.logast.fleet;
 
 import dev.logast.fleet.FleetGraph;
 import dev.logast.fleet.FleetLinks;

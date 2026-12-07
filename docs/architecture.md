@@ -31,5 +31,7 @@ write facts; they never change logast, and logast's code never holds one team's 
 - Extractors: `modules/core/src/main/java/dev/logast/export/` (Java, Flyway, Helm, Docker Compose, Terraform, workflows); the tracer:
   `modules/core/src/main/java/dev/logast/trace/`.
 - Derived links: `modules/kb/src/main/java/dev/logast/kb/` (`Identity`, `Lineage`, `WorkflowChains`).
+- Fleets (many services: snapshots, overview, the report page, the rollout): `modules/fleet/` (#397); it reads the
+  fleet's knowledge base through `kb` (`FleetConnections`). `core` does not depend on it.
 - Mappings: `kb/mappings/*.yaml` in a fleet ([facts.md](facts.md#company-specific-facts-logast-facts-map)), applied by
   `logast fleet … --kb` into `kb/mapped/`; tested with `logast facts map --test`.

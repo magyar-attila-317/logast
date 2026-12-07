@@ -1,5 +1,6 @@
 package dev.logast.cli;
 
+import dev.logast.fleet.FleetConnections;
 import dev.logast.Analysis;
 import dev.logast.CentralVocabulary;
 import dev.logast.Logast;

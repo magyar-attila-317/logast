@@ -1,4 +1,4 @@
-package dev.logast.cli;
+package dev.logast.fleet;
 
 import dev.logast.facts.Edge;
 import dev.logast.facts.Node;
@@ -27,13 +27,13 @@ import java.util.TreeSet;
  * and writes, the topics it publishes and consumes in that environment (its scan's names, resolved with that
  * environment's deployments).
  */
-final class FleetConnections {
+public final class FleetConnections {
     private static final int MAX_NAMES = 12;
 
     private FleetConnections() {
     }
 
-    static FleetGraph.Connections of(Path fleetDir, List<FleetReport.Service> services) {
+    public static FleetGraph.Connections of(Path fleetDir, List<FleetReport.Service> services) {
         Path kbDir = fleetDir.resolve("kb");
         if (!Files.isDirectory(kbDir)) {
             return FleetGraph.Connections.NONE;
@@ -136,7 +136,7 @@ final class FleetConnections {
     }
 
     /** #385: the row {@code <repo>/<folder>} whose folder holds {@code file} (the deepest), when the repo has such rows. */
-    static String row(String repo, String file, Map<String, ?> members) {
+    public static String row(String repo, String file, Map<String, ?> members) {
         if (repo == null || file == null || members.containsKey(repo)) {
             return null;
         }

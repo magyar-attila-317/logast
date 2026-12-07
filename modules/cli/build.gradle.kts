@@ -5,6 +5,7 @@ plugins {
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":fleet"))   // #397: fleets, the overview and the report page
     implementation(project(":kb"))   // #174: logast mcp
     implementation(libs.picocli)
     implementation(libs.zxing.core)   // #384: `logast gap --qr`, and unpack from photos of the codes
