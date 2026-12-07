@@ -56,15 +56,17 @@ public final class Gaps {
         services.forEach((service, repo) -> {
             Set<String> t = tables.getOrDefault(repo, Set.of());
             if (!t.isEmpty() && missing(uses, DATABASE, service)) {
+                List<String> ev = new ArrayList<>(List.of("tables: " + names(t)));
+                ev.addAll(why(kb, DATABASE, service));   // #390
                 out.add(new Gap(DATABASE + ":" + service, DATABASE, service, repo,
-                        "reads or writes " + t.size() + " table(s), but no database server is known for it",
-                        List.of("tables: " + names(t))));
+                        "reads or writes " + t.size() + " table(s), but no database server is known for it", ev));
             }
             Set<String> k = topics.getOrDefault(repo, Set.of());
             if (!k.isEmpty() && missing(uses, KAFKA, service)) {
+                List<String> ev = new ArrayList<>(List.of("topics: " + names(k)));
+                ev.addAll(why(kb, KAFKA, service));   // #390
                 out.add(new Gap(KAFKA + ":" + service, KAFKA, service, repo,
-                        "publishes or consumes " + k.size() + " Kafka topic(s), but no broker address is known for it",
-                        List.of("topics: " + names(k))));
+                        "publishes or consumes " + k.size() + " Kafka topic(s), but no broker address is known for it", ev));
             }
         });
         return out;
@@ -98,6 +100,63 @@ public final class Gaps {
             env.forEach((k, v) -> vars.putIfAbsent(String.valueOf(k), String.valueOf(v)));
         }
         return out;
+    }
+
+    /**
+     * #390: why no server of this kind is known: each key the service reads and what its configuration gives it (no
+     * value, only a local default, which #375 leaves out, or a value that is no address), and whether any deployment of
+     * the service sets it: none is known, or none that sets the key.
+     */
+    static List<String> why(KnowledgeBase kb, String kind, String service) {
+        Node svc = null;
+        for (KnowledgeBase.Fact<Node> f : kb.nodes()) {
+            if (f.fact().id().equals("service:" + service)) {
+                svc = f.fact();
+            }
+        }
+        if (svc == null) {
+            return List.of();
+        }
+        Map<?, ?> config = svc.attrs().get("serverConfig") instanceof Map<?, ?> m ? m : Map.of();
+        List<String> keys = new ArrayList<>();
+        if (kind.equals(KAFKA)) {
+            Servers.KAFKA_KEYS.stream().filter(config::containsKey).forEach(keys::add);
+            if (svc.attrs().get("kafkaBootstrap") instanceof List<?> l) {
+                l.forEach(x -> keys.add(String.valueOf(x).replaceAll("^\\$\\{([^}:]+).*$", "$1")));
+            }
+        } else {
+            Servers.databaseKeys(svc).stream().filter(config::containsKey).forEach(keys::add);
+        }
+        List<String> out = new ArrayList<>();
+        if (keys.isEmpty()) {
+            out.add("why: the code and configuration name no " + (kind.equals(KAFKA) ? "bootstrap-servers" : "datasource URL") + " key");
+            return out;
+        }
+        for (String key : new java.util.LinkedHashSet<>(keys)) {
+            String value = DeployedEnv.resolve("${" + key + "}", Map.of(), config, List.of());
+            out.add("why: " + key + " " + (value == null || value.isBlank() ? "has no value in the configuration"
+                    : local(value) ? "has only a local default (" + value + "), which names no server of an environment"
+                    : "resolves to " + value + ", which names no server"));
+        }
+        Map<String, Map<String, String>> deployed = deployedEnv(kb, service);
+        if (deployed.isEmpty()) {
+            out.add("why: no deployment of " + service + " is known (not deployed, or deployed from files logast does not read)");
+        } else {
+            deployed.forEach((env, vars) -> {
+                List<String> set = keys.stream().distinct().filter(key -> {
+                    String with = DeployedEnv.resolve("${" + key + "}", vars, config, DeployedEnv.active(vars, env));
+                    String without = DeployedEnv.resolve("${" + key + "}", Map.of(), config, List.of());
+                    return with != null && !with.equals(without);
+                }).toList();
+                out.add("why: " + env + ": " + (set.isEmpty() ? "its deployment sets none of these keys"
+                        : "its deployment sets " + String.join(", ", set) + ", to no address logast can read"));
+            });
+        }
+        return out;
+    }
+
+    private static boolean local(String value) {
+        return value.matches("(?is).*(//|@|^)(localhost|127(\\.\\d+){3}|0\\.0\\.0\\.0|host\\.docker\\.internal)([:/;,]|$).*");
     }
 
     /** Whether a use is a server of this kind: Kafka, or a database (any kind but Kafka and SFTP). */

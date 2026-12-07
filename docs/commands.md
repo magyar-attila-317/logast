@@ -525,7 +525,9 @@ logast gap unpack IMG_0412.jpg IMG_0413.jpg         # on the other side: from th
   `report.md`.
 - **Contradictions** need no hint: a service that reads or writes tables but connects to no database server, one that
   publishes or consumes Kafka topics with no broker address known. Ids are `<kind>:<service>`. A server named in a
-  secret is known to exist and is not a gap.
+  secret is known to exist and is not a gap. Each says why (#390): every key the service reads and what its
+  configuration gives it (no value, only a local default such as `localhost`, which names no server of an environment),
+  and per environment whether its deployment sets any of them, or that no deployment of the service is known.
 - **`--expect database|kafka`** reports a miss the facts do not show (with `--service` in a fleet). logast looks for
   where the connection could come from: code that sets one up (`DataSource`, `HikariConfig`, `DataSourceBuilder`,
   `ProducerConfig`, `BOOTSTRAP_SERVERS_CONFIG`, …) and the `@ConfigurationProperties` it binds, configuration keys and

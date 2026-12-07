@@ -5,6 +5,11 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+## 0.9.0
+
+- `logast gap` (#390): a missing database or broker says why: the keys the service reads and what its configuration
+  gives them (no value, only a local default), and per environment whether a deployment sets them, or that none is known.
+
 - Fleet report (#389): the page leads with what the fleet is: views for Fleet (a card per service and per server, with
   their notes, build stack and connections), Map, State (what is left to fix, in words), Packs (a score per pack and
   service, opening the service at that pack) and Trace; a search over every view; a side panel per service and per

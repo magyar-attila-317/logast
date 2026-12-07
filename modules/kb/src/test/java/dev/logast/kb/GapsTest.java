@@ -35,12 +35,44 @@ class GapsTest {
                 """);
         KnowledgeBase kb = KnowledgeBase.load(List.of(tmp));
         assertThat(Gaps.of(kb)).extracting(Gaps.Gap::id).containsExactly("database:accrual", "kafka:accrual");
-        assertThat(Gaps.of(kb).getFirst().evidence()).containsExactly("tables: public.accrual");
+        assertThat(Gaps.of(kb).getFirst().evidence()).containsExactly("tables: public.accrual",
+                "why: the code and configuration name no datasource URL key");
         assertThat(Gaps.known(kb, Gaps.KAFKA, "accrual")).as("the broker box whose address is not known")
                 .anySatisfy(k -> assertThat(k).contains("address not known"));
         assertThat(Gaps.deployedEnv(kb, "ledger")).isEqualTo(Map.of("prod", Map.of("DB_URL", "jdbc:postgresql://pg.example.net/ledger", "LOG_LEVEL", "info")));
         assertThat(Gaps.known(kb, Gaps.DATABASE, "ledger")).contains("prod: postgres pg.example.net:5432 (from spring.datasource.url)",
                 "configuration key read: spring.datasource.url");
+    }
+
+    /**
+     * #390: the gap says why: the key read has only a local default (left out as a server), and no deployment sets it, or
+     * none is known at all.
+     */
+    @Test
+    void theGapSaysWhyNoServerIsKnown() throws IOException {
+        Files.writeString(tmp.resolve("customer.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"customer"}}
+                {"node":{"id":"service:customer","kind":"service","attrs":{"serverConfig":{"spring.datasource.url":{"base":"${DATASOURCE_URL:jdbc:postgresql://localhost:5433/customer}"}}},"evidence":{"file":"build.gradle"}}}
+                {"edge":{"from":"endpoint:customer:GET /c","kind":"reads","to":"table:public.customer","provenance":"extracted","evidence":{"file":"C.java","line":3}}}
+                """);
+        Files.writeString(tmp.resolve("till.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"till"}}
+                {"node":{"id":"service:till","kind":"service","attrs":{"serverConfig":{"spring.datasource.url":{"base":"${DB_URL:jdbc:postgresql://localhost/till}"}}},"evidence":{"file":"build.gradle"}}}
+                {"edge":{"from":"endpoint:till:GET /t","kind":"writes","to":"table:public.till","provenance":"extracted","evidence":{"file":"T.java","line":3}}}
+                """);
+        Files.writeString(tmp.resolve("till.helm.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"helm","repo":"till"}}
+                {"node":{"id":"deployment:till","kind":"deployment","env":"prod","attrs":{"env":{"LOG_LEVEL":"info"}},"evidence":{"file":"values-prod.yml"}}}
+                """);
+        KnowledgeBase kb = KnowledgeBase.load(List.of(tmp));
+        Map<String, List<String>> evidence = new java.util.TreeMap<>();
+        Gaps.of(kb).forEach(g -> evidence.put(g.id(), g.evidence()));
+        assertThat(evidence.get("database:customer")).containsExactly("tables: public.customer",
+                "why: spring.datasource.url has only a local default (jdbc:postgresql://localhost:5433/customer), which names no server of an environment",
+                "why: no deployment of customer is known (not deployed, or deployed from files logast does not read)");
+        assertThat(evidence.get("database:till")).containsExactly("tables: public.till",
+                "why: spring.datasource.url has only a local default (jdbc:postgresql://localhost/till), which names no server of an environment",
+                "why: prod: its deployment sets none of these keys");
     }
 
     /** A library or a test suite (no entry point) uses tables and topics, but runs nowhere: no server to miss. */
