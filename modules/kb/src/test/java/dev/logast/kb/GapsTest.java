@@ -43,6 +43,18 @@ class GapsTest {
                 "configuration key read: spring.datasource.url");
     }
 
+    /** A library or a test suite (no entry point) uses tables and topics, but runs nowhere: no server to miss. */
+    @Test
+    void aLibraryHasNoGaps() throws IOException {
+        Files.writeString(tmp.resolve("shared.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"shared"}}
+                {"node":{"id":"service:shared","kind":"service","attrs":{"library":true},"evidence":{"file":"build.gradle"}}}
+                {"edge":{"from":"service:shared","kind":"reads","to":"table:public.jobs","provenance":"extracted","evidence":{"file":"J.java","line":3}}}
+                {"edge":{"from":"service:shared","kind":"publishes","to":"topic:jobs","provenance":"extracted","evidence":{"file":"J.java","line":5}}}
+                """);
+        assertThat(Gaps.of(KnowledgeBase.load(List.of(tmp)))).isEmpty();
+    }
+
     /** A repository of a library's entity: the library's facts give its table, so the service uses that table. */
     @Test
     void anEntityOfALibraryInTheFleetMapsTheServicesUseToItsTable() throws IOException {

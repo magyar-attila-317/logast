@@ -35,6 +35,9 @@ public final class Gaps {
     public static List<Gap> of(KnowledgeBase kb) {
         List<Servers.Use> uses = kb.servers();
         Map<String, String> services = services(kb);   // service → repo
+        // a library or a test suite (no application entry point) runs in no deployment: no server to miss
+        kb.nodes().stream().filter(f -> f.fact().kind().equals("service") && Boolean.TRUE.equals(f.fact().attrs().get("library")))
+                .forEach(f -> services.remove(f.fact().id().substring("service:".length())));
         Map<String, Set<String>> tables = new TreeMap<>();
         Map<String, Set<String>> topics = new TreeMap<>();
         for (KnowledgeBase.Fact<Edge> f : kb.allEdges()) {

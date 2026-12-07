@@ -92,6 +92,9 @@ public final class JavaExtractor implements Extractor {
         if (a.appPackage != null) {
             attrs.put("package", a.appPackage);
         }
+        if (!runnable(a)) {
+            attrs.put("library", true);   // no application entry point: shared code or a test suite, no running service
+        }
         Map<String, String> libraries = libraries();
         String image = builtImage(root);
         if (image != null) {
@@ -417,6 +420,21 @@ public final class JavaExtractor implements Extractor {
      * environment with the deployment's env vars and active profiles.
      */
     /** #370: the Spring Boot keys that name a server the service connects to (the knowledge base's Servers reads them). */
+    /**
+     * Whether the code starts an application: a {@code static void main} or a {@code @SpringBootApplication} class (a WAR
+     * without a main). A repo without one is a library or a test suite, which no deployment runs.
+     */
+    static boolean runnable(Analysis a) {
+        for (MethodInfo m : a.index.methods()) {
+            if (m.name().equals("main") && m.decl().hasModifier(org.openrewrite.java.tree.J.Modifier.Type.Static)
+                    && m.decl().getParameters().stream().filter(p -> p instanceof org.openrewrite.java.tree.J.VariableDeclarations).count() == 1) {
+                return true;
+            }
+        }
+        return a.index.classes().stream().anyMatch(c -> c.decl().getLeadingAnnotations().stream()
+                .anyMatch(an -> an.getSimpleName().equals("SpringBootApplication")));
+    }
+
     static final List<String> SERVER_KEYS = List.of("spring.datasource.url", "spring.r2dbc.url", "spring.kafka.bootstrap-servers",
             "spring.kafka.producer.bootstrap-servers", "spring.kafka.consumer.bootstrap-servers");
 
