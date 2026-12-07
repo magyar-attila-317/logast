@@ -111,6 +111,12 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
         return new Calls(a, r, props).bootstrap();
     }
 
+    /** #391: the datasource URLs the service's own code builds (templates where the configuration sets them). */
+    public static List<String> datasourceUrls(Analysis a, ScanResult r) {
+        Props props = new Props(a.springProperties, SpringProperties.profileValues(a.project.root()));
+        return new Calls(a, r, props).datasourceUrls();
+    }
+
     /** The SFTP servers the service's own code connects to (templates where the deployment sets them). */
     public static List<String> sftpHosts(Analysis a, ScanResult r) {
         Props props = new Props(a.springProperties, SpringProperties.profileValues(a.project.root()));
@@ -903,6 +909,35 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
                         messaging = false;
                         keysOnly = false;
                     }
+                }
+            });
+            return List.copyOf(out);
+        }
+
+        /**
+         * #391: the datasource URLs the code builds itself: the argument of Hikari's {@code setJdbcUrl} (on a
+         * {@code HikariConfig} or {@code HikariDataSource}) and of Spring Boot's {@code DataSourceBuilder.url}, followed
+         * to the configuration key it comes from, as templates ({@code ${key}}).
+         */
+        List<String> datasourceUrls() {
+            Set<String> out = new java.util.LinkedHashSet<>();
+            a.index.eachCall((m, mi) -> {
+                List<Expression> args = mi.getArguments().stream().filter(x -> !(x instanceof J.Empty)).toList();
+                boolean url = args.size() == 1 && switch (mi.getSimpleName()) {
+                    case "setJdbcUrl" -> calls(m, mi, "com.zaxxer.hikari.HikariConfig");
+                    case "url" -> calls(m, mi, "org.springframework.boot.jdbc.DataSourceBuilder");
+                    default -> false;
+                };
+                if (!url) {
+                    return;
+                }
+                messaging = true;
+                keysOnly = true;
+                try {
+                    out.addAll(follow(m, args.getFirst()));
+                } finally {
+                    messaging = false;
+                    keysOnly = false;
                 }
             });
             return List.copyOf(out);

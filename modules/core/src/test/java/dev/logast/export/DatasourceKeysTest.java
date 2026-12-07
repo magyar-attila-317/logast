@@ -134,6 +134,57 @@ class DatasourceKeysTest {
                 + "\"spring.datasource.legacy.url\"]");
     }
 
+    /** #391: a URL the code hands to HikariConfig.setJdbcUrl or DataSourceBuilder.url names its key. */
+    @Test
+    void aUrlTheCodeHandsToHikariOrDataSourceBuilderNamesItsKey() throws IOException {
+        Path root = tmp.resolve("quotes");
+        Path src = Files.createDirectories(root.resolve("src/main/java/com/example/quotes"));
+        Files.writeString(root.resolve("build.gradle.kts"), "plugins { java }\n");
+        Files.writeString(src.resolve("DbConfig.java"), """
+                package com.example.quotes;
+
+                import com.zaxxer.hikari.HikariConfig;
+                import com.zaxxer.hikari.HikariDataSource;
+                import javax.sql.DataSource;
+                import org.springframework.beans.factory.annotation.Value;
+                import org.springframework.boot.jdbc.DataSourceBuilder;
+                import org.springframework.context.annotation.Bean;
+                import org.springframework.context.annotation.Configuration;
+
+                @Configuration
+                public class DbConfig {
+                    @Value("${quotes.db.url}")
+                    private String url;
+
+                    @Value("${archive.db.url:jdbc:postgresql://localhost/archive}")
+                    private String archiveUrl;
+
+                    @Bean
+                    public DataSource quotes() {
+                        HikariConfig config = new HikariConfig();
+                        config.setJdbcUrl(url);
+                        return new HikariDataSource(config);
+                    }
+
+                    @Bean
+                    public DataSource archive() {
+                        return DataSourceBuilder.create().url(archiveUrl).build();
+                    }
+                }
+                """);
+        Path res = Files.createDirectories(root.resolve("src/main/resources"));
+        Files.writeString(res.resolve("application.yml"), """
+                quotes:
+                  db:
+                    url: ${QUOTES_DB_URL}
+                """);
+        StringWriter out = new StringWriter();
+        Export.java(root, Fixtures.classpath(), Logast.policy(root, null), "quotes", "test", out);
+        String service = out.toString().lines().filter(l -> l.contains("\"kind\":\"service\"")).findFirst().orElseThrow();
+        assertThat(service).as(out.toString()).contains("\"datasourceKeys\":[\"quotes.db.url\",\"archive.db.url\"]")
+                .contains("\"quotes.db.url\":{\"base\":\"${QUOTES_DB_URL}\"}");
+    }
+
     @Test
     void kafkaPropertiesBoundUnderTheirOwnPrefixNameTheirBrokerKeys() throws IOException {
         Path root = tmp.resolve("tickets");

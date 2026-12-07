@@ -5,6 +5,9 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+- Connections (#391): a datasource the code builds itself names its server: the URL handed to `HikariConfig.setJdbcUrl`
+  (or `HikariDataSource`) or `DataSourceBuilder.url` is followed to its configuration key.
+
 ## 0.9.0
 
 - `logast gap` (#390): a missing database or broker says why: the keys the service reads and what its configuration

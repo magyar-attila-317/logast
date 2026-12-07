@@ -72,7 +72,7 @@ class GapCmdTest {
                     @Bean
                     DataSource accrualDataSource(AccrualDbProperties properties) {
                         HikariConfig config = new HikariConfig();
-                        config.setJdbcUrl(properties.url());
+                        config.setJdbcUrl(properties.url().strip());   // #391 follows properties.url() itself: this it cannot
                         return new HikariDataSource(config);
                     }
                 }

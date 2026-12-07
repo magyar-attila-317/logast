@@ -113,6 +113,13 @@ public final class JavaExtractor implements Extractor {
         }
         List<String> datasources = new ArrayList<>(datasourceKeys(a));
         configDatasourceKeys(root).stream().filter(k -> !datasources.contains(k)).forEach(datasources::add);
+        // #391: a URL the code hands to HikariConfig.setJdbcUrl or DataSourceBuilder.url: the key it comes from
+        for (String t : ServiceSurface.datasourceUrls(a, scan)) {
+            java.util.regex.Matcher key = java.util.regex.Pattern.compile("^\\$\\{([^}:]+)(?::[^}]*)?}$").matcher(t.strip());
+            if (key.matches() && !datasources.contains(key.group(1)) && !SERVER_KEYS.contains(key.group(1))) {
+                datasources.add(key.group(1));
+            }
+        }
         if (!datasources.isEmpty()) {
             attrs.put("datasourceKeys", datasources);
         }

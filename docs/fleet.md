@@ -206,7 +206,7 @@ MINA's `connect`, followed to its property), instead of a line from each member 
 listed server lights up the members that use it; a box's × hides it, and its calls, until "show all". A service has every datasource it
 binds: `spring.datasource.<name>.url` of a `@ConfigurationProperties` bean returning `DataSourceProperties`, Micronaut's
 `datasources.<name>.url`, and any `spring.datasource.<name>.url` the configuration gives a JDBC URL (bound by a starter
-library the repo does not hold). The keys are resolved as each environment's deployment runs the service: its env vars (also from a
+library the repo does not hold), and the key of a URL the code hands to Hikari's `setJdbcUrl` or `DataSourceBuilder.url` (#391). The keys are resolved as each environment's deployment runs the service: its env vars (also from a
 ConfigMap, `SPRING_DATASOURCE_URL` sets `spring.datasource.url`), then the profiles its `SPRING_PROFILES_ACTIVE` names,
 then application.yml. Each environment has its own diagram, chosen above it (prod first); a member no deployment runs
 is drawn from its configuration in every one. Hovering a tag shows what goes over it: the database and the tables the
