@@ -20,9 +20,9 @@ class FleetConnectionsTest {
     @TempDir
     Path tmp;
 
-    /** #381: a server is drawn right of every service, also when its service starts a chain of calls. */
+    /** A server is a tag on its services' boxes and an entry in the list beside the diagram: no box, no line. */
     @Test
-    void serversAreRightOfEveryService() {
+    void serversAreTagsOnTheirServicesNotBoxes() {
         FleetReport.Service a = new FleetReport.Service("a", null, 1, 0, Map.of(), Map.of(), Map.of(), 100, List.of(), List.of(), null,
                 new ServiceSurface(List.of(new ServiceSurface.Call("kafka", null, "t1", null, "KafkaTemplate", "A.send", "A.java", 3, null)), List.of(), List.of(), null));
         FleetReport.Service b = new FleetReport.Service("b", null, 1, 1, Map.of(), Map.of(), Map.of(), 100, List.of(), List.of(), null,
@@ -33,13 +33,16 @@ class FleetConnectionsTest {
         FleetGraph.Connections conns = new FleetGraph.Connections(Map.of("", List.of(new FleetGraph.Connection("a", "postgres:db:5432", "postgres db:5432", "postgres", List.of("database: a")))),
                 Map.of());
         String html = FleetGraph.svg(List.of("a", "b", "c"), FleetLinks.of(List.of(a, b, c)), conns);
-        java.util.regex.Matcher box = java.util.regex.Pattern.compile("data-name='([^']+)'><title>[^<]*</title><rect x=(\\d+)").matcher(html);
+        java.util.regex.Matcher box = java.util.regex.Pattern.compile("data-name='([^']+)'[^>]*><title>[^<]*</title><rect x=(\\d+)").matcher(html);
         Map<String, Integer> x = new java.util.HashMap<>();
         while (box.find()) {
             x.put(box.group(1), Integer.parseInt(box.group(2)));
         }
+        assertThat(x).containsOnlyKeys("a", "b", "c");
         assertThat(x.get("a")).isLessThan(x.get("b"));
-        assertThat(x.get("postgres:db:5432")).as("not in b's column, after c's").isGreaterThan(x.get("c"));
+        assertThat(html).contains("data-name='a' data-servers='postgres:db:5432'", "<tspan class='tag postgres' data-servers='postgres:db:5432'>postgres<title>",
+                        "<li data-servers='postgres:db:5432'", "<b>postgres db:5432</b> <span class=muted>1 service</span>")
+                .doesNotContain("class='edge data'", "node server");
     }
 
     @Test
@@ -74,16 +77,9 @@ class FleetConnectionsTest {
         String html = FleetGraph.svg(List.of("finance", "ledger"), FleetLinks.of(List.of(finance, ledger)), c);
         assertThat(html).contains("<select class=env-pick", "<option value='prod'>prod</option><option value='ppe'>ppe</option>",
                 "<div class=env-view data-env='prod'>", "<div class=env-view data-env='ppe' hidden>",
-                "class='node server' data-name='postgres:pg-prod:5432'", ">postgres pg-prod:5432</text>",
-                "class='edge data' data-from='finance' data-to='kafka:k1:9093,k2:9093'", "publishes: prod.report",
+                "data-name='finance' data-servers='kafka:k1:9093,k2:9093|postgres:pg-prod:5432'", ">postgres<title>postgres pg-prod:5432",
+                "<b>kafka k1:9093 +1</b>", "<div class=muted>brokers: k1:9093,k2:9093</div>", "publishes: prod.report",
                 "No link to or from another service: ledger");
-        // #381: servers in the last column, right of every service
-        java.util.regex.Matcher box = java.util.regex.Pattern.compile("data-name='([^']+)'><title>[^<]*</title><rect x=(\\d+)").matcher(html.substring(0, html.indexOf("data-env='ppe'")));
-        Map<String, Integer> x = new java.util.HashMap<>();
-        while (box.find()) {
-            x.put(box.group(1), Integer.parseInt(box.group(2)));
-        }
-        assertThat(x.get("postgres:pg-prod:5432")).isGreaterThan(x.get("finance")).isEqualTo(x.get("kafka:k1:9093,k2:9093"));
         assertThat(FleetConnections.of(tmp.resolve("none"), List.of(finance))).as("no knowledge base: no servers").isSameAs(FleetGraph.Connections.NONE);
         assertThat(FleetGraph.svg(List.of("finance"), FleetLinks.of(List.of(finance)), FleetGraph.Connections.NONE))
                 .as("no servers, no links").contains("nothing to draw");

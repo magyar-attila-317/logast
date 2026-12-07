@@ -660,7 +660,7 @@ public final class SetupRules {
         return classpathBootVersion();
     }
 
-    private static String bootVersionFromBuild(String text) {
+    public static String bootVersionFromBuild(String text) {
         Matcher plugin = BOOT_PLUGIN_VERSION.matcher(text);
         if (plugin.find()) {
             return plugin.group(1);
@@ -669,7 +669,7 @@ public final class SetupRules {
         return classpath.find() ? classpath.group(1) : null;
     }
 
-    private static String bootVersionFromCatalog(String text) {
+    public static String bootVersionFromCatalog(String text) {
         Matcher plugin = Pattern.compile("(?m)^[\\w.-]+\\s*=\\s*\\{[^\\n]*id\\s*=\\s*[\\\"']org\\.springframework\\.boot[\\\"'][^\\n]*}")
                 .matcher(text);
         if (!plugin.find()) {

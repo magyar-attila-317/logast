@@ -222,7 +222,7 @@ public final class FleetGraph {
             if (trace.isEmpty()) {
                 return "<p class=muted>No call reaches an entrypoint of another service: nothing to draw.</p>";
             }
-            out.append(graph(trace, Map.of(), Map.of(), ""));
+            out.append(graph(trace, Map.of(), ""));
         } else {
             List<String> envs = new ArrayList<>(connections.byEnv().keySet());
             boolean switcher = envs.size() > 1 || !envs.getFirst().isEmpty();
@@ -235,25 +235,26 @@ public final class FleetGraph {
             }
             for (int i = 0; i < envs.size(); i++) {
                 String env = envs.get(i);
-                List<Edge> edges = new ArrayList<>(trace);
+                // #370: a service's servers are tags on its box and a list beside the diagram, not lines: one database
+                // every service uses would draw a line from each, and hide the calls between them
+                Map<String, Map<String, Tag>> tags = new TreeMap<>();
+                Map<String, Set<String>> members = new TreeMap<>();
                 Map<String, String> labels = new TreeMap<>();
-                Map<String, String> titles = new TreeMap<>();
-                Map<String, List<String>> lines = new TreeMap<>();
                 for (Connection c : connections.byEnv().get(env)) {
+                    tags.computeIfAbsent(c.service(), k -> new TreeMap<>())
+                            .computeIfAbsent(c.server(), k -> new Tag(c.server(), c.kind(), c.label(), new ArrayList<>()))
+                            .lines().addAll(c.lines());
+                    members.computeIfAbsent(c.server(), k -> new TreeSet<>()).add(c.service());
                     labels.put(c.server(), c.label());
-                    titles.put(c.server(), String.join("\n", connections.servers().getOrDefault(c.server(), List.of(c.label()))));
-                    lines.computeIfAbsent(c.service() + "\u0000" + c.server(), k -> new ArrayList<>()).addAll(c.lines());
                     linked.add(c.service());
                 }
-                lines.forEach((k, v) -> {
-                    String[] ends = k.split("\u0000");
-                    edges.add(new Edge(ends[0], ends[1], DATA, false, List.copyOf(new LinkedHashSet<>(v))));
-                });
                 out.append("<div class=env-view data-env='").append(esc(env)).append("'").append(i == 0 ? "" : " hidden").append(">\n")
-                        .append(edges.isEmpty() ? "<p class=muted>Nothing to draw in this environment.</p>" : graph(edges, labels, titles, "-" + i))
+                        .append(trace.isEmpty() && tags.isEmpty() ? "<p class=muted>Nothing to draw in this environment.</p>" : graph(trace, tags, "-" + i))
+                        .append(serverList(labels, members, connections.servers()))
                         .append("</div>\n");
             }
         }
+        out.append("<div class=hidden-boxes hidden>Hidden: <span class=names></span> <button type=button class=show-all>show all</button></div>\n");
         out.append(LEGEND);
         List<String> alone = new TreeSet<>(services).stream().filter(n -> !linked.contains(n)).toList();
         if (!alone.isEmpty()) {
@@ -264,111 +265,206 @@ public final class FleetGraph {
         return out.toString();
     }
 
-    /** #370: an edge to a server. */
-    static final String DATA = "data";
+    /** #370: a server a service connects to, as a tag on its box: what the tag's tooltip says comes from {@code lines}. */
+    record Tag(String server, String kind, String label, List<String> lines) {
+    }
 
-    /** One graph: services (and servers, {@code labels} names them) in columns by depth, the edges between them. */
-    private static String graph(List<Edge> edges, Map<String, String> labels, Map<String, String> titles, String id) {
-        Set<String> linked = new TreeSet<>();
+    /** #370: the kind a tag shows ("postgres", "kafka"), a server whose address is hidden or unknown marked so. */
+    private static String tagText(String kind, int n) {
+        return kind + (n > 1 ? " ×" + n : "");
+    }
+
+    /** One graph: services in columns by depth, the calls between them; each service's servers ({@code tags}) on its box. */
+    private static String graph(List<Edge> edges, Map<String, Map<String, Tag>> tags, String id) {
+        Set<String> linked = new TreeSet<>(tags.keySet());
         edges.forEach(e -> {
             linked.add(e.from());
             linked.add(e.to());
         });
-        // #381: services in columns by their calls; servers (#370) all in one last column, right of every service
-        Set<String> services = new TreeSet<>(linked);
-        services.removeAll(labels.keySet());
-        Map<String, Integer> col = new TreeMap<>(columns(services, edges.stream().filter(e -> !DATA.equals(e.match())).toList()));
-        col.keySet().retainAll(services);
-        int last = col.values().stream().mapToInt(Integer::intValue).max().orElse(-1) + 1;
-        labels.keySet().stream().filter(linked::contains).forEach(server -> col.put(server, last));
+        Map<String, Integer> col = new TreeMap<>(columns(linked, edges));
         List<List<String>> cols = order(col, edges);
         int rows = cols.stream().mapToInt(List::size).max().orElse(1);
-        int longest = linked.stream().mapToInt(n -> labels.getOrDefault(n, n).length()).max().orElse(10);
-        int boxW = Math.max(120, Math.min(MAX_BOX_W, longest * CHAR_W + 24));
-        int chars = (boxW - 24) / CHAR_W;
+        boolean tagged = !tags.isEmpty();
+        int boxH = tagged ? BOX_H + 16 : BOX_H;
+        int row = tagged ? ROW + 16 : ROW;
+        Map<String, List<Map.Entry<String, List<Tag>>>> groups = new TreeMap<>();   // service → kind → its servers
+        tags.forEach((svc, byServer) -> {
+            Map<String, List<Tag>> byKind = new java.util.LinkedHashMap<>();
+            byServer.values().forEach(t -> byKind.computeIfAbsent(t.kind(), k -> new ArrayList<>()).add(t));
+            groups.put(svc, new ArrayList<>(byKind.entrySet()));
+        });
+        int longest = linked.stream().mapToInt(n -> Math.max(n.length(), groups.getOrDefault(n, List.of()).stream()
+                .mapToInt(g -> tagText(g.getKey(), g.getValue().size()).length() + 3).sum())).max().orElse(10);
+        int boxW = Math.max(120, Math.min(MAX_BOX_W, longest * CHAR_W + 30));
+        int chars = (boxW - 30) / CHAR_W;
         int colW = boxW + GAP;
         Map<String, int[]> at = new HashMap<>();
         for (int c = 0; c < cols.size(); c++) {
             List<String> names = cols.get(c);
             // fanned out: a shorter column spreads over the height of the tallest, one service sits in the middle
-            double step = names.size() == 1 ? 0 : (double) (rows - 1) * ROW / (names.size() - 1);
-            int top = names.size() == 1 ? PAD + (rows - 1) * ROW / 2 : PAD;
+            double step = names.size() == 1 ? 0 : (double) (rows - 1) * row / (names.size() - 1);
+            int top = names.size() == 1 ? PAD + (rows - 1) * row / 2 : PAD;
             for (int i = 0; i < names.size(); i++) {
                 at.put(names.get(i), new int[]{PAD + c * colW, (int) Math.round(top + i * step)});
             }
         }
-        int width = PAD * 2 + (cols.size() - 1) * colW + boxW;
-        int height = PAD * 2 + (rows - 1) * ROW + BOX_H + (hasBackEdge(edges, at) ? ROW : 0);
+        int width = PAD * 2 + Math.max(0, cols.size() - 1) * colW + boxW;
+        int height = PAD * 2 + (rows - 1) * row + boxH + (hasBackEdge(edges, at) ? row : 0);
         StringBuilder svg = new StringBuilder();
         svg.append("<div class=wrap><svg class=graph width=").append(width).append(" height=").append(height)
                 .append(" viewBox='0 0 ").append(width).append(' ').append(height)
                 .append("' role=img aria-label='Connections between services'>\n<defs>")
-                .append(marker("arrow" + id, "var(--muted)")).append(marker("arrow-bad" + id, "var(--bad)"))
-                .append(marker("arrow-data" + id, "var(--data)")).append("</defs>\n");
+                .append(marker("arrow" + id, "var(--muted)")).append(marker("arrow-bad" + id, "var(--bad)")).append("</defs>\n");
         for (Edge e : edges) {
             int[] a = at.get(e.from());
             int[] b = at.get(e.to());
             double x1 = a[0] + boxW;
-            double y1 = a[1] + BOX_H / 2.0;
+            double y1 = a[1] + boxH / 2.0;
             double x2 = b[0];
-            double y2 = b[1] + BOX_H / 2.0;
+            double y2 = b[1] + boxH / 2.0;
             String d;
             if (x2 > x1) {
                 double mid = (x1 + x2) / 2;
                 d = "M" + x1 + " " + y1 + " C" + mid + " " + y1 + " " + mid + " " + y2 + " " + (x2 - 2) + " " + y2;
             } else {
                 // a call back to an earlier column (a cycle): loop below the boxes
-                double low = Math.max(a[1], b[1]) + BOX_H + ROW / 2.0;
+                double low = Math.max(a[1], b[1]) + boxH + row / 2.0;
                 d = "M" + x1 + " " + y1 + " C" + (x1 + 60) + " " + low + " " + (x2 - 60) + " " + low + " " + (x2 - 2) + " " + y2;
             }
-            boolean data = DATA.equals(e.match());
-            String title = data ? e.from() + " → " + labels.getOrDefault(e.to(), e.to()) + "\n" + String.join("\n", e.calls())
-                    : e.from() + " → " + e.to() + ": " + summary(e) + "\n" + String.join("\n", e.calls());
+            String title = e.from() + " → " + e.to() + ": " + summary(e) + "\n" + String.join("\n", e.calls());
             svg.append("<path class='edge ").append(e.match()).append(e.broken() ? " broken" : "").append("' data-from='")
                     .append(esc(e.from())).append("' data-to='").append(esc(e.to())).append("' d='").append(d)
-                    .append("' marker-end='url(#").append(data ? "arrow-data" : e.broken() ? "arrow-bad" : "arrow").append(id)
+                    .append("' marker-end='url(#").append(e.broken() ? "arrow-bad" : "arrow").append(id)
                     .append(")'><title>").append(esc(title)).append("</title></path>\n");
         }
         for (Map.Entry<String, int[]> n : new TreeMap<>(at).entrySet()) {
             String name = n.getKey();
-            String text = labels.getOrDefault(name, name);
             int[] p = n.getValue();
-            String shown = text.length() > chars ? text.substring(0, chars - 1) + "…" : text;
-            boolean server = labels.containsKey(name);
-            svg.append("<g class='node").append(server ? " server" : "").append("' data-name='").append(esc(name))
-                    .append("'><title>").append(esc(titles.getOrDefault(name, name))).append("</title><rect x=").append(p[0]).append(" y=").append(p[1])
-                    .append(" width=").append(boxW).append(" height=").append(BOX_H).append(" rx=6></rect><text x=")
-                    .append(p[0] + boxW / 2).append(" y=").append(p[1] + BOX_H / 2 + 4).append(">").append(esc(shown))
-                    .append("</text></g>\n");
+            String shown = name.length() > chars ? name.substring(0, chars - 1) + "…" : name;
+            List<Map.Entry<String, List<Tag>>> mine = groups.getOrDefault(name, List.of());
+            List<String> servers = mine.stream().flatMap(g -> g.getValue().stream()).map(Tag::server).toList();
+            svg.append("<g class='node' data-name='").append(esc(name)).append("' data-servers='").append(esc(String.join("|", servers)))
+                    .append("'><title>").append(esc(name)).append("</title><rect x=").append(p[0]).append(" y=").append(p[1])
+                    .append(" width=").append(boxW).append(" height=").append(boxH).append(" rx=6></rect><text x=")
+                    .append(p[0] + boxW / 2).append(" y=").append(p[1] + (tagged ? 15 : boxH / 2 + 4)).append(">").append(esc(shown))
+                    .append("</text>");
+            if (!mine.isEmpty()) {
+                svg.append("<text class=tags x=").append(p[0] + boxW / 2).append(" y=").append(p[1] + boxH - 10).append(">");
+                for (int i = 0; i < mine.size(); i++) {
+                    var g = mine.get(i);
+                    if (i > 0) {
+                        svg.append("<tspan class=sep> · </tspan>");
+                    }
+                    List<String> tip = new ArrayList<>();
+                    g.getValue().forEach(t -> {
+                        tip.add(t.label());
+                        new LinkedHashSet<>(t.lines()).forEach(l -> tip.add("  " + l));
+                    });
+                    svg.append("<tspan class='tag ").append(esc(g.getKey())).append("' data-servers='")
+                            .append(esc(String.join("|", g.getValue().stream().map(Tag::server).toList()))).append("'>")
+                            .append(esc(tagText(g.getKey(), g.getValue().size()))).append("<title>").append(esc(String.join("\n", tip)))
+                            .append("</title></tspan>");
+                }
+                svg.append("</text>");
+            }
+            svg.append("<text class=hide x=").append(p[0] + boxW - 9).append(" y=").append(p[1] + 12)
+                    .append("><title>hide this box</title>×</text></g>\n");
         }
         return svg.append("</svg></div>\n").toString();
     }
 
-    /** Clicking a box shows only its links (again: all); a service also opens its breakdown. The switcher shows one environment. */
+    /** #370: the servers of one environment beside the diagram: each with its address and the services that use it. */
+    private static String serverList(Map<String, String> labels, Map<String, Set<String>> members, Map<String, List<String>> info) {
+        if (labels.isEmpty()) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder("<div class=servers><h4>Servers (").append(labels.size())
+                .append(")</h4><p class=muted>Click one to light up the services that use it.</p><ul>");
+        List<String> ids = new ArrayList<>(labels.keySet());
+        ids.sort(java.util.Comparator.<String>comparingInt(k -> -members.get(k).size()).thenComparing(labels::get));
+        for (String server : ids) {
+            List<String> lines = info.getOrDefault(server, List.of());
+            String address = lines.size() > 1 ? lines.get(1) : "";
+            Set<String> users = members.get(server);
+            out.append("<li data-servers='").append(esc(server)).append("' title='").append(esc(String.join("\n", lines)))
+                    .append("'><b>").append(esc(labels.get(server))).append("</b> <span class=muted>").append(users.size())
+                    .append(users.size() == 1 ? " service" : " services").append("</span><div class=muted>").append(esc(address))
+                    .append("</div><div class=users>").append(esc(String.join(", ", users))).append("</div></li>");
+        }
+        return out.append("</ul></div>\n").toString();
+    }
+
+    /**
+     * Clicking a box shows only its links (again: all) and opens its breakdown; its × hides it (and its lines) in every
+     * environment until "show all". A server tag or a server in the list lights up the services that use it. The switcher
+     * shows one environment.
+     */
     static final String SCRIPT = """
             <script>
-            document.querySelectorAll('svg.graph .node').forEach(function (n) {
-              n.addEventListener('click', function () {
-                var svg = n.closest('svg'), name = n.dataset.name, on = svg.dataset.focus !== name;
-                svg.dataset.focus = on ? name : '';
-                svg.classList.toggle('focus', on);
-                svg.querySelectorAll('.edge').forEach(function (e) {
-                  e.classList.toggle('on', on && (e.dataset.from === name || e.dataset.to === name));
-                });
-                svg.querySelectorAll('.node').forEach(function (m) {
-                  var near = m === n || Array.prototype.some.call(svg.querySelectorAll('.edge.on'), function (e) {
-                    return e.dataset.from === m.dataset.name || e.dataset.to === m.dataset.name;
+            (function () {
+              var hidden = {};
+              function each(sel, root, f) { Array.prototype.forEach.call((root || document).querySelectorAll(sel), f); }
+              function ids(el) { return (el.dataset.servers || '').split('|').filter(function (x) { return x; }); }
+              function applyHidden() {
+                each('svg.graph .node', null, function (n) { n.classList.toggle('gone', !!hidden[n.dataset.name]); });
+                each('svg.graph .edge', null, function (e) { e.classList.toggle('gone', !!(hidden[e.dataset.from] || hidden[e.dataset.to])); });
+                var names = Object.keys(hidden).sort(), bar = document.querySelector('.hidden-boxes');
+                if (bar) { bar.hidden = !names.length; bar.querySelector('.names').textContent = names.join(', '); }
+              }
+              function clear(svg) {
+                svg.dataset.focus = '';
+                svg.classList.remove('focus');
+                each('.on', svg, function (x) { x.classList.remove('on'); });
+                var view = svg.closest('.env-view');
+                if (view) each('.servers li.on', view, function (x) { x.classList.remove('on'); });
+              }
+              function lightServers(svg, wanted, key) {
+                var on = svg.dataset.focus !== key;
+                clear(svg);
+                if (!on) return false;
+                svg.dataset.focus = key;
+                svg.classList.add('focus');
+                function hit(el) { return ids(el).some(function (i) { return wanted.indexOf(i) >= 0; }); }
+                each('.node', svg, function (n) { if (hit(n)) n.classList.add('on'); });
+                each('.tag', svg, function (t) { if (hit(t)) t.classList.add('on'); });
+                var view = svg.closest('.env-view');
+                if (view) each('.servers li', view, function (li) { if (hit(li)) li.classList.add('on'); });
+                return true;
+              }
+              each('svg.graph .node', null, function (n) {
+                n.addEventListener('click', function (ev) {
+                  var svg = n.closest('svg'), name = n.dataset.name;
+                  if (ev.target.closest('.hide')) { hidden[name] = true; applyHidden(); return; }
+                  var tag = ev.target.closest('.tag');
+                  if (tag) { lightServers(svg, ids(tag), 'servers:' + tag.dataset.servers); return; }
+                  var on = svg.dataset.focus !== name;
+                  clear(svg);
+                  if (!on) return;
+                  svg.dataset.focus = name;
+                  svg.classList.add('focus');
+                  each('.edge', svg, function (e) { e.classList.toggle('on', e.dataset.from === name || e.dataset.to === name); });
+                  each('.node', svg, function (m) {
+                    var near = m === n || Array.prototype.some.call(svg.querySelectorAll('.edge.on'), function (e) {
+                      return e.dataset.from === m.dataset.name || e.dataset.to === m.dataset.name;
+                    });
+                    m.classList.toggle('on', near);
                   });
-                  m.classList.toggle('on', on && near);
+                  if (window.openService) openService(name);
                 });
-                if (on && !n.classList.contains('server') && window.openService) openService(name);
               });
-            });
-            document.querySelectorAll('select.env-pick').forEach(function (s) {
-              s.addEventListener('change', function () {
-                document.querySelectorAll('.env-view').forEach(function (v) { v.hidden = v.dataset.env !== s.value; });
+              each('.servers li', null, function (li) {
+                li.addEventListener('click', function () {
+                  var svg = li.closest('.env-view').querySelector('svg.graph');
+                  if (svg) lightServers(svg, ids(li), 'servers:' + li.dataset.servers);
+                });
               });
-            });
+              each('.hidden-boxes .show-all', null, function (b) { b.addEventListener('click', function () { hidden = {}; applyHidden(); }); });
+              each('select.env-pick', null, function (s) {
+                s.addEventListener('change', function () {
+                  each('.env-view', null, function (v) { v.hidden = v.dataset.env !== s.value; });
+                });
+              });
+            })();
             </script>
             """;
 
@@ -386,11 +482,12 @@ public final class FleetGraph {
             <div><svg width=44 height=10><line x1=0 y1=5 x2=44 y2=5 class='edge confirmed broken'/></svg><span><b>red</b>: on
               at least one of these calls the trace id is lost, so the two services' logs of one request can't be joined
               (hover the arrow: which calls, and the Trace table below: which side to fix)</span></div>
-            <div><svg width=44 height=10><line x1=0 y1=5 x2=44 y2=5 class='edge data'/></svg><span><b>blue</b>: the service
-              connects to a server (a dashed box: a database, a Kafka cluster), as its deployment in the chosen environment
-              sets it (hover the line: the database and tables, or the topics)</span></div>
+            <div><span class=tag-sample>postgres · kafka</span><span><b>tags</b>: the servers the service connects to (a
+              database, a Kafka cluster, an SFTP server), as its deployment in the chosen environment sets them; hover a tag
+              for the address, the database and tables, or the property that names it; click it, or a server in the list,
+              to light up every service that uses it</span></div>
             <div class=muted>Arrows point from the calling service to the called one. Hover an arrow for its calls; click a
-              service for its breakdown and only its links (click again to show all).</div>
+              service for its breakdown and only its links (click again to show all); its × hides the box.</div>
             </div>
             """;
 
@@ -403,11 +500,20 @@ public final class FleetGraph {
             svg.graph .edge.pathOnly{stroke-dasharray:6 4}svg.graph .edge.ambiguous{stroke-dasharray:2 4}
             svg.graph .edge.broken{stroke:var(--bad)}
             :root{--data:#3f7cb5}@media (prefers-color-scheme:dark){:root{--data:#7fb0de}}
-            svg.graph .edge.data{stroke:var(--data);stroke-width:1.3}svg.graph .node.server rect{stroke-dasharray:5 3;fill:var(--bg)}
-            .legend .edge.data{stroke:var(--data)}.envs{font-size:13px;margin:4px 0 8px}
+            svg.graph .node text.tags{font-size:10.5px}svg.graph .tag{fill:var(--data)}svg.graph .tag:hover{text-decoration:underline}
+            svg.graph .sep{fill:var(--muted)}svg.graph .tag.on{font-weight:700}
+            svg.graph .node text.hide{fill:var(--muted);font-size:14px;opacity:0}svg.graph .node:hover text.hide{opacity:1}
+            svg.graph .gone{display:none}.envs{font-size:13px;margin:4px 0 8px}
             svg.graph.focus .edge:not(.on),svg.graph.focus .node:not(.on){opacity:.15}
+            .env-view{display:flex;gap:18px;align-items:flex-start}.env-view[hidden]{display:none}.env-view>.wrap{flex:1;min-width:0}
+            .servers{flex:none;width:300px;max-height:640px;overflow:auto;font-size:12px}.servers h4{margin:0 0 2px}
+            .servers p{margin:0 0 6px}.servers ul{list-style:none;margin:0;padding:0}
+            .servers li{padding:6px 8px;border-bottom:1px solid var(--line);cursor:pointer;overflow-wrap:anywhere}
+            .servers li:hover{background:var(--card)}.servers li.on{background:var(--card);box-shadow:inset 3px 0 0 var(--data)}
+            .servers .users{margin-top:2px}.hidden-boxes{font-size:12px;margin:6px 0}
             .legend{font-size:12px;margin-top:8px}.legend>div{display:flex;gap:10px;align-items:baseline;margin:3px 0}
             .legend svg{flex:none}.legend .edge{fill:none;stroke:var(--muted);stroke-width:2}
+            .legend .tag-sample{flex:none;color:var(--data);font-size:11px;white-space:nowrap}
             .legend .edge.pathOnly{stroke-dasharray:6 4}.legend .edge.ambiguous{stroke-dasharray:2 4}.legend .edge.broken{stroke:var(--bad)}
             """;
 

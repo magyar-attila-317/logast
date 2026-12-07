@@ -181,20 +181,21 @@ the pair's calls. Hovering an arrow lists its calls and how many break; clicking
 another host are no links and are not drawn; services without links are listed under the diagram. Columns fan out over
 the tallest one and are ordered so that arrows cross less.
 
-The section is **Connections** (#370): with the fleet's knowledge base (`--kb`), the diagram also has a dashed box per
-server the members connect to, a database (`spring.datasource.url`, `spring.r2dbc.url`: its host and port) or a Kafka
+The section is **Connections** (#370): with the fleet's knowledge base (`--kb`), each member's box also carries a tag per
+kind of server it connects to, and a list beside the diagram names each server with its address and members, a database (`spring.datasource.url`, `spring.r2dbc.url`: its host and port) or a Kafka
 cluster (`spring.kafka.bootstrap-servers`, also the producer's and consumer's, or the brokers the code puts into a
 producer's config, `ProducerConfig.BOOTSTRAP_SERVERS_CONFIG`, followed to their property: its brokers) or an SFTP server
 (the host the code gives Spring Integration's `DefaultSftpSessionFactory.setHost`, JSch's `getSession`, sshj's or Apache
-MINA's `connect`, followed to its property), and a blue line from each member to it. A service has every datasource it
+MINA's `connect`, followed to its property), instead of a line from each member to it (a database every service uses drew a wall of lines). Clicking a tag or a
+listed server lights up the members that use it; a box's × hides it, and its calls, until "show all". A service has every datasource it
 binds: `spring.datasource.<name>.url` of a `@ConfigurationProperties` bean returning `DataSourceProperties`, Micronaut's
 `datasources.<name>.url`, and any `spring.datasource.<name>.url` the configuration gives a JDBC URL (bound by a starter
 library the repo does not hold). The keys are resolved as each environment's deployment runs the service: its env vars (also from a
 ConfigMap, `SPRING_DATASOURCE_URL` sets `spring.datasource.url`), then the profiles its `SPRING_PROFILES_ACTIVE` names,
 then application.yml. Each environment has its own diagram, chosen above it (prod first); a member no deployment runs
-is drawn from its configuration in every one. Hovering a line shows what goes over it: the database and the tables the
+is drawn from its configuration in every one. Hovering a tag shows what goes over it: the database and the tables the
 member reads and writes, or the topics it publishes and consumes in that environment, and which property named the
-server; hovering a server lists its address and its members per environment. Embedded databases (H2, HSQLDB) are not
+server. A member's panel (click its box) also shows what it builds with: Java, Spring Boot, Gradle or Maven, Kotlin. Embedded databases (H2, HSQLDB) are not
 drawn.
 
 ## The fleet's vocabulary

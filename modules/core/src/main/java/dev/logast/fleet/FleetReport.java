@@ -460,6 +460,7 @@ public final class FleetReport {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("name", s.name());
             m.put("root", s.root());
+            m.put("stack", s.root() == null ? Map.of() : BuildStack.of(java.nio.file.Path.of(s.root())));
             m.put("files", s.files());
             m.put("entrypoints", s.entrypoints());
             m.put("score", s.score());
@@ -567,6 +568,12 @@ public final class FleetReport {
                 el(body, 'div', s.root || '', 'muted');
                 el(body, 'div', 'score ' + s.score + ' · ' + s.files + ' files · ' + s.entrypoints + ' entrypoints'
                   + (s.logCoverage == null ? '' : ' · log coverage ' + s.logCoverage + '%'), 'muted');
+                var stack = Object.keys(s.stack || {});
+                if (stack.length) {
+                  var built = el(body, 'div', null, 'chips stack');
+                  built.style.marginTop = '10px';
+                  stack.forEach(function (k) { el(built, 'span', k + (s.stack[k] ? ' ' + s.stack[k] : '')); });
+                }
                 var chips = el(body, 'div', null, 'chips');
                 chips.style.marginTop = '10px';
                 Object.keys(s.packScore || {}).forEach(function (p) { el(chips, 'span', p + ' ' + s.packScore[p]); });

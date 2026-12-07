@@ -9036,6 +9036,16 @@ abstract class E2eGoldenTest {
                     }
                 }
                 """);
+        // a service has an entry point (a repo without one is a library, which connects to no server)
+        writeSource(orders, "com/example/orders/OrdersApplication.java", """
+                package com.example.orders;
+
+                import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+                @SpringBootApplication
+                public class OrdersApplication {
+                }
+                """);
         // #370: the servers orders connects to, for the Connections graph
         Files.createDirectories(orders.resolve("src/main/resources"));
         Files.writeString(orders.resolve("src/main/resources/application.yml"), """
@@ -9140,8 +9150,8 @@ abstract class E2eGoldenTest {
             assertThat(kb.repos()).contains("orders", "stock", "mapped");
             // #370: the page's Connections graph has the servers orders connects to (no deployment: from its configuration)
             assertThat(Files.readString(fleetRepo.resolve("report/fleet.html"))).contains("<h2>Connections</h2>",
-                    "class='node server' data-name='postgres:orders-db.example.net:5432'",
-                    "class='edge data' data-from='orders' data-to='kafka:kafka-1.example.net:9092,kafka-2.example.net:9092'",
+                    "<li data-servers='postgres:orders-db.example.net:5432'",
+                    "data-servers='kafka:kafka-1.example.net:9092,kafka-2.example.net:9092|postgres:orders-db.example.net:5432'",
                     "database: orders", "from spring.datasource.url (its configuration)").doesNotContain("<select class=env-pick");
             // #382: --report-only writes the page from what is stored: nothing rescanned, also after a logast upgrade
             Path ordersSnapshot = fleetRepo.resolve("services/orders.json");
@@ -9149,7 +9159,7 @@ abstract class E2eGoldenTest {
             Files.delete(fleetRepo.resolve("report/fleet.html"));
             String reportOnly = run(tmp, "fleet", fleetRepo.toString(), "--report-only");
             assertThat(reportOnly + STDERR).as(reportOnly + STDERR).doesNotContain("rescan");
-            assertThat(Files.readString(fleetRepo.resolve("report/fleet.html"))).contains("<h2>Connections</h2>", "class='node server'");
+            assertThat(Files.readString(fleetRepo.resolve("report/fleet.html"))).contains("<h2>Connections</h2>", "<div class=servers>");
             run(tmp, "fleet", fleetRepo.toString(), "--report-only", "--kb");
             assertThat(STDERR.toString()).as("not with --kb").contains("does not go with --refresh or --kb");
             assertThat(git(fleetRepo, "status", "--porcelain", "--untracked-files=all").lines().map(l -> l.substring(3)).toList())
