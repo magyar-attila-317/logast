@@ -144,6 +144,10 @@ public final class RepoExport {
         } else if (!deploys.declares("terraform") && TerraformExtractor.applies(r)) {
             out.add(new Root(r, "terraform"));
         }
+        // #392: Docker Compose files as deployments, one root for the repo
+        if (dirs.stream().anyMatch(d -> ComposeExtractor.files(d).stream().anyMatch(f -> !deploys.ignored(Deploys.rel(r, f))))) {
+            out.add(new Root(r, "compose"));
+        }
         if (WorkflowExtractor.applies(r) || AnsibleRunners.applies(r)) {
             out.add(new Root(r, "workflows"));
         }
@@ -199,6 +203,14 @@ public final class RepoExport {
                     case "helm" -> problems.addAll(prefixed(rel, Export.helm(root.dir(), repoName, version, opts.envs(), opts.helmRender(),
                             null, w, prefix, false, root.targets())));
                     case "terraform" -> problems.addAll(Export.terraform(r, repoName, version, w, false, root.targets(), opts.deploys()::ignored));
+                    case "compose" -> {
+                        List<Path> dirs = new ArrayList<>();
+                        walk(r, dirs);
+                        try (FactWriter fw = new FactWriter(w, Header.of(ComposeExtractor.ID, version, repoName, NamedFleet.commit(r)))) {
+                            problems.addAll(ComposeExtractor.extract(r, dirs.stream()
+                                    .filter(d -> ComposeExtractor.files(d).stream().anyMatch(f -> !opts.deploys().ignored(Deploys.rel(r, f)))).toList(), fw));
+                        }
+                    }
                     case "node" -> problems.addAll(prefixed(rel, Export.node(root.dir(), repoName, version, opts.flyway(), w, prefix)));
                     default -> {
                         if (!repoFactsDone) {

@@ -254,6 +254,19 @@ logast export ~/src/deploy --rendered out/                              # out/<e
 - **Evidence**: the chart template from the manifest's `# Source:` line, as a path in the repo (subcharts of an
   umbrella chart included).
 
+## Docker Compose files: what runs where without Kubernetes
+
+A repo with Compose files (`compose.yaml`, `docker-compose.yml`, and their `compose.<env>.yaml` variants, anywhere in
+the repo) gets a `<repo>.compose.jsonl` (#392). Each Compose service is a `deployment:<name>` in the environment its
+file names (`compose.prod.yaml` → `prod`; a file without one: `compose`), with `source: compose`, `env` (from
+`environment:`, map or list, over `env_file:`), `images`, and `buildContext`: the repo folder it is built from. A
+`${VAR}` the `.env` next to the file sets is filled in, as Compose does (also `${VAR:-default}`); any other stays a
+reference. Values that look like a secret are redacted. `deploys` `image:<repository>` as for Helm.
+
+A Compose service is linked to the service whose build is in its build context (`identity:build`, the strongest rule),
+so its env vars decide that service's servers in that environment. A deployment linked to one service of a repo no
+longer counts for the repo's other services.
+
 ## A Terraform / Terragrunt repo: what exists underneath
 
 `logast export <repo>` on a repo with Terragrunt units (and no Java build or helmfile) writes its resources per

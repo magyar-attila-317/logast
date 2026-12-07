@@ -88,12 +88,13 @@ public final class Gaps {
     public static Map<String, Map<String, String>> deployedEnv(KnowledgeBase kb, String service) {
         String repo = services(kb).get(service);
         Set<String> linked = new TreeSet<>();
-        kb.identityLinks().stream().filter(l -> l.service().equals("service:" + service)).forEach(l -> linked.add(l.workload()));
+        Set<String> claimed = new TreeSet<>();   // #392: linked to another service: not this one's
+        kb.identityLinks().forEach(l -> (l.service().equals("service:" + service) ? linked : claimed).add(l.workload()));
         Map<String, Map<String, String>> out = new TreeMap<>();
         for (KnowledgeBase.Fact<Node> f : kb.nodes()) {
             Node n = f.fact();
             if (!Identity.workload(n) || n.env() == null || f.header() == null || !(n.attrs().get("env") instanceof Map<?, ?> env)
-                    || !(linked.isEmpty() ? f.header().repo().equals(repo) : linked.contains(n.id()))) {
+                    || !(linked.isEmpty() ? f.header().repo().equals(repo) && !claimed.contains(n.id()) : linked.contains(n.id()))) {
                 continue;
             }
             Map<String, String> vars = out.computeIfAbsent(n.env(), k -> new TreeMap<>());

@@ -189,4 +189,22 @@ class ServersTest {
                 .containsExactlyInAnyOrder("database:secret:billing | database (address hidden: billing)",
                         "kafka:secret:billing | kafka (address hidden: billing)");
     }
+
+    /** #392: a Compose service is linked to the service built from its build context, and sets its prod database. */
+    @Test
+    void aComposeServiceBuiltFromAServicesFolderDeploysIt() throws IOException {
+        Files.writeString(tmp.resolve("shop.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"shop"}}
+                {"node":{"id":"service:backend","kind":"service","attrs":{"serverConfig":{"spring.datasource.url":{"base":"${DB_URL:jdbc:postgresql://localhost/shop}"}}},"evidence":{"file":"apps/backend/build.gradle.kts"}}}
+                {"node":{"id":"service:storefront","kind":"service","attrs":{"serverConfig":{"spring.datasource.url":{"base":"${DB_URL:jdbc:postgresql://localhost/store}"}}},"evidence":{"file":"apps/storefront/build.gradle.kts"}}}
+                """);
+        Files.writeString(tmp.resolve("shop.compose.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"compose","repo":"shop"}}
+                {"node":{"id":"deployment:api","kind":"deployment","env":"prod","attrs":{"source":"compose","buildContext":"apps/backend","env":{"DB_URL":"jdbc:postgresql://pg-prod.example.net:5432/shop"}},"evidence":{"file":"infra/compose.prod.yaml"}}}
+                """);
+        KnowledgeBase kb = KnowledgeBase.load(List.of(tmp));
+        assertThat(kb.servers()).extracting(u -> u.service() + " " + u.env() + " " + u.id())
+                .contains("backend prod postgres:pg-prod.example.net:5432")
+                .noneMatch(x -> x.startsWith("storefront prod"));
+    }
 }

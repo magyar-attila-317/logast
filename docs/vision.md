@@ -53,7 +53,7 @@ services connect and run.
 - Spring Boot 3 and 4 services on Java 17+, built with Gradle.
 - The six packs, made deeper and each working on its own (`--pack X` alone gives a compiling, settled result).
 - Reading what deploys and configures those services, to the depth the facts need: Helm (ConfigMaps, Secrets,
-  Rollouts), Terraform/Terragrunt, GitHub Actions, Ansible inventories, migrations (Flyway, TypeORM) for table names.
+  Rollouts), Docker Compose, Terraform/Terragrunt, GitHub Actions, Ansible inventories, migrations (Flyway, TypeORM) for table names.
 - Turning the instrumentation into operations: queries for the backends teams already use (PromQL, NRQL, SPL), a
   vocabulary that becomes an index template.
 - The fleet page and the knowledge base over MCP, as views of the facts above.

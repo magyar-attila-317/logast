@@ -14,7 +14,7 @@ and knows the fleet well enough, from the code and deployments alone, to prove i
 | **Know**<br>`logast mcp`, `logast gap` | Reads the fleet's code and deployments: endpoints, calls, topics, tables, jobs and when they run, the servers each service connects to. | Answers for people and LLMs, each with the file and line it comes from. |
 | **Keep**<br>`logast fleet` | Runs both across many repos: scores, the call that loses the trace, a CI gate on new problems, a governed rollout. | One page for the whole fleet, and no repo touched. |
 
-logast reads repositories only: code, build files, configuration, Helm, Terraform, workflows. It never connects to a
+logast reads repositories only: code, build files, configuration, Helm, Docker Compose, Terraform, workflows. It never connects to a
 running system, never commits to a service, and lets an LLM write words, never decide what the code needs.
 [What logast is and is not](docs/vision.md).
 

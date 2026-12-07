@@ -5,6 +5,10 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+- Deployments (#392): Docker Compose files are read as deployments, one environment per file (`compose.prod.yaml` →
+  prod), with their env vars, images and build context; a Compose service is linked to the service built from its
+  build context. A deployment linked to one service of a repo no longer counts for the repo's other services.
+
 - Connections (#391): a datasource the code builds itself names its server: the URL handed to `HikariConfig.setJdbcUrl`
   (or `HikariDataSource`) or `DataSourceBuilder.url` is followed to its configuration key.
 

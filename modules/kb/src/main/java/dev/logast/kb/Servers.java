@@ -83,6 +83,8 @@ public final class Servers {
 
     static List<Use> uses(List<KnowledgeBase.Fact<Node>> nodes, List<Identity.Link> links) {
         Set<Use> out = new LinkedHashSet<>();
+        Set<String> claimed = new java.util.HashSet<>();   // #392: a workload linked to one service runs no other of its repo
+        links.forEach(l -> claimed.add(l.workload()));
         for (KnowledgeBase.Fact<Node> f : nodes) {
             Node svc = f.fact();
             if (!svc.kind().equals("service") || Boolean.TRUE.equals(svc.attrs().get("library"))) {   // a library runs nowhere
@@ -96,7 +98,8 @@ public final class Servers {
             for (KnowledgeBase.Fact<Node> w : nodes) {
                 Node wn = w.fact();
                 if (!Identity.workload(wn) || wn.env() == null || !(wn.attrs().get("env") instanceof Map<?, ?> env)
-                        || !(linked.isEmpty() ? Objects.equals(w.header().repo(), f.header().repo()) : linked.contains(wn.id()))) {
+                        || !(linked.isEmpty() ? Objects.equals(w.header().repo(), f.header().repo()) && !claimed.contains(wn.id())
+                        : linked.contains(wn.id()))) {
                     continue;
                 }
                 deployed = true;

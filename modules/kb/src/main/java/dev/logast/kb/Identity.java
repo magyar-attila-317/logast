@@ -16,7 +16,7 @@ import java.util.Objects;
  * #161: which deployments run which service's code. A service ({@code service:<name>}, with the {@code image} its build
  * pushes when the build says so) and a workload ({@code deployment:<name>} or a CronJob's {@code job:…}, which
  * {@code deploys} {@code image:<repository>}) are linked by the strongest rule that holds: the same image repository,
- * the same name, the image's last path segment equal to the service's name, or the workload (or the umbrella subchart
+ * the folder a Compose service is built from holding the service's build (#392), the same name, the image's last path segment equal to the service's name, or the workload (or the umbrella subchart
  * it is rendered from) named like the repo of the service, when that repo holds no other service. A workload two services claim by the
  * same rule is left unlinked and reported as ambiguous.
  */
@@ -74,7 +74,13 @@ final class Identity {
                 String svc = s.id().substring("service:".length());
                 String built = s.attrs().get("image") == null ? null : dev.logast.facts.Images.split(String.valueOf(s.attrs().get("image")))[0];
                 String rule = null;
-                if (built != null && images.contains(built)) {
+                Object context = wn.attrs().get("buildContext");   // #392: a Compose service built from the service's folder
+                String file = s.evidence() == null ? null : s.evidence().file();
+                if (context != null && file != null && w.header() != null && w.header().repo() != null
+                        && w.header().repo().equals(repoOf.get(s.id()))
+                        && (context.toString().isEmpty() ? !file.contains("/") : file.startsWith(context + "/"))) {
+                    rule = "build";
+                } else if (built != null && images.contains(built)) {
                     rule = "image";
                 } else if (names.stream().anyMatch(name -> knowledge.sameService(name, svc)
                         || s.attrs().get("application") != null && knowledge.sameService(name, String.valueOf(s.attrs().get("application")))
@@ -93,14 +99,14 @@ final class Identity {
                     byRule.computeIfAbsent(rule, k -> new ArrayList<>()).add(s.id());
                 }
             }
-            for (String rule : List.of("image", "alias", "name", "image-name", "repo")) {
+            for (String rule : List.of("build", "image", "alias", "name", "image-name", "repo")) {
                 List<String> claim = byRule.get(rule);
                 if (claim == null) {
                     continue;
                 }
                 if (claim.size() == 1) {
                     double confidence = switch (rule) {
-                        case "image" -> 0.95;
+                        case "build", "image" -> 0.95;
                         case "alias" -> 0.9;
                         case "name" -> 0.8;
                         case "image-name" -> 0.7;
