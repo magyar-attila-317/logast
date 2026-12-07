@@ -22,9 +22,9 @@ class FleetTest {
         FleetReport.Service s = FleetReport.service("sample-app", r, List.of("x overrides y"), List.of("logging", "tracing"));
         assertThat(s.score()).isBetween(0.0, 100.0);
         assertThat(s.packScore()).containsOnlyKeys("logging", "tracing"); // metrics not selected: no score
-        FleetReport.write(out, List.of(s));
+        FleetReport.write(out, FleetReport.Page.of(List.of(s)));
         Thread.sleep(5);
-        Path html = FleetReport.write(out, List.of(s));
+        Path html = FleetReport.write(out, FleetReport.Page.of(List.of(s)));
         String page = Files.readString(html);
         assertThat(page).contains("<title>Fleet report</title>", "sample-app", "±0", "SWALLOWED_EXCEPTION");
         try (var files = Files.list(out)) {

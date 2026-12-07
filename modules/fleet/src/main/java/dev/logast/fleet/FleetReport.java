@@ -49,12 +49,7 @@ public final class FleetReport {
 
     /** @param packs selected packs; unselected ones get no score (shown as "–") */
     public static Service service(String name, ScanResult r, List<String> overrides, List<String> packs) {
-        return service(name, r, overrides, packs, List.of());
-    }
-
-    public static Service service(String name, ScanResult r, List<String> overrides, List<String> packs,
-                                  List<dev.logast.metrics.MeterCatalog.Meter> meters) {
-        return service(name, r, overrides, packs, meters, null);
+        return service(name, r, overrides, packs, List.of(), null);
     }
 
     /** @param surface its calls, entrypoints and counted outcomes, for comparing it with the other services (#113) */
@@ -94,25 +89,49 @@ public final class FleetReport {
         return Math.round(d * 10) / 10.0;
     }
 
+    /**
+     * What a report page shows besides the services (#397: one value instead of a chain of overloads): how the services
+     * link (null: compared here), company.yaml's suggestions (#129), the next steps on top (#149; null: no box), the
+     * servers per environment (#370).
+     */
+    public record Page(List<Service> services, FleetLinks.Result links, List<String> company, List<String> next,
+                       FleetGraph.Connections connections) {
+        public Page {
+            links = links != null ? links : FleetLinks.of(services);
+            company = company == null ? List.of() : company;
+            connections = connections == null ? FleetGraph.Connections.NONE : connections;
+        }
+
+        public static Page of(List<Service> services) {
+            return new Page(services, null, null, null, null);
+        }
+
+        public Page withLinks(FleetLinks.Result l) {
+            return new Page(services, l, company, next, connections);
+        }
+
+        public Page withCompany(List<String> c) {
+            return new Page(services, links, c, next, connections);
+        }
+
+        public Page withNext(List<String> n) {
+            return new Page(services, links, company, n, connections);
+        }
+
+        public Page withConnections(FleetGraph.Connections c) {
+            return new Page(services, links, company, next, c);
+        }
+    }
+
     /** Writes fleet-&lt;timestamp&gt;.json and fleet.html into {@code out}; returns the HTML path. */
-    public static Path write(Path out, List<Service> services) {
-        return write(out, services, FleetLinks.of(services));
-    }
-
-    /** As {@link #write(Path, List)}, with the comparison of the services already made. */
-    public static Path write(Path out, List<Service> services, FleetLinks.Result links) {
-        return write(out, services, links, List.of());
-    }
-
-    /** As {@link #write(Path, List, FleetLinks.Result)}, with company.yaml's suggestions of a named fleet (#129). */
-    public static Path write(Path out, List<Service> services, FleetLinks.Result links, List<String> company) {
+    public static Path write(Path out, Page page) {
         try {
             Files.createDirectories(out);
             Snapshot previous = latest(out);
-            Snapshot now = new Snapshot(Instant.now().toString(), services, links);
+            Snapshot now = new Snapshot(Instant.now().toString(), page.services(), page.links());
             OrderJson.MAPPER.writeValue(out.resolve("fleet-" + now.created().replace(':', '-') + ".json").toFile(), now);
             Path html = out.resolve("fleet.html");
-            Files.writeString(html, html(now, previous, company));
+            Files.writeString(html, FleetPage.html(now, previous, page.company(), page.next(), page.connections()));
             return html;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -120,31 +139,18 @@ public final class FleetReport {
     }
 
     /**
-     * #141: as {@link #write(Path, List, FleetLinks.Result, List)} for a page rewritten by every overview and member scan:
-     * one history file per day ({@code fleet-<date>.json}, rewritten during the day), the trend against the last
-     * earlier day.
+     * #141: as {@link #write(Path, Page)} for a page rewritten by every overview and member scan: one history file per
+     * day ({@code fleet-<date>.json}, rewritten during the day), the trend against the last earlier day.
      */
-    public static Path writeDaily(Path out, List<Service> services, FleetLinks.Result links, List<String> company) {
-        return writeDaily(out, services, links, company, null);
-    }
-
-    /** As {@link #writeDaily(Path, List, FleetLinks.Result, List)}, with the fleet's next steps on top (#149; null: none). */
-    public static Path writeDaily(Path out, List<Service> services, FleetLinks.Result links, List<String> company,
-                                  List<String> next) {
-        return writeDaily(out, services, links, company, next, FleetGraph.Connections.NONE);
-    }
-
-    /** #370: with the servers the services connect to, per environment, in the Connections graph. */
-    public static Path writeDaily(Path out, List<Service> services, FleetLinks.Result links, List<String> company,
-                                  List<String> next, FleetGraph.Connections connections) {
+    public static Path writeDaily(Path out, Page page) {
         try {
             Files.createDirectories(out);
-            Snapshot now = new Snapshot(Instant.now().toString(), services, links);
+            Snapshot now = new Snapshot(Instant.now().toString(), page.services(), page.links());
             String today = "fleet-" + now.created().substring(0, 10);
             Snapshot previous = latest(out, today);
             OrderJson.MAPPER.writeValue(out.resolve(today + ".json").toFile(), now);
             Path html = out.resolve("fleet.html");
-            Files.writeString(html, html(now, previous, company, next, connections));
+            Files.writeString(html, FleetPage.html(now, previous, page.company(), page.next(), page.connections()));
             return html;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -168,14 +174,6 @@ public final class FleetReport {
         }
     }
 
-    static String html(Snapshot now, Snapshot previous) {
-        return html(now, previous, List.of());
-    }
-
-    static String html(Snapshot now, Snapshot previous, List<String> company) {
-        return html(now, previous, company, null);
-    }
-
     /** #149: the steps as a box on top; a command or file in backticks becomes code. */
     static String nextBox(List<String> next) {
         if (next == null) {
@@ -195,15 +193,6 @@ public final class FleetReport {
             out.append("</li>\n");
         }
         return out.append("</ol></div>\n").toString();
-    }
-
-    static String html(Snapshot now, Snapshot previous, List<String> company, List<String> next) {
-        return html(now, previous, company, next, FleetGraph.Connections.NONE);
-    }
-
-    /** #389: the page in views, {@link FleetPage}. */
-    static String html(Snapshot now, Snapshot previous, List<String> company, List<String> next, FleetGraph.Connections connections) {
-        return FleetPage.html(now, previous, company, next, connections);
     }
 
     /** #129: the settings company.yaml could take from its members (commented suggestions there). */

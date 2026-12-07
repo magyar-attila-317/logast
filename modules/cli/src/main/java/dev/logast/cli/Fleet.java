@@ -154,7 +154,7 @@ final class Fleet implements Callable<Integer> {
             result.add(scan(root.toAbsolutePath().normalize()).report());
         }
         FleetLinks.Result links = FleetLinks.of(result);
-        Path html = FleetReport.write(out != null ? out : Path.of("logast-fleet"), result, links);
+        Path html = FleetReport.write(out != null ? out : Path.of("logast-fleet"), FleetReport.Page.of(result).withLinks(links));
         result.forEach(s -> System.out.printf("%-28s score %5.1f  high %3d  medium %3d  low %3d%n", s.name(), s.score(),
                 s.severity().getOrDefault("high", 0), s.severity().getOrDefault("medium", 0), s.severity().getOrDefault("low", 0)));
         System.out.println();

@@ -66,8 +66,9 @@ final class FleetOverview {
         // #149: what to do next, on the page and at the end of the overview
         List<String> next = dev.logast.fleet.FleetNext.steps(name, dir, members, NamedFleet.joined(dir), snaps, suggestions, links, vocab);
         // #141: every overview rewrites the page (--html only says so explicitly)
-        Path page = FleetReport.writeDaily(out != null ? out : dir.resolve("report"), services, links,
-                suggestions.stream().map(CompanyPolicy.Suggestion::text).toList(), next, FleetConnections.of(dir, services));   // #370
+        Path page = FleetReport.writeDaily(out != null ? out : dir.resolve("report"), FleetReport.Page.of(services).withLinks(links)
+                .withCompany(suggestions.stream().map(CompanyPolicy.Suggestion::text).toList()).withNext(next)
+                .withConnections(FleetConnections.of(dir, services)));   // #370
         return new Overview(snaps, links, vocab, company, suggestions, agreed, next, page);
     }
 
