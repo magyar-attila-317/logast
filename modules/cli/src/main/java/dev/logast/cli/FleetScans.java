@@ -186,12 +186,12 @@ final class FleetScans {
             Out.warn("fleet: " + service + " has no Gradle build at " + r + ": scanned without a classpath (--classpath-file gives one)");
             return Logast.classpathIn(out);
         }
-        Main.Classpath.Result res;
+        ClasspathCmd.Result res;
         try (Out.Progress p = new Out.Progress("running Gradle in " + service + " to read the classpath (nothing is compiled)")) {
-            res = Main.Classpath.write(r, out);
+            res = ClasspathCmd.write(r, out);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            res = new Main.Classpath.Result(130, 0, false);
+            res = new ClasspathCmd.Result(130, 0, false);
         }
         if (res.printIfFailed().exitCode() != 0) {
             Out.warn("fleet: " + service + ": Gradle failed (exit " + res.exitCode() + "); "

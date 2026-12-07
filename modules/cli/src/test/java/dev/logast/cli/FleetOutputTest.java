@@ -35,7 +35,7 @@ class FleetOutputTest {
 
                 - Gradle Core Plugins (plugin is not in 'org.gradle' namespace)
                 """;
-        assertThat(Main.Classpath.whatWentWrong(output))
+        assertThat(ClasspathCmd.whatWentWrong(output))
                 .isEqualTo("Plugin [id: 'io.spring.dependency-management', version: '1.0.8.RELEASE'] was not found in any of the following sources:");
     }
 

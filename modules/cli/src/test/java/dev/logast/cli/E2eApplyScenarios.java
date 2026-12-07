@@ -436,14 +436,14 @@ abstract class E2eApplyScenarios extends E2eBase {
         STDERR.setLength(0);
         run(app, "apply", app.toString(), "--auto", "--write");
         assertThat(LAST_EXIT).isEqualTo(2);
-        assertThat(STDERR.toString()).contains("zip file is empty").contains(Main.Classpath.BROKEN_JAR);
+        assertThat(STDERR.toString()).contains("zip file is empty").contains(ClasspathCmd.BROKEN_JAR);
     }
 
     @Test
     void aBrokenJarIsRecognisedInGradlesOutput() {
-        assertThat(Main.Classpath.brokenJar("> error in opening zip file")).isTrue();
-        assertThat(Main.Classpath.brokenJar("java.util.zip.ZipException: invalid LOC header")).isTrue();
-        assertThat(Main.Classpath.brokenJar("Could not find a Java toolchain")).isFalse();
+        assertThat(ClasspathCmd.brokenJar("> error in opening zip file")).isTrue();
+        assertThat(ClasspathCmd.brokenJar("java.util.zip.ZipException: invalid LOC header")).isTrue();
+        assertThat(ClasspathCmd.brokenJar("Could not find a Java toolchain")).isFalse();
     }
 
     /**

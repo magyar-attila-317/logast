@@ -39,7 +39,7 @@ final class KbExport {
             return cached;
         }
         try (Out.Progress p = new Out.Progress("running Gradle in " + root.getFileName() + " to read the classpath (nothing is compiled)")) {
-            Main.Classpath.write(root, cache);
+            ClasspathCmd.write(root, cache);
         } catch (IOException e) {
             Out.warn("export: no classpath for " + root + " (" + e.getMessage() + "): its types stay unresolved");
         } catch (InterruptedException e) {
