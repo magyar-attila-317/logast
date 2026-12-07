@@ -5,6 +5,8 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+## 0.8.1
+
 - `logast gap … --issue`: opens a new logast issue in the browser, its "Discovery gap" form filled in with the
   anonymised bundle (or the bundle on the clipboard when it is too long for a link); you read it and submit.
 - Fleet overview (#385): a build in a member's subfolder (`<repo>/<folder>`) is no longer marked "(not a member any
