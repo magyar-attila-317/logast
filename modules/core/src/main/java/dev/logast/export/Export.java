@@ -112,8 +112,17 @@ public final class Export {
         try (FactWriter fw = new FactWriter(out, Header.of("typeorm" + (flyway == null ? "" : "+" + FlywayExtractor.ID), version,
                 repo != null ? repo : service, NamedFleet.commit(r)))) {
             dev.logast.facts.FactSink w = dev.logast.facts.FactSinks.rooted(fw, rootPrefix);
-            w.node(dev.logast.facts.Node.of("service", service, java.util.Map.of("runtime", "node"),
-                    dev.logast.facts.Evidence.at("package.json", null)));
+            java.util.Map<String, Object> attrs = new java.util.LinkedHashMap<>();
+            attrs.put("runtime", "node");
+            // #386: where its TypeORM connects, as keys resolved per deployment like a JVM service's datasource URLs
+            List<TypeOrmDataSources.DataSource> sources = TypeOrmDataSources.find(r);
+            if (!sources.isEmpty()) {
+                java.util.Map<String, Object> config = new java.util.LinkedHashMap<>();
+                sources.forEach(d -> config.put(d.key(), java.util.Map.of("base", d.url())));
+                attrs.put("datasourceKeys", sources.stream().map(TypeOrmDataSources.DataSource::key).distinct().toList());
+                attrs.put("serverConfig", config);
+            }
+            w.node(dev.logast.facts.Node.of("service", service, attrs, dev.logast.facts.Evidence.at("package.json", null)));
             List<TypeOrmMigrations.Migration> migrations = TypeOrmMigrations.find(r);
             if (flyway == null || migrations.isEmpty()) {
                 return problems;

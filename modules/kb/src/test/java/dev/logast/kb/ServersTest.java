@@ -207,4 +207,20 @@ class ServersTest {
                 .contains("backend prod postgres:pg-prod.example.net:5432")
                 .noneMatch(x -> x.startsWith("storefront prod"));
     }
+
+    /** #386: a Node service's TypeORM URL (a postgres:// URL, not JDBC) is resolved with its deployment's env. */
+    @Test
+    void aNodeServicesTypeOrmConnectionIsResolvedPerEnvironment() throws IOException {
+        Files.writeString(tmp.resolve("cache.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"typeorm","repo":"cache"}}
+                {"node":{"id":"service:cache-service","kind":"service","attrs":{"runtime":"node","datasourceKeys":["typeorm.datasource.url","typeorm.reports.url"],"serverConfig":{"typeorm.datasource.url":{"base":"postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME:cache}"},"typeorm.reports.url":{"base":"${REPORTS_DB_URL}"}}},"evidence":{"file":"package.json"}}}
+                """);
+        Files.writeString(tmp.resolve("cache.helm.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"helm","repo":"cache"}}
+                {"node":{"id":"deployment:cache-service","kind":"deployment","env":"prod","attrs":{"env":{"DB_HOST":"pg-cache.example.net","REPORTS_DB_URL":"mysql://reporter@mysql-1.example.net:3306/reports"}},"evidence":{"file":"values-prod.yml"}}}
+                """);
+        KnowledgeBase kb = KnowledgeBase.load(List.of(tmp));
+        assertThat(kb.servers()).extracting(u -> u.env() + " " + u.id() + " " + u.detail())
+                .containsExactlyInAnyOrder("prod postgres:pg-cache.example.net:5432 cache", "prod mysql:mysql-1.example.net:3306 reports");
+    }
 }

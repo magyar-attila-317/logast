@@ -217,6 +217,14 @@ the statement, and seeded rows and the schemas it expects from outside work as f
 schema through TypeORM's API (`queryRunner.createTable(…)`) or SQL built elsewhere are not read, nor are entities
 synchronised without migrations. Another repo's migrations that need its tables run against them (#205).
 
+Where it connects (#386): the options object of `new DataSource({…})`, `createConnection({…})` and NestJS's
+`TypeOrmModule.forRoot({…})` (or the object a `useFactory` returns) gives a database URL, from `url`, else `type`,
+`host`, `port` and `database`. A value from `process.env.X` or `config.get('X')` stays a reference (`${X}`, with the
+default `??`, `||` or `get`'s second argument gives); any other expression is not followed. Each is a
+`datasourceKeys` entry (`typeorm.<name or datasource>.url`) with its `serverConfig`, resolved per deployment as a Java
+service's datasource is, so the Node service gets its servers. Plain database URLs (`postgres://…`, `mysql://…`)
+name their server as JDBC ones do.
+
 ## A Helm repo: what runs where
 
 `logast export <repo>` on a repo with a `helmfile.yaml` (or `.gotmpl`) writes what runs in each environment (#160):

@@ -5,6 +5,9 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+- Connections (#386): a Node service's TypeORM connection (`new DataSource`, `TypeOrmModule.forRoot`/`forRootAsync`)
+  names its database, from env vars or config keys resolved per deployment; `postgres://`-style URLs name servers too.
+
 - Deployments (#392): Docker Compose files are read as deployments, one environment per file (`compose.prod.yaml` →
   prod), with their env vars, images and build context; a Compose service is linked to the service built from its
   build context. A deployment linked to one service of a repo no longer counts for the repo's other services.

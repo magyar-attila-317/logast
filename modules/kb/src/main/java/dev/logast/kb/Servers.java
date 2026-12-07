@@ -32,8 +32,11 @@ public final class Servers {
     private static final Pattern LOCAL = Pattern.compile("localhost|127(?:\\.\\d+){3}|0\\.0\\.0\\.0|\\[?::1]?|host\\.docker\\.internal");
     private static final Pattern JDBC = Pattern.compile(
             "^(?:jdbc|r2dbc)(?::pool)?:([a-z0-9]+)(?::[a-z]+)*:(?://|@//|@)?([^/:;?,@]+)(?::(\\d+))?([/;:][^?]*)?.*$");
-    private static final Map<String, String> DATABASE_KIND = Map.of("postgresql", "postgres", "mysql", "mysql",
-            "mariadb", "mariadb", "sqlserver", "sqlserver", "oracle", "oracle", "db2", "db2");
+    /** #386: a database URL as Node drivers and TypeORM take it: {@code postgres://user:pass@host:5432/db}. */
+    private static final Pattern URL = Pattern.compile(
+            "^(postgres|postgresql|mysql|mariadb|mssql|sqlserver|oracle)://(?:[^@/]*@)?([^/:;?,@]+)(?::(\\d+))?(/[^?]*)?.*$", Pattern.CASE_INSENSITIVE);
+    private static final Map<String, String> DATABASE_KIND = Map.of("postgresql", "postgres", "postgres", "postgres", "mysql", "mysql",
+            "mariadb", "mariadb", "sqlserver", "sqlserver", "mssql", "sqlserver", "oracle", "oracle", "db2", "db2");
     private static final Map<String, String> DEFAULT_PORT = Map.of("postgres", "5432", "mysql", "3306", "mariadb", "3306",
             "sqlserver", "1433", "oracle", "1521", "db2", "50000");
 
@@ -193,7 +196,10 @@ public final class Servers {
     static String[] database(String url) {
         Matcher m = JDBC.matcher(url.strip());
         if (!m.matches()) {
-            return null;
+            m = URL.matcher(url.strip());
+            if (!m.matches()) {
+                return null;
+            }
         }
         String kind = DATABASE_KIND.get(m.group(1).toLowerCase(Locale.ROOT));
         if (kind == null) {
