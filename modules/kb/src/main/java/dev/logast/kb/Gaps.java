@@ -72,7 +72,7 @@ public final class Gaps {
      * gives ({@code unknown:}). A server named in a secret is known to exist: not missing.
      */
     public static boolean missing(List<Servers.Use> uses, String kind, String service) {
-        return uses.stream().filter(u -> u.service().equals(service) && (kind.equals(KAFKA) == u.kind().equals(KAFKA)))
+        return uses.stream().filter(u -> u.service().equals(service) && of(kind, u))
                 .allMatch(u -> u.server().startsWith(Servers.UNKNOWN));
     }
 
@@ -97,11 +97,16 @@ public final class Gaps {
         return out;
     }
 
+    /** Whether a use is a server of this kind: Kafka, or a database (any kind but Kafka and SFTP). */
+    private static boolean of(String kind, Servers.Use u) {
+        return kind.equals(KAFKA) ? u.kind().equals(KAFKA) : !u.kind().equals(KAFKA) && !u.kind().equals(Servers.SFTP);
+    }
+
     /** What logast knows of the service's servers of this kind: each environment's, and the keys it read. */
     public static List<String> known(KnowledgeBase kb, String kind, String service) {
         List<String> out = new ArrayList<>();
         for (Servers.Use u : kb.servers()) {
-            if (u.service().equals(service) && (kind.equals(KAFKA) == u.kind().equals(KAFKA))) {
+            if (u.service().equals(service) && of(kind, u)) {
                 out.add((u.env() == null ? "every environment" : u.env()) + ": " + u.label() + " (from " + u.key() + ")");
             }
         }

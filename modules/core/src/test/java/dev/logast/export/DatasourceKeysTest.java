@@ -100,6 +100,41 @@ class DatasourceKeysTest {
     }
 
     @Test
+    void aDatasourceTheConfigurationGivesAJdbcUrlNamesItsUrlKeyEvenWhenNoCodeOfTheRepoBindsIt() throws IOException {
+        Path root = tmp.resolve("billing");
+        Path src = Files.createDirectories(root.resolve("src/main/java/com/example/billing"));
+        Files.writeString(root.resolve("build.gradle.kts"), "plugins { java }\n");
+        Files.writeString(src.resolve("InvoiceRepository.java"), """
+                package com.example.billing;
+
+                public interface InvoiceRepository {
+                }
+                """);
+        Path res = Files.createDirectories(root.resolve("src/main/resources"));
+        Files.writeString(res.resolve("application.yml"), """
+                spring:
+                  datasource:
+                    hikari:
+                      jdbc-url: jdbc:postgresql://pool.example.org:5432/pool
+                    reporting:
+                      url: ${REPORTING_URL}
+                """);
+        Files.writeString(res.resolve("application-test.yml"), """
+                spring:
+                  datasource:
+                    legacy:
+                      url: jdbc:oracle:thin:@//legacy.example.org:1521/LEGACY
+                    legacy-archive:
+                      url: jdbc:oracle:thin:@//legacy.example.org:1521/ARCHIVE
+                """);
+        StringWriter out = new StringWriter();
+        Export.java(root, Fixtures.classpath(), Logast.policy(root, null), "billing", "test", out);
+        String service = out.toString().lines().filter(l -> l.contains("\"kind\":\"service\"")).findFirst().orElseThrow();
+        assertThat(service).as(out.toString()).contains("\"datasourceKeys\":[\"spring.datasource.legacy-archive.url\","
+                + "\"spring.datasource.legacy.url\"]");
+    }
+
+    @Test
     void kafkaPropertiesBoundUnderTheirOwnPrefixNameTheirBrokerKeys() throws IOException {
         Path root = tmp.resolve("tickets");
         Path src = Files.createDirectories(root.resolve("src/main/java/com/example/tickets"));

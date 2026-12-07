@@ -23,6 +23,7 @@ import java.util.regex.Pattern;
  */
 public final class Servers {
     /** The keys, as the Java facts' {@code serverConfig} carries them. */
+    public static final String SFTP = "sftp";
     static final List<String> DATABASE_KEYS = List.of("spring.datasource.url", "spring.r2dbc.url");
     static final List<String> KAFKA_KEYS = List.of("spring.kafka.bootstrap-servers", "spring.kafka.producer.bootstrap-servers",
             "spring.kafka.consumer.bootstrap-servers");
@@ -100,10 +101,10 @@ public final class Servers {
                 }
                 deployed = true;
                 boolean secretEnv = wn.attrs().get("envFrom") instanceof List<?> from && from.stream().anyMatch(x -> String.valueOf(x).startsWith("k8s-secret:"));
-                read(name, f.header().repo(), wn.env(), env, config, bootstrap(svc), databaseKeys(svc), DeployedEnv.active(env, wn.env()), wn.id(), secretEnv, out);
+                read(name, f.header().repo(), wn.env(), env, config, bootstrap(svc), databaseKeys(svc), sftpHosts(svc), DeployedEnv.active(env, wn.env()), wn.id(), secretEnv, out);
             }
-            if (!deployed && (!config.isEmpty() || !bootstrap(svc).isEmpty())) {
-                read(name, f.header().repo(), null, Map.of(), config, bootstrap(svc), databaseKeys(svc), List.of(), null, false, out);
+            if (!deployed && (!config.isEmpty() || !bootstrap(svc).isEmpty() || !sftpHosts(svc).isEmpty())) {
+                read(name, f.header().repo(), null, Map.of(), config, bootstrap(svc), databaseKeys(svc), sftpHosts(svc), List.of(), null, false, out);
             }
         }
         return List.copyOf(out);
@@ -118,13 +119,18 @@ public final class Servers {
         return out;
     }
 
+    /** The SFTP servers the service's code opens sessions to, as templates. */
+    private static List<String> sftpHosts(Node svc) {
+        return svc.attrs().get("sftpHosts") instanceof List<?> l ? l.stream().map(String::valueOf).toList() : List.of();
+    }
+
     /** #374: the brokers the service's code configures itself, as templates. */
     private static List<String> bootstrap(Node svc) {
         return svc.attrs().get("kafkaBootstrap") instanceof List<?> l ? l.stream().map(String::valueOf).toList() : List.of();
     }
 
     private static void read(String service, String repo, String env, Map<?, ?> vars, Map<?, ?> config, List<String> bootstrap,
-                             List<String> databaseKeys, List<String> profiles, String via, boolean secretEnv, Set<Use> out) {
+                             List<String> databaseKeys, List<String> sftp, List<String> profiles, String via, boolean secretEnv, Set<Use> out) {
         Set<String> databases = new LinkedHashSet<>();   // a service may use several (each datasource it binds), each once
         for (String key : databaseKeys) {
             String url = DeployedEnv.resolve("${" + key + "}", vars, config, profiles);
@@ -157,6 +163,27 @@ public final class Servers {
             String key = bootstrap.getFirst().replaceAll("^\\$\\{([^}:]+).*$", "$1") + " (the code's bootstrap.servers)";
             out.add(new Use(service, repo, env, "kafka", (secretEnv ? SECRET : UNKNOWN) + service, null, key, via));
         }
+        Set<String> hosts = new LinkedHashSet<>();
+        for (String text : sftp) {
+            String key = text.replaceAll("^\\$\\{([^}:]+).*$", "$1");
+            String value = DeployedEnv.resolve(text, vars, config, profiles);
+            String host = value == null || value.isBlank() || value.contains("${") ? null
+                    : value.contains(DeployedEnv.SECRET) ? SECRET + service : host(value);
+            if (host != null && hosts.add(host)) {
+                out.add(new Use(service, repo, env, SFTP, host, null, key, via));
+            }
+        }
+        if (hosts.isEmpty() && !sftp.isEmpty()) {   // the code opens SFTP sessions, but no value of the host is known here
+            String key = sftp.getFirst().replaceAll("^\\$\\{([^}:]+).*$", "$1");
+            out.add(new Use(service, repo, env, SFTP, (secretEnv ? SECRET : UNKNOWN) + service, null, key, via));
+        }
+    }
+
+    /** An SFTP host as a server id: without a scheme, user or path, lower case; null for a local one. */
+    static String host(String value) {
+        String h = value.strip().replaceFirst("^[A-Za-z][A-Za-z0-9+.-]*://", "").replaceFirst("^[^@/]*@", "")
+                .replaceFirst("/.*$", "").toLowerCase(Locale.ROOT);
+        return h.isEmpty() || LOCAL.matcher(h.replaceFirst(":\\d+$", "")).matches() ? null : h;
     }
 
     /** {kind, host:port, database} of a JDBC or R2DBC URL; null for an embedded or unknown one (h2, hsqldb, …). */

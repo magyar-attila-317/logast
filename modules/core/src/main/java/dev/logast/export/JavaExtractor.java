@@ -116,6 +116,12 @@ public final class JavaExtractor implements Extractor {
         List<String> serverTexts = new ArrayList<>(SERVER_KEYS.stream().map(k -> "${" + k + "}").toList());
         datasources.forEach(k -> serverTexts.add("${" + k + "}"));
         serverTexts.addAll(bootstrap);
+        // the SFTP servers the code opens sessions to, as templates the deployment fills
+        List<String> sftp = ServiceSurface.sftpHosts(a, scan);
+        if (!sftp.isEmpty()) {
+            attrs.put("sftpHosts", sftp);
+            serverTexts.addAll(sftp);
+        }
         Map<String, Map<String, String>> servers = configChain(String.join(" ", serverTexts));
         if (!servers.isEmpty()) {
             attrs.put("serverConfig", servers);
@@ -489,6 +495,7 @@ public final class JavaExtractor implements Extractor {
 
     /** Micronaut's datasources: {@code datasources.<name>.*} (JDBC) and {@code r2dbc.datasources.<name>.*}. */
     private static final Pattern MICRONAUT_DATASOURCE = Pattern.compile("^((?:r2dbc\\.)?datasources\\.[^.]+)\\..+");
+    private static final Pattern SPRING_NAMED_DATASOURCE = Pattern.compile("^spring\\.(?:datasource|r2dbc)\\.(?!hikari\\.|tomcat\\.|dbcp2\\.|oracleucp\\.)[^.]+\\.(?:url|jdbc-url)$");
 
     /**
      * The URL keys of the datasources the configuration names in Micronaut's documented way: a key under
@@ -521,6 +528,16 @@ public final class JavaExtractor implements Extractor {
                 }
             }
         }
+        // a datasource under Spring Boot's own prefix that the configuration gives a JDBC or R2DBC URL: bound by code the
+        // repo does not hold (a team's starter library), its URL key is still the server the deployment hands the service
+        Map<String, List<String>> values = new java.util.TreeMap<>(dev.logast.SpringProperties.profileValues(root));
+        dev.logast.SpringProperties.read(root).forEach((k, v) -> values.computeIfAbsent(k, x -> new ArrayList<>()).add(v));
+        values.forEach((k, vs) -> {
+            if (SPRING_NAMED_DATASOURCE.matcher(k).matches()
+                    && vs.stream().anyMatch(v -> v != null && v.strip().matches("(?i)(jdbc|r2dbc):.+"))) {
+                out.add(k);
+            }
+        });
         return List.copyOf(out);
     }
 

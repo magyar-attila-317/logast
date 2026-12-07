@@ -77,7 +77,7 @@ final class FleetConnections {
                     }
                     names(lines, "publishes", pub);
                     names(lines, "consumes", sub);
-                } else {
+                } else if (!u.kind().equals(Servers.SFTP)) {
                     if (u.detail() != null) {
                         lines.add("database: " + u.detail());
                     }

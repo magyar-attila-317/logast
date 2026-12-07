@@ -111,6 +111,12 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
         return new Calls(a, r, props).bootstrap();
     }
 
+    /** The SFTP servers the service's own code connects to (templates where the deployment sets them). */
+    public static List<String> sftpHosts(Analysis a, ScanResult r) {
+        Props props = new Props(a.springProperties, SpringProperties.profileValues(a.project.root()));
+        return new Calls(a, r, props).sftpHosts();
+    }
+
     /**
      * The service's properties (#128): the base configuration, else a value only profile files or profile documents set
      * when they agree on it (a local one, {@code localhost} or a loopback address, left out when another remains).
@@ -902,6 +908,49 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
             return List.copyOf(out);
         }
 
+        /**
+         * The SFTP servers the code connects to: the host argument of the documented client calls (Spring Integration's
+         * {@code DefaultSftpSessionFactory.setHost}, JSch's {@code getSession(user, host[, port])}, sshj's
+         * {@code SSHClient.connect(host[, port])}, Apache MINA's {@code SshClient.connect(user, host, port)}), as templates
+         * where the configuration or the deployment sets them.
+         */
+        List<String> sftpHosts() {
+            Set<String> out = new java.util.LinkedHashSet<>();
+            a.index.eachCall((m, mi) -> {
+                List<Expression> args = mi.getArguments().stream().filter(x -> !(x instanceof J.Empty)).toList();
+                int host = switch (mi.getSimpleName()) {
+                    case "setHost" -> args.size() == 1 && calls(m, mi, "org.springframework.integration.sftp.session.DefaultSftpSessionFactory") ? 0 : -1;
+                    case "getSession" -> args.size() >= 2 && args.size() <= 3 && calls(m, mi, "com.jcraft.jsch.JSch") ? 1 : -1;
+                    case "connect" -> args.size() <= 2 && !args.isEmpty() && calls(m, mi, "net.schmizz.sshj.SSHClient") ? 0
+                            : args.size() == 3 && calls(m, mi, "org.apache.sshd.client.SshClient") ? 1 : -1;
+                    default -> -1;
+                };
+                if (host < 0) {
+                    return;
+                }
+                messaging = true;
+                keysOnly = true;
+                try {
+                    out.addAll(follow(m, args.get(host)));
+                } finally {
+                    messaging = false;
+                    keysOnly = false;
+                }
+            });
+            return List.copyOf(out);
+        }
+
+        /** Whether {@code mi} calls a method of {@code type}: by its resolved type, else by the file importing the type. */
+        private static boolean calls(MethodInfo m, J.MethodInvocation mi, String type) {
+            if (mi.getMethodType() != null && mi.getMethodType().getDeclaringType() != null
+                    && !(mi.getMethodType().getDeclaringType() instanceof org.openrewrite.java.tree.JavaType.Unknown)) {
+                return org.openrewrite.java.tree.TypeUtils.isAssignableTo(type, mi.getMethodType().getDeclaringType());
+            }
+            String pkg = type.substring(0, type.lastIndexOf('.'));
+            return m.file().cu().getImports().stream().map(i -> i.getTypeName())
+                    .anyMatch(n -> n.equals(type) || n.equals(pkg + ".*"));
+        }
+
         private static int parameterIndex(MethodInfo m, String name) {
             List<Statement> ps = m.decl().getParameters();
             for (int i = 0; i < ps.size(); i++) {
@@ -1028,7 +1077,7 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
             }
             String s = Constants.string(a.index, e);
             if (s != null) {
-                return messaging ? template(props, s) : placeholders(props, s);
+                return keysOnly ? s : messaging ? template(props, s) : placeholders(props, s);   // keys: resolved per environment later
             }
             if (e instanceof J.Identifier id) {
                 String injected = valueParameter(m.decl().getParameters(), id.getSimpleName());   // a @Bean method's parameter
@@ -1070,7 +1119,7 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
                     if (an.getSimpleName().equals("Value")) {
                         String v = Annotations.attribute(an, "value").map(x -> Constants.string(a.index, x)).orElse(null);
                         if (v != null) {
-                            return messaging ? template(props, v) : placeholders(props, v);
+                            return keysOnly ? v : messaging ? template(props, v) : placeholders(props, v);
                         }
                     }
                 }

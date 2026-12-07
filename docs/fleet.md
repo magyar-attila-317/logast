@@ -184,8 +184,12 @@ the tallest one and are ordered so that arrows cross less.
 The section is **Connections** (#370): with the fleet's knowledge base (`--kb`), the diagram also has a dashed box per
 server the members connect to, a database (`spring.datasource.url`, `spring.r2dbc.url`: its host and port) or a Kafka
 cluster (`spring.kafka.bootstrap-servers`, also the producer's and consumer's, or the brokers the code puts into a
-producer's config, `ProducerConfig.BOOTSTRAP_SERVERS_CONFIG`, followed to their property: its brokers), and a blue line from each
-member to it. The keys are resolved as each environment's deployment runs the service: its env vars (also from a
+producer's config, `ProducerConfig.BOOTSTRAP_SERVERS_CONFIG`, followed to their property: its brokers) or an SFTP server
+(the host the code gives Spring Integration's `DefaultSftpSessionFactory.setHost`, JSch's `getSession`, sshj's or Apache
+MINA's `connect`, followed to its property), and a blue line from each member to it. A service has every datasource it
+binds: `spring.datasource.<name>.url` of a `@ConfigurationProperties` bean returning `DataSourceProperties`, Micronaut's
+`datasources.<name>.url`, and any `spring.datasource.<name>.url` the configuration gives a JDBC URL (bound by a starter
+library the repo does not hold). The keys are resolved as each environment's deployment runs the service: its env vars (also from a
 ConfigMap, `SPRING_DATASOURCE_URL` sets `spring.datasource.url`), then the profiles its `SPRING_PROFILES_ACTIVE` names,
 then application.yml. Each environment has its own diagram, chosen above it (prod first); a member no deployment runs
 is drawn from its configuration in every one. Hovering a line shows what goes over it: the database and the tables the

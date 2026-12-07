@@ -95,6 +95,25 @@ class ServersTest {
                         "prod oracle:ora.example.net:1521 ARCHIVE.example.net");
     }
 
+    /** The SFTP server the code opens sessions to: its host key, as each deployment (or the profile it runs) sets it. */
+    @Test
+    void theSftpHostTheCodeConnectsToIsAServerPerEnvironment() throws IOException {
+        Files.writeString(tmp.resolve("imports.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"imports"}}
+                {"node":{"id":"service:imports","kind":"service","attrs":{"sftpHosts":["${imports.sftp.host}"],"serverConfig":{"imports.sftp.host":{"base":"sftp.dev.example.net","local":"localhost","eu":"sftp.eu.example.net"}}},"evidence":{"file":"build.gradle"}}}
+                {"edge":{"from":"service:imports","kind":"writes","to":"table:imports.batch","provenance":"extracted","evidence":{"file":"Batch.java","line":3}}}
+                """);
+        Files.writeString(tmp.resolve("imports.helm.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"helm","repo":"imports"}}
+                {"node":{"id":"deployment:imports","kind":"deployment","env":"prod","attrs":{"env":{"IMPORTS_SFTP_HOST":"sftp-gw.files.svc.cluster.local"}},"evidence":{"file":"values-prod.yml"}}}
+                {"node":{"id":"deployment:imports","kind":"deployment","env":"ppe","attrs":{"env":{"SPRING_PROFILES_ACTIVE":"eu"}},"evidence":{"file":"values-ppe.yml"}}}
+                """);
+        KnowledgeBase kb = KnowledgeBase.load(List.of(tmp));
+        assertThat(kb.servers()).extracting(u -> u.env() + " " + u.id() + " (" + u.key() + ")").containsExactlyInAnyOrder(
+                "prod sftp:sftp-gw.files.svc.cluster.local (imports.sftp.host)", "ppe sftp:sftp.eu.example.net (imports.sftp.host)");
+        assertThat(Gaps.of(kb)).extracting(Gaps.Gap::id).containsExactly("database:imports");   // an SFTP server is no database
+    }
+
     /** Kafka properties the code binds under its own prefix: the env var (relaxed binding, dash dropped) names the brokers. */
     @Test
     void brokersOfKafkaPropertiesTheCodeBindsAreResolvedPerEnvironment() throws IOException {
