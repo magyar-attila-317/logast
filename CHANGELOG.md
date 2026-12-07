@@ -5,6 +5,28 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+## 0.8.0
+
+- Connections (#383): a service connects to **every** datasource it binds, not only the first; Micronaut's
+  `datasources.<name>.url`, a `spring.datasource.<name>.url` the configuration gives a JDBC URL (bound by a starter
+  library the repo does not hold), and Kafka properties bound under the code's own prefix
+  (`@ConfigurationProperties("kafka.x")` on a `KafkaProperties`) name their servers, resolved per environment.
+- Connections (#383): **SFTP servers**: the host the code gives Spring Integration's `DefaultSftpSessionFactory`, JSch,
+  sshj or Apache MINA, followed to its property (an `@Value` key stays a template the deployment fills). An SFTP server
+  is no database for gaps.
+- Tables (#383): a repository of an entity that a library repo of the fleet maps uses that entity's table
+  (`entity-class:` edges, joined in the knowledge base).
+- Libraries (#383): a repo whose code has no entry point (no `static void main`, no `@SpringBootApplication`) is a
+  library or a test suite: `library: true` on its service, no servers, no gaps.
+- `kb/knowledge.yml` (#383): a `services:` entry may name a service by its repo (one service in it).
+- Fleet page: the Connections diagram shows servers as **tags** on each service's box (`postgres · kafka ×2 · sftp`) and
+  in a list beside it, instead of a box per server with a line from every service; clicking a tag or a listed server
+  lights up its services; a box's × hides it until "show all". The service panel shows Java, Spring Boot,
+  Gradle/Maven and Kotlin versions from its build files.
+- Fleet (#385): a repo with no build at its root whose Gradle builds sit in subfolders is scanned build by build, each
+  with its own Gradle's classpath, as services `<repo>/<folder>`; it was scanned whole, without a classpath. The run
+  header says "1 repo".
+
 - Fleet page (#370): "Links between services" is now **Connections**: with the fleet's knowledge base it also draws
   the servers the members connect to (databases by host and port, Kafka clusters by brokers), one diagram per
   environment as its deployments set them (a switcher, prod first); the lines say the database and tables, or the
