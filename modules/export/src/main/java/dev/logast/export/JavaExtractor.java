@@ -91,7 +91,7 @@ public final class JavaExtractor implements Extractor {
         if (a.appPackage != null) {
             attrs.put("package", a.appPackage);
         }
-        if (!runnable(a)) {
+        if (!ServerKeys.runnable(a)) {
             attrs.put("library", true);   // no application entry point: shared code or a test suite, no running service
         }
         Map<String, String> libraries = libraries();
@@ -106,23 +106,23 @@ public final class JavaExtractor implements Extractor {
         // #370: what the service connects to (databases, Kafka): each key's value per config source, resolved per environment
         // #374: brokers the code configures itself (put(BOOTSTRAP_SERVERS_CONFIG, …)), as templates the deployment fills
         List<String> bootstrap = new ArrayList<>(ServiceSurface.kafkaBootstrap(a, scan));
-        kafkaPropertiesKeys(a).stream().map(k -> "${" + k + "}").filter(t -> !bootstrap.contains(t)).forEach(bootstrap::add);
+        ServerKeys.kafkaPropertiesKeys(a).stream().map(k -> "${" + k + "}").filter(t -> !bootstrap.contains(t)).forEach(bootstrap::add);
         if (!bootstrap.isEmpty()) {
             attrs.put("kafkaBootstrap", bootstrap);
         }
-        List<String> datasources = new ArrayList<>(datasourceKeys(a));
-        configDatasourceKeys(root).stream().filter(k -> !datasources.contains(k)).forEach(datasources::add);
+        List<String> datasources = new ArrayList<>(ServerKeys.datasourceKeys(a));
+        ServerKeys.configDatasourceKeys(root).stream().filter(k -> !datasources.contains(k)).forEach(datasources::add);
         // #391: a URL the code hands to HikariConfig.setJdbcUrl or DataSourceBuilder.url: the key it comes from
         for (String t : ServiceSurface.datasourceUrls(a, scan)) {
             java.util.regex.Matcher key = java.util.regex.Pattern.compile("^\\$\\{([^}:]+)(?::[^}]*)?}$").matcher(t.strip());
-            if (key.matches() && !datasources.contains(key.group(1)) && !SERVER_KEYS.contains(key.group(1))) {
+            if (key.matches() && !datasources.contains(key.group(1)) && !ServerKeys.SERVER_KEYS.contains(key.group(1))) {
                 datasources.add(key.group(1));
             }
         }
         if (!datasources.isEmpty()) {
             attrs.put("datasourceKeys", datasources);
         }
-        List<String> serverTexts = new ArrayList<>(SERVER_KEYS.stream().map(k -> "${" + k + "}").toList());
+        List<String> serverTexts = new ArrayList<>(ServerKeys.SERVER_KEYS.stream().map(k -> "${" + k + "}").toList());
         datasources.forEach(k -> serverTexts.add("${" + k + "}"));
         serverTexts.addAll(bootstrap);
         // the SFTP servers the code opens sessions to, as templates the deployment fills
@@ -420,153 +420,13 @@ public final class JavaExtractor implements Extractor {
         }
     }
 
+    private static final java.util.regex.Pattern PLACEHOLDER_KEY = java.util.regex.Pattern.compile("\\$\\{([^}:${]+)");
+
     /**
      * #365: the configuration keys a cron reads (and the keys their values read, a few levels deep), each with its value
      * in the base config ({@code base}) and in every profile that sets another: the knowledge base resolves them per
      * environment with the deployment's env vars and active profiles.
      */
-    /** #370: the Spring Boot keys that name a server the service connects to (the knowledge base's Servers reads them). */
-    /**
-     * Whether the code starts an application: a {@code static void main} or a {@code @SpringBootApplication} class (a WAR
-     * without a main). A repo without one is a library or a test suite, which no deployment runs.
-     */
-    static boolean runnable(Analysis a) {
-        for (MethodInfo m : a.index.methods()) {
-            if (m.name().equals("main") && m.decl().hasModifier(org.openrewrite.java.tree.J.Modifier.Type.Static)
-                    && m.decl().getParameters().stream().filter(p -> p instanceof org.openrewrite.java.tree.J.VariableDeclarations).count() == 1) {
-                return true;
-            }
-        }
-        return a.index.classes().stream().anyMatch(c -> c.decl().getLeadingAnnotations().stream()
-                .anyMatch(an -> an.getSimpleName().equals("SpringBootApplication")));
-    }
-
-    static final List<String> SERVER_KEYS = List.of("spring.datasource.url", "spring.r2dbc.url", "spring.kafka.bootstrap-servers",
-            "spring.kafka.producer.bootstrap-servers", "spring.kafka.consumer.bootstrap-servers");
-
-    /**
-     * The URL keys of the datasources the service binds itself: a {@code @Bean} method with
-     * {@code @ConfigurationProperties("<prefix>")} that returns Spring Boot's {@code DataSourceProperties} binds
-     * {@code <prefix>.url}; one that returns a {@code DataSource} (Hikari's binds {@code jdbcUrl}) binds
-     * {@code <prefix>.jdbc-url} or {@code <prefix>.url}. Spring Boot documents both ways to configure a second datasource.
-     */
-    static List<String> datasourceKeys(dev.logast.Analysis a) {
-        java.util.Set<String> out = new java.util.LinkedHashSet<>();
-        for (MethodInfo m : a.index.methods()) {
-            String prefix = m.decl().getLeadingAnnotations().stream()
-                    .filter(an -> dev.logast.model.Annotations.is(an, "org.springframework.boot.context.properties.ConfigurationProperties"))
-                    .map(an -> dev.logast.model.Annotations.stringAttribute(an, "prefix", "value").orElse(null))
-                    .filter(java.util.Objects::nonNull).findFirst().orElse(null);
-            if (prefix == null || prefix.isBlank() || m.decl().getReturnTypeExpression() == null) {
-                continue;
-            }
-            String type = m.decl().getReturnTypeExpression().printTrimmed();
-            type = type.substring(type.lastIndexOf('.') + 1);
-            if (type.equals("DataSourceProperties")) {
-                out.add(prefix + ".url");
-            } else if (type.equals("DataSource") || type.equals("HikariDataSource")) {
-                out.add(prefix + ".jdbc-url");
-                out.add(prefix + ".url");
-            }
-        }
-        out.removeAll(SERVER_KEYS);
-        return List.copyOf(out);
-    }
-
-    /**
-     * The broker keys of the Kafka properties the service binds itself: a class with
-     * {@code @ConfigurationProperties("<prefix>")} that extends Spring Boot's {@code KafkaProperties}, or a {@code @Bean}
-     * method so annotated that returns one, binds {@code <prefix>.bootstrap-servers} (and its producer's and consumer's).
-     */
-    static List<String> kafkaPropertiesKeys(dev.logast.Analysis a) {
-        java.util.Set<String> prefixes = new java.util.LinkedHashSet<>();
-        for (ClassInfo c : a.index.classes()) {
-            String prefix = propertiesPrefix(c.decl().getLeadingAnnotations());
-            if (prefix != null && c.decl().getExtends() != null && simpleName(c.decl().getExtends().printTrimmed()).equals("KafkaProperties")) {
-                prefixes.add(prefix);
-            }
-        }
-        for (MethodInfo m : a.index.methods()) {
-            String prefix = propertiesPrefix(m.decl().getLeadingAnnotations());
-            if (prefix != null && m.decl().getReturnTypeExpression() != null
-                    && simpleName(m.decl().getReturnTypeExpression().printTrimmed()).equals("KafkaProperties")) {
-                prefixes.add(prefix);
-            }
-        }
-        List<String> out = new ArrayList<>();
-        for (String p : prefixes) {
-            for (String k : List.of(".bootstrap-servers", ".producer.bootstrap-servers", ".consumer.bootstrap-servers")) {
-                if (!SERVER_KEYS.contains(p + k)) {
-                    out.add(p + k);
-                }
-            }
-        }
-        return out;
-    }
-
-    private static String propertiesPrefix(List<J.Annotation> annotations) {
-        String prefix = annotations.stream()
-                .filter(an -> dev.logast.model.Annotations.is(an, "org.springframework.boot.context.properties.ConfigurationProperties"))
-                .map(an -> dev.logast.model.Annotations.stringAttribute(an, "prefix", "value").orElse(null))
-                .filter(java.util.Objects::nonNull).findFirst().orElse(null);
-        return prefix == null || prefix.isBlank() ? null : prefix;
-    }
-
-    private static String simpleName(String type) {
-        String t = type.replaceAll("<.*", "").strip();
-        return t.substring(t.lastIndexOf('.') + 1);
-    }
-
-    /** Micronaut's datasources: {@code datasources.<name>.*} (JDBC) and {@code r2dbc.datasources.<name>.*}. */
-    private static final Pattern MICRONAUT_DATASOURCE = Pattern.compile("^((?:r2dbc\\.)?datasources\\.[^.]+)\\..+");
-    private static final Pattern SPRING_NAMED_DATASOURCE = Pattern.compile("^spring\\.(?:datasource|r2dbc)\\.(?!hikari\\.|tomcat\\.|dbcp2\\.|oracleucp\\.)[^.]+\\.(?:url|jdbc-url)$");
-
-    /**
-     * The URL keys of the datasources the configuration names in Micronaut's documented way: a key under
-     * {@code datasources.<name>} (or {@code r2dbc.datasources.<name>}) in the base or a profile's file names that
-     * datasource, whose server is {@code <...>.url}; the URL itself may come from the deployment's env alone
-     * ({@code DATASOURCES_DEFAULT_URL}).
-     */
-    static List<String> configDatasourceKeys(Path root) {
-        java.util.Set<String> out = new java.util.LinkedHashSet<>();
-        Path resources = root == null ? null : dev.logast.SpringProperties.appResources(root);
-        if (resources == null) {
-            return List.of();
-        }
-        List<String> names = new ArrayList<>(dev.logast.SpringProperties.FILES);
-        for (String profile : profiles(root)) {
-            for (String ext : List.of("yml", "yaml", "properties")) {
-                names.add("application-" + profile + "." + ext);
-            }
-        }
-        for (Path dir : List.of(resources, resources.resolve("config"))) {
-            for (String n : names) {
-                Path f = dir.resolve(n);
-                if (Files.isRegularFile(f)) {
-                    for (String k : dev.logast.SpringProperties.allKeys(f)) {
-                        Matcher m = MICRONAUT_DATASOURCE.matcher(k);
-                        if (m.matches()) {
-                            out.add(m.group(1) + ".url");
-                        }
-                    }
-                }
-            }
-        }
-        // a datasource under Spring Boot's own prefix that the configuration gives a JDBC or R2DBC URL: bound by code the
-        // repo does not hold (a team's starter library), its URL key is still the server the deployment hands the service
-        Map<String, List<String>> values = new java.util.TreeMap<>(dev.logast.SpringProperties.profileValues(root));
-        dev.logast.SpringProperties.read(root).forEach((k, v) -> values.computeIfAbsent(k, x -> new ArrayList<>()).add(v));
-        values.forEach((k, vs) -> {
-            if (SPRING_NAMED_DATASOURCE.matcher(k).matches()
-                    && vs.stream().anyMatch(v -> v != null && v.strip().matches("(?i)(jdbc|r2dbc):.+"))) {
-                out.add(k);
-            }
-        });
-        return List.copyOf(out);
-    }
-
-    private static final java.util.regex.Pattern PLACEHOLDER_KEY = java.util.regex.Pattern.compile("\\$\\{([^}:${]+)");
-
     private Map<String, Map<String, String>> configChain(String cron) {
         Map<String, Map<String, String>> out = new TreeMap<>();
         List<String> profiles = root == null ? List.of() : profiles(root);
@@ -1198,7 +1058,7 @@ public final class JavaExtractor implements Extractor {
         return out;
     }
 
-    private static List<String> profiles(Path root) {
+    static List<String> profiles(Path root) {
         return dev.logast.SpringProperties.profiles(root);
     }
 
