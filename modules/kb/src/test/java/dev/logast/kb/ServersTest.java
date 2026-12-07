@@ -95,6 +95,16 @@ class ServersTest {
                         "prod oracle:ora.example.net:1521 ARCHIVE.example.net");
     }
 
+    /** A library (no entry point) runs nowhere: the servers its configuration names are no one's connections. */
+    @Test
+    void aLibraryConnectsToNoServer() throws IOException {
+        Files.writeString(tmp.resolve("shared.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"shared"}}
+                {"node":{"id":"service:shared","kind":"service","attrs":{"library":true,"kafkaBootstrap":["${shared.brokers}"],"serverConfig":{"spring.datasource.url":{"base":"jdbc:postgresql://pg.example.net:5432/shared"}}},"evidence":{"file":"build.gradle"}}}
+                """);
+        assertThat(KnowledgeBase.load(List.of(tmp)).servers()).isEmpty();
+    }
+
     /** The SFTP server the code opens sessions to: its host key, as each deployment (or the profile it runs) sets it. */
     @Test
     void theSftpHostTheCodeConnectsToIsAServerPerEnvironment() throws IOException {

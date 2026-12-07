@@ -352,7 +352,8 @@ final class GapCmd implements Callable<Integer> {
         Path facts = Files.createDirectories(dir.resolve(".logast/gap-facts"));
         StringWriter out = new StringWriter();
         Export.java(dir, classpath, Logast.policy(dir, null), "gap", Build.id(), out);
-        Files.writeString(facts.resolve("gap.java.jsonl"), out.toString());
+        // the slice holds only the code that matters, seldom the entry point: it is the reported service, no library
+        Files.writeString(facts.resolve("gap.java.jsonl"), out.toString().replace("\"library\":true,", "").replace(",\"library\":true", ""));
         try (Writer w = Files.newBufferedWriter(facts.resolve("gap.deploy.jsonl"));
              FactWriter fw = new FactWriter(w, Header.of("helm", Build.id(), "gap", null))) {
             deploy.forEach((env, vars) -> fw.node(new Node("deployment:gap", "deployment", env, Map.of("env", vars),

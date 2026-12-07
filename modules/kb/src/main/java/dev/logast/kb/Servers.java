@@ -85,7 +85,7 @@ public final class Servers {
         Set<Use> out = new LinkedHashSet<>();
         for (KnowledgeBase.Fact<Node> f : nodes) {
             Node svc = f.fact();
-            if (!svc.kind().equals("service")) {
+            if (!svc.kind().equals("service") || Boolean.TRUE.equals(svc.attrs().get("library"))) {   // a library runs nowhere
                 continue;
             }
             Map<?, ?> config = svc.attrs().get("serverConfig") instanceof Map<?, ?> m ? m : Map.of();
