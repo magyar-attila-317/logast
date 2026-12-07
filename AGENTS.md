@@ -29,7 +29,7 @@ on real services; the background is in issue #7.
   - **its findings as a list** in `FINDINGS.txt`: `KIND RULE file:line` per finding left after the migration (a
     report-only finding is pinned by rule and place, not by its wording);
   - **logast's own output in full** (`.logast/**`, `OUTPUT.txt`, finding texts) only in the few scenarios listed in
-    `FULL_REPORTS` of `E2eGoldenTest`, and single report or decision files a scenario is about (`KEEP`).
+    `FULL_REPORTS` of `E2eBase` (the scenarios are in `E2e*Scenarios`, one file per area), and single report or decision files a scenario is about (`KEEP`).
   A change of report wording, ids or the `.logast` layout is reviewed in those few scenarios; a rule change shows in
   every scenario whose code it changes. Assert the texts that matter for a new finding in the scenario itself.
 - Switch the change off once and check that its test fails. A test that passes without the fix proves nothing.
