@@ -73,9 +73,67 @@ final class FleetScans {
         }
     }
 
-    /** #184: the analysis of the member this thread scanned last, for its export (#226: per thread, scans run in parallel). */
-    static final ThreadLocal<dev.logast.export.Export.Analysed> lastScanned = new ThreadLocal<>();
-    static final ThreadLocal<Path> lastScannedRoot = new ThreadLocal<>();
+    /**
+     * #184: what this thread's last member scan analysed, by root (#385: the repo, or each build in its subfolders), for
+     * its export (#226: per thread, scans run in parallel). Cleared before each member.
+     */
+    private static final ThreadLocal<Map<Path, dev.logast.export.Export.Analysed>> SCANNED = ThreadLocal.withInitial(LinkedHashMap::new);
+
+    static Map<Path, dev.logast.export.Export.Analysed> scanned() {
+        return SCANNED.get();
+    }
+
+    /**
+     * #385: the Gradle builds in the subfolders of a repo with no build at its root (apps/billing/settings.gradle, …),
+     * found as the knowledge base's export finds them ({@link dev.logast.export.RepoExport#roots}); empty when the root has
+     * a build (it is the one service, as before) or no subfolder has one.
+     */
+    static List<Path> nestedBuilds(Path r) {
+        for (String f : List.of("gradlew", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "pom.xml")) {
+            if (Files.exists(r.resolve(f))) {
+                return List.of();
+            }
+        }
+        return dev.logast.export.RepoExport.roots(r).stream().filter(x -> x.kind().equals("java")).map(x -> x.dir())
+                .filter(d -> !d.equals(r)).toList();
+    }
+
+    /**
+     * #132, #385: scans an added member and writes its snapshots: the repo as one service, or, when its Gradle builds sit
+     * in subfolders, each build as a service of its own ({@code <member>/<folder>}) with its own classpath. Snapshots of
+     * the other layout (the repo's own, builds no longer there) go. A build that fails does not stop the others; the
+     * first failure is thrown after them.
+     */
+    static void scanAndWrite(Path fleetDir, String member, Path root, Path classpathFile, boolean noBuilds) throws IOException {
+        Path r = root.toAbsolutePath().normalize();
+        List<Path> builds = nestedBuilds(r);
+        Map<String, NamedFleet.Snapshot> before = NamedFleet.snapshots(fleetDir);
+        if (builds.isEmpty()) {
+            NamedFleet.write(fleetDir, scanAdded(fleetDir, member, r, classpathFile, noBuilds));
+            NamedFleet.snapshotsOf(before, member).stream().map(NamedFleet.Snapshot::service).filter(s -> !s.equals(member))
+                    .forEach(s -> NamedFleet.dropSnapshot(fleetDir, s));
+            return;
+        }
+        java.util.Set<String> names = new java.util.LinkedHashSet<>();
+        Exception failed = null;
+        for (Path b : builds) {
+            String name = member + "/" + r.relativize(b).toString().replace('\\', '/');
+            names.add(name);
+            try {
+                NamedFleet.write(fleetDir, scanAdded(fleetDir, name, b, classpathFile, noBuilds, name));
+            } catch (IOException | RuntimeException e) {
+                Out.warn("fleet: " + name + ": its scan failed: " + e);
+                failed = failed == null ? e : failed;
+            }
+        }
+        NamedFleet.snapshotsOf(before, member).stream().map(NamedFleet.Snapshot::service).filter(s -> !names.contains(s))
+                .forEach(s -> NamedFleet.dropSnapshot(fleetDir, s));
+        if (failed instanceof IOException io) {
+            throw io;
+        } else if (failed != null) {
+            throw (RuntimeException) failed;
+        }
+    }
 
     /**
      * #132: scans a member {@code fleet add} registered: the analysis of `logast scan`, with the policy defaults →
@@ -91,6 +149,12 @@ final class FleetScans {
     /** @param noBuilds #147: never run the member's Gradle; the classpath its last build left, if any */
     static NamedFleet.Snapshot scanAdded(Path fleetDir, String service, Path root, Path classpathFile, boolean noBuilds)
             throws IOException {
+        return scanAdded(fleetDir, service, root, classpathFile, noBuilds, null);
+    }
+
+    /** @param snapshotName #385: the snapshot's name (a build in a subfolder); null: the root folder's name, as before */
+    static NamedFleet.Snapshot scanAdded(Path fleetDir, String service, Path root, Path classpathFile, boolean noBuilds,
+                                         String snapshotName) throws IOException {
         Path r = root.toAbsolutePath().normalize();
         Path out = NamedFleet.outputDir(fleetDir, service);
         Policy policy = dev.logast.policy.PolicyLoader.forFleet(r, fleetDir);
@@ -102,8 +166,7 @@ final class FleetScans {
         }
         ScanResult scan = Logast.scan(r, cp, policy);
         Analysis a = Logast.LAST_ANALYSIS.get();
-        lastScanned.set(new dev.logast.export.Export.Analysed(a, scan, cp));   // #184: the export reuses it
-        lastScannedRoot.set(r);
+        scanned().put(r, new dev.logast.export.Export.Analysed(a, scan, cp));   // #184: the export reuses it
         Path orders = LogastDir.in(out, LogastDir.ORDERS);
         Files.createDirectories(orders.getParent());
         OrderJson.MAPPER.writeValue(orders.toFile(), scan);
@@ -111,7 +174,7 @@ final class FleetScans {
             a.ledger.writeTo(LogastDir.in(out, LogastDir.COVERAGE), a, scan.orders(), Map.of());
         }
         Reports.writeTo(out, a, dev.logast.rules.Rules.LAST_LIFECYCLE.get());
-        return NamedFleet.snapshot(r, scan, a, policy);
+        return snapshotName == null ? NamedFleet.snapshot(r, scan, a, policy) : NamedFleet.snapshot(r, snapshotName, scan, a, policy);
     }
 
     /** The added member's classpath from its own Gradle (reads only), written to {@code out}; the last one if Gradle fails. */

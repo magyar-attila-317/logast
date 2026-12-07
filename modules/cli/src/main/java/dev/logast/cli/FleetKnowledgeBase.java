@@ -115,17 +115,18 @@ final class FleetKnowledgeBase {
     record KbOutcome(FleetLog.Status status, String detail, List<String> notes) {
     }
 
-    KbOutcome exportMember(Path dir, String name, Path root, dev.logast.export.Export.Analysed analysed, Path analysedRoot) {
-        return exportMember(dir, name, root, analysed, analysedRoot, false);
+    /** @param analysed #184, #385: what the scan analysed, by root (the repo, or each build in its subfolders); null: none */
+    KbOutcome exportMember(Path dir, String name, Path root, Map<Path, dev.logast.export.Export.Analysed> analysed) {
+        return exportMember(dir, name, root, analysed, false);
     }
 
-    KbOutcome exportMember(Path dir, String name, Path root, dev.logast.export.Export.Analysed analysed, Path analysedRoot,
+    KbOutcome exportMember(Path dir, String name, Path root, Map<Path, dev.logast.export.Export.Analysed> analysed,
                                    boolean again) {
         // #207: what the export prints (Flyway's notes, warnings) is kept: condensed under the repo's line, in full in a log
         List<String> printed = new java.util.ArrayList<>();
         KbOutcome o;
         try {
-            o = Out.Routing.capture(printed, () -> exportMemberQuietly(dir, name, root, analysed, analysedRoot, again));
+            o = Out.Routing.capture(printed, () -> exportMemberQuietly(dir, name, root, analysed, again));
         } catch (Exception e) {
             o = new KbOutcome(FleetLog.Status.FAILED, "knowledge base not exported: " + e.getMessage(), List.of());
         }
@@ -176,7 +177,7 @@ final class FleetKnowledgeBase {
         return notes;
     }
 
-    private KbOutcome exportMemberQuietly(Path dir, String name, Path root, dev.logast.export.Export.Analysed analysed, Path analysedRoot,
+    private KbOutcome exportMemberQuietly(Path dir, String name, Path root, Map<Path, dev.logast.export.Export.Analysed> analysed,
                                           boolean again) {
         Path out = dir.resolve("kb").resolve(name);
         try {
@@ -186,10 +187,9 @@ final class FleetKnowledgeBase {
             if (!again && !f.kbFull && KbExport.upToDate(out, commit, options) && !(fly != null && KbExport.needsChanged(out, tablesMade))) {
                 return new KbOutcome(FleetLog.Status.SAME, "knowledge base unchanged since its last export (" + commit + "), kept", List.of());
             }
-            Path ar = analysedRoot == null ? null : analysedRoot.toAbsolutePath().normalize();
             dev.logast.export.RepoExport.Result r = KbExport.repo(root, name, out, dir.resolve(".cache/kb-classpath").resolve(name),
                     f.classpathFile, f.noBuilds, fly, List.of(), List.of(),
-                    rootDir -> analysed != null && rootDir.toAbsolutePath().normalize().equals(ar) ? analysed : null, false,
+                    rootDir -> analysed == null ? null : analysed.get(rootDir.toAbsolutePath().normalize()), false,
                     deploys(dir, name));
             String files = "knowledge base: " + r.files().size() + " facts file(s)";
             if (r.problems().isEmpty()) {
@@ -313,7 +313,7 @@ final class FleetKnowledgeBase {
                     running.add(m.getKey());
                     live.update("~exporting " + String.join(", ", running));
                     long t0 = System.nanoTime();
-                    KbOutcome o = exportMember(dir, m.getKey(), m.getValue(), null, null);
+                    KbOutcome o = exportMember(dir, m.getKey(), m.getValue(), null);
                     running.remove(m.getKey());
                     live.update("~exporting " + String.join(", ", running));
                     phase.done(m.getKey(), o.status(), System.nanoTime() - t0, o.detail(), withSummary(dir, m.getKey(), m.getValue(), o));
@@ -369,7 +369,7 @@ final class FleetKnowledgeBase {
                 long t0 = System.nanoTime();
                 KbOutcome o;
                 try (Out.Progress p = phase.working(m.getKey(), "running its migrations again")) {
-                    o = exportMember(dir, m.getKey(), m.getValue(), null, null, true);
+                    o = exportMember(dir, m.getKey(), m.getValue(), null, true);
                 }
                 phase.done(m.getKey(), o.status(), System.nanoTime() - t0, o.detail(), withSummary(dir, m.getKey(), m.getValue(), o));
             }

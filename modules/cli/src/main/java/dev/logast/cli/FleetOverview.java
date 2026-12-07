@@ -82,13 +82,13 @@ final class FleetOverview {
         o.put("fleet", name);
         o.put("dir", dir.toString());
         List<Map<String, Object>> rows = new ArrayList<>();
-        Set<String> names = new java.util.TreeSet<>(members.keySet());
-        names.addAll(snaps.keySet());
+        Set<String> names = NamedFleet.rows(members, snaps);   // #385: a member's builds in subfolders are rows of their own
         for (String s : names) {
             Map<String, Object> row = new LinkedHashMap<>();
+            String m = NamedFleet.memberOf(s);
             row.put("service", s);
             row.put("root", members.containsKey(s) ? members.get(s).toString() : snaps.get(s).root());
-            row.put("member", !members.containsKey(s) ? "former" : added.containsKey(s) ? "added" : "joined");   // #132
+            row.put("member", !members.containsKey(m) ? "former" : added.containsKey(m) ? "added" : "joined");   // #132
             NamedFleet.Snapshot snap = snaps.get(s);
             if (snap != null) {
                 row.put("score", snap.report().score());
@@ -123,13 +123,13 @@ final class FleetOverview {
         Instant now = Instant.now();
         section("fleet " + name);   // #225: the overview in the phases' style
         System.out.println("   " + Ansi.dim(dir + "  (" + members.size() + (members.size() == 1 ? " member)" : " members)")));
-        Set<String> names = new java.util.TreeSet<>(members.keySet());
-        names.addAll(snaps.keySet());
+        Set<String> names = NamedFleet.rows(members, snaps);   // #385: a member's builds in subfolders are rows of their own
         int w = Math.min(36, names.stream().mapToInt(String::length).max().orElse(8)) + 2;
         for (String s : names) {
             NamedFleet.Snapshot snap = snaps.get(s);
+            String m = NamedFleet.memberOf(s);
             // #132: added (the repo knows nothing of the fleet) or joined (fleet: in its logast.yaml)
-            String pad = "  " + FleetLog.fit(s, w) + Ansi.dim(FleetLog.fit(!members.containsKey(s) ? "" : added.containsKey(s) ? "added" : "joined", 8));
+            String pad = "  " + FleetLog.fit(s, w) + Ansi.dim(FleetLog.fit(!members.containsKey(m) ? "" : added.containsKey(m) ? "added" : "joined", 8));
             if (snap == null) {
                 System.out.println(pad + Ansi.dim(noSnapshot(name, members.get(s), added.containsKey(s))));
                 continue;

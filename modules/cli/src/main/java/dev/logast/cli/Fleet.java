@@ -174,8 +174,7 @@ final class Fleet implements Callable<Integer> {
         }
         List<Path> cp = Logast.classpath(r, classpathFile);
         ScanResult scan = Logast.scan(r, cp, policy);
-        FleetScans.lastScanned.set(new dev.logast.export.Export.Analysed(Logast.LAST_ANALYSIS.get(), scan, cp));   // #184: the export reuses it
-        FleetScans.lastScannedRoot.set(r);
+        FleetScans.scanned().put(r, new dev.logast.export.Export.Analysed(Logast.LAST_ANALYSIS.get(), scan, cp));   // #184: the export reuses it
         return NamedFleet.snapshot(r, scan, Logast.LAST_ANALYSIS.get(), policy);
     }
 
@@ -186,7 +185,7 @@ final class Fleet implements Callable<Integer> {
             Out.warn("fleet: " + name + " has no member " + svc + " (members: " + String.join(", ", members.keySet()) + ")");
             return 2;
         }
-        boolean isAdded = added.containsKey(svc);
+        boolean isAdded = added.containsKey(NamedFleet.memberOf(svc));   // #385: a build of an added member is added
         Path root = members.containsKey(svc) ? members.get(svc) : Path.of(snap.root());
         Path orders = isAdded ? LogastDir.in(NamedFleet.outputDir(dir, svc), LogastDir.ORDERS) : root.resolve(LogastDir.ORDERS);
         if (!Files.isRegularFile(orders)) {
@@ -216,7 +215,8 @@ final class Fleet implements Callable<Integer> {
         Map<String, String> out = new java.util.LinkedHashMap<>();
         Map<String, NamedFleet.Snapshot> before = NamedFleet.snapshots(dir);
         for (var m : members.entrySet()) {
-            NamedFleet.Snapshot snap = before.get(m.getKey());
+            NamedFleet.Snapshot snap = before.containsKey(m.getKey()) ? before.get(m.getKey())   // #385: else one of its builds'
+                    : NamedFleet.snapshotsOf(before, m.getKey()).stream().findFirst().orElse(null);
             if (snap == null || snap.commit() == null || !Files.isDirectory(m.getValue())
                     || dev.logast.export.RepoExport.roots(m.getValue()).stream().noneMatch(r -> r.kind().equals("java"))) {
                 continue;
@@ -232,21 +232,29 @@ final class Fleet implements Callable<Integer> {
         return out;
     }
 
+    /** A member's scan written to the fleet folder: an added one's read-only (#385: each build in its subfolders), else in place. */
+    private void scanAndWrite(Path dir, String svc, Path root, Map<String, Path> added) throws IOException {
+        if (added.containsKey(svc)) {
+            FleetScans.scanAndWrite(dir, svc, root, classpathFile, noBuilds);
+        } else {
+            NamedFleet.write(dir, scan(root));
+        }
+    }
+
     /** #226: scans one member (and exports its knowledge base with that analysis); what prints its line in the phase. */
     private Runnable scanMember(Path dir, String svc, Path root, Map<String, Path> added, FleetLog.Phase phase, Out.Progress p) {
         long t0 = System.nanoTime();
-        FleetScans.lastScanned.remove();
-        String error = FleetScans.scanError(() -> NamedFleet.write(dir, added.containsKey(svc) ? FleetScans.scanAdded(dir, svc, root, classpathFile, noBuilds)
-                : scan(root)));
+        FleetScans.scanned().clear();
+        String error = FleetScans.scanError(() -> scanAndWrite(dir, svc, root, added));
         FleetKnowledgeBase.KbOutcome o = null;
-        if (kb && FleetScans.lastScanned.get() != null) {   // #184: exported now, with the analysis the scan just made
+        if (kb && !FleetScans.scanned().isEmpty()) {   // #184: exported now, with the analysis the scan just made
             if (p != null) {
                 p.update("~exporting its knowledge base");
             }
-            o = kbExport.exportMember(dir, svc, root, FleetScans.lastScanned.get(), FleetScans.lastScannedRoot.get());
+            o = kbExport.exportMember(dir, svc, root, FleetScans.scanned());
             kbDone.add(svc);
         }
-        FleetScans.lastScanned.remove();
+        FleetScans.scanned().clear();
         long took = System.nanoTime() - t0;
         FleetKnowledgeBase.KbOutcome out = o;
         // what the repo holds, under its line; with its facts once they are current
@@ -386,7 +394,7 @@ final class Fleet implements Callable<Integer> {
             }
         }
         plan.add(new String[]{"report", "the overview, report/fleet.html"});
-        log.intro("logast fleet " + name + " · " + names.size() + " repos", plan, names.stream().mapToInt(String::length).max().orElse(20));
+        log.intro("logast fleet " + name + " · " + names.size() + (names.size() == 1 ? " repo" : " repos"), plan, names.stream().mapToInt(String::length).max().orElse(20));
     }
 
     /** #147: the members repos.yaml lists by URL: cloned or updated, then added (read-only) like `fleet add`. */
@@ -480,15 +488,13 @@ final class Fleet implements Callable<Integer> {
             Path root = members.get(svc);
             if (phase == null) {
                 System.err.println("fleet: " + svc + (e.getValue().startsWith("new") ? " has " : "'s ") + e.getValue() + ": rescanning it");
-                FleetScans.skipOnFailure(svc, () -> NamedFleet.write(dir, added.containsKey(svc)
-                        ? FleetScans.scanAdded(dir, svc, root, classpathFile, noBuilds) : scan(root)));
+                FleetScans.skipOnFailure(svc, () -> scanAndWrite(dir, svc, root, added));
                 continue;
             }
             long t0 = System.nanoTime();
             String error;
             try (Out.Progress p = phase.working(svc, "rescanning")) {
-                error = FleetScans.scanError(() -> NamedFleet.write(dir, added.containsKey(svc)
-                        ? FleetScans.scanAdded(dir, svc, root, classpathFile, noBuilds) : scan(root)));
+                error = FleetScans.scanError(() -> scanAndWrite(dir, svc, root, added));
             }
             phase.done(svc, error == null ? FleetLog.Status.OK : FleetLog.Status.FAILED, System.nanoTime() - t0,
                     error == null ? "rescanned: " + e.getValue() : "scan failed: " + FleetLog.oneLine(error)

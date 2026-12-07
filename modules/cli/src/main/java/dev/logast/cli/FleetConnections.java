@@ -44,7 +44,17 @@ final class FleetConnections {
         }
         Map<String, FleetReport.Service> members = new LinkedHashMap<>();
         services.forEach(s -> members.put(s.name(), s));
-        List<Servers.Use> uses = kb.servers().stream().filter(u -> members.containsKey(node(u, members))).toList();
+        // #385: a service of a build in a subfolder is the member row <repo>/<folder>: by where its facts are
+        Map<String, String> builds = new java.util.HashMap<>();
+        for (KnowledgeBase.Fact<dev.logast.facts.Node> f : kb.nodes()) {
+            if (f.fact().kind().equals("service") && f.header() != null && f.fact().evidence() != null) {
+                String row = row(f.header().repo(), f.fact().evidence().file(), members);
+                if (row != null) {
+                    builds.put(f.fact().id().substring("service:".length()), row);
+                }
+            }
+        }
+        List<Servers.Use> uses = kb.servers().stream().filter(u -> members.containsKey(node(u, members, builds))).toList();
         if (uses.isEmpty()) {
             return FleetGraph.Connections.NONE;
         }
@@ -53,7 +63,8 @@ final class FleetConnections {
         for (KnowledgeBase.Fact<Edge> f : kb.allEdges()) {
             Edge e = f.fact();
             if (f.header() != null && e.to().startsWith("table:") && (e.kind().equals("reads") || e.kind().equals("writes"))) {
-                (e.kind().equals("reads") ? reads : writes).computeIfAbsent(f.header().repo(), k -> new TreeSet<>())
+                String row = e.evidence() == null ? null : row(f.header().repo(), e.evidence().file(), members);
+                (e.kind().equals("reads") ? reads : writes).computeIfAbsent(row != null ? row : f.header().repo(), k -> new TreeSet<>())
                         .add(e.to().substring("table:".length()));
             }
         }
@@ -63,7 +74,7 @@ final class FleetConnections {
         Servers.byEnvironment(uses).forEach((env, list) -> {
             List<FleetGraph.Connection> out = new ArrayList<>();
             for (Servers.Use u : list) {
-                String member = node(u, members);
+                String member = node(u, members, builds);
                 List<String> lines = new ArrayList<>();
                 if (u.kind().equals("kafka")) {
                     List<Map<String, String>> envs = u.env() == null ? List.of(Map.of())
@@ -81,8 +92,8 @@ final class FleetConnections {
                     if (u.detail() != null) {
                         lines.add("database: " + u.detail());
                     }
-                    names(lines, "reads", reads.getOrDefault(u.repo(), Set.of()));
-                    names(lines, "writes", writes.getOrDefault(u.repo(), Set.of()));
+                    names(lines, "reads", reads.getOrDefault(member, Set.of()));
+                    names(lines, "writes", writes.getOrDefault(member, Set.of()));
                 }
                 lines.add("from " + u.key() + (u.via() != null ? " (" + u.via() + (u.env() == null ? "" : ", " + u.env()) + ")" : " (its configuration)"));
                 out.add(new FleetGraph.Connection(member, u.id(), u.label(), u.kind(), lines));
@@ -99,9 +110,24 @@ final class FleetConnections {
         return new FleetGraph.Connections(byEnv, servers);
     }
 
-    /** The member a use belongs to: its repo's name, else its service's. */
-    private static String node(Servers.Use u, Map<String, FleetReport.Service> members) {
-        return members.containsKey(u.repo()) ? u.repo() : u.service();
+    /** The member a use belongs to: its repo's name, else (#385) its build's row, else its service's. */
+    private static String node(Servers.Use u, Map<String, FleetReport.Service> members, Map<String, String> builds) {
+        return members.containsKey(u.repo()) ? u.repo() : builds.getOrDefault(u.service(), u.service());
+    }
+
+    /** #385: the row {@code <repo>/<folder>} whose folder holds {@code file} (the deepest), when the repo has such rows. */
+    static String row(String repo, String file, Map<String, ?> members) {
+        if (repo == null || file == null || members.containsKey(repo)) {
+            return null;
+        }
+        String best = null;
+        for (String k : members.keySet()) {
+            if (k.startsWith(repo + "/") && file.startsWith(k.substring(repo.length() + 1) + "/")
+                    && (best == null || k.length() > best.length())) {
+                best = k;
+            }
+        }
+        return best;
     }
 
     private static void names(List<String> lines, String what, Set<String> names) {

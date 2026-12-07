@@ -24,7 +24,7 @@ public final class FleetNext {
                                      FleetLinks.Result links, CentralVocabulary.Result vocab) {
         List<String> out = new ArrayList<>();
         Path company = dir.resolve(CentralVocabulary.COMPANY);
-        List<String> missing = members.keySet().stream().filter(m -> !snaps.containsKey(m)).sorted().toList();
+        List<String> missing = members.keySet().stream().filter(m -> NamedFleet.snapshotsOf(snaps, m).isEmpty()).sorted().toList();
         if (!missing.isEmpty()) {
             out.add("Scan " + count(missing.size(), "member") + " without a snapshot (" + names(missing) + "): `logast fleet "
                     + name + " --refresh`");

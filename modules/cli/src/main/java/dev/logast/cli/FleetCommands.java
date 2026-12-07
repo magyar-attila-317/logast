@@ -365,7 +365,7 @@ final class FleetCommands {
                     + " → the repo's own logast.yaml, if it has one");
             if (scan) {
                 for (var e : toScan.entrySet()) {
-                    if (FleetScans.skipOnFailure(e.getKey(), () -> NamedFleet.write(at.dir(), FleetScans.scanAdded(at.dir(), e.getKey(), e.getValue(), classpathFile)))) {
+                    if (FleetScans.skipOnFailure(e.getKey(), () -> FleetScans.scanAndWrite(at.dir(), e.getKey(), e.getValue(), classpathFile, false))) {
                         System.out.println("  " + e.getKey() + ": scanned, results in " + NamedFleet.outputDir(at.dir(), e.getKey()));
                     }
                 }

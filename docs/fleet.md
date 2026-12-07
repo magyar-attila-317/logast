@@ -85,6 +85,10 @@ logast fleet remove shop orders                            # by service name or 
   task only, nothing compiled), run with `-Plogast.outputDir=<that folder>` and its project cache there too; or give
   one file for all with `--classpath-file`. When Gradle fails, the scan uses the classpath of the last scan, else none
   (one warning). A scan never applies anything, and writes no decision files (messages.yaml, metrics.yaml, traffic.yaml).
+  A repo with no build at its root whose Gradle builds sit in subfolders (`apps/billing/settings.gradle`, …; found as the
+  knowledge base's export finds them) is scanned build by build, each with its own Gradle's classpath: each build is a
+  service of its own, `<repo>/<folder>` (`platform/apps/billing`), with its own row, snapshot and box on the page; its
+  files in the fleet folder use `~` for the slash.
 - **Under each repo's line** in the run, one line says what the repo holds: its Java builds, Helm, TypeORM, Terraform
   and workflows, and whether it has Flyway migrations and whether they ran. Once its knowledge base is exported (or
   kept), the same line counts its facts:

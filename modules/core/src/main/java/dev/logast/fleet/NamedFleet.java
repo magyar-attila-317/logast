@@ -192,7 +192,53 @@ public final class NamedFleet {
      * orders, coverage, reports): {@code <fleet>/services/<service>/}, laid out like .logast.
      */
     public static Path outputDir(Path fleet, String service) {
-        return fleet.resolve(SERVICES).resolve(service);
+        return fleet.resolve(SERVICES).resolve(fileName(service));
+    }
+
+    /**
+     * #385: a Gradle build in a subfolder of a member's repo is a service of its own, named {@code <member>/<folder>}
+     * ({@code platform/apps/billing}); its files in the fleet folder use {@code ~} for the slash.
+     */
+    public static String fileName(String service) {
+        return service.replace('/', '~');
+    }
+
+    /** #385: the member a snapshot belongs to: its name, or for a build in a subfolder the part before the first slash. */
+    public static String memberOf(String service) {
+        int i = service.indexOf('/');
+        return i < 0 ? service : service.substring(0, i);
+    }
+
+    /** #385: the snapshots of a member: its own, or those of the builds in its subfolders. */
+    public static List<Snapshot> snapshotsOf(Map<String, Snapshot> snaps, String member) {
+        return snaps.values().stream().filter(x -> memberOf(x.service()).equals(member)).toList();
+    }
+
+    /**
+     * #385: the rows an overview lists: each snapshot (a member, or one of its builds), and each member without any; a
+     * member whose builds have snapshots is listed by them.
+     */
+    public static java.util.SortedSet<String> rows(Map<String, ?> members, Map<String, Snapshot> snaps) {
+        java.util.SortedSet<String> out = new java.util.TreeSet<>(snaps.keySet());
+        members.keySet().stream().filter(m -> snapshotsOf(snaps, m).isEmpty()).forEach(out::add);
+        return out;
+    }
+
+    /** A service's snapshot and its output folder go (logast's own output, nothing a person wrote). */
+    public static void dropSnapshot(Path fleet, String service) {
+        try {
+            Files.deleteIfExists(fleet.resolve(SERVICES).resolve(fileName(service) + ".json"));
+            Path out = outputDir(fleet, service);
+            if (Files.isDirectory(out)) {
+                try (Stream<Path> s = Files.walk(out)) {
+                    for (Path f : s.sorted(Comparator.reverseOrder()).toList()) {
+                        Files.delete(f);
+                    }
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** What {@link #add} did with a repo. */
@@ -229,18 +275,9 @@ public final class NamedFleet {
         }
         added.remove(service);
         writeMembers(fleet, joined(fleet), added);
-        try {
-            Files.deleteIfExists(fleet.resolve(SERVICES).resolve(service + ".json"));
-            Path out = outputDir(fleet, service);
-            if (Files.isDirectory(out)) {   // logast's own output for this member, nothing a person wrote
-                try (Stream<Path> s = Files.walk(out)) {
-                    for (Path f : s.sorted(Comparator.reverseOrder()).toList()) {
-                        Files.delete(f);
-                    }
-                }
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+        dropSnapshot(fleet, service);
+        for (Snapshot b : snapshotsOf(snapshots(fleet), service)) {   // #385: the builds in its subfolders too
+            dropSnapshot(fleet, b.service());
         }
         return service;
     }
@@ -362,8 +399,12 @@ public final class NamedFleet {
 
     /** The snapshot of one scan: the fleet report's service entry, the vocabulary evidence, commit and time. */
     public static Snapshot snapshot(Path root, ScanResult r, Analysis a, Policy policy) {
+        return snapshot(root, serviceName(root.toAbsolutePath().normalize()), r, a, policy);
+    }
+
+    /** #385: the snapshot of a service under {@code name} (a build in a subfolder: {@code <member>/<folder>}). */
+    public static Snapshot snapshot(Path root, String name, ScanResult r, Analysis a, Policy policy) {
         Path rr = root.toAbsolutePath().normalize();
-        String name = serviceName(rr);
         FleetReport.Service s = FleetReport.service(name, r, policy.overrides(), policy.packs(),
                 dev.logast.metrics.MeterCatalog.of(a), ServiceSurface.of(a, r));
         // apply scans a scratch copy: the snapshot names the service's own root
@@ -378,8 +419,8 @@ public final class NamedFleet {
     public static Path write(Path fleet, Snapshot s) {
         try {
             Path dir = Files.createDirectories(fleet.resolve(SERVICES));
-            Path target = dir.resolve(s.service() + ".json");
-            Path tmp = Files.createTempFile(dir, s.service(), ".tmp");
+            Path target = dir.resolve(fileName(s.service()) + ".json");
+            Path tmp = Files.createTempFile(dir, fileName(s.service()), ".tmp");
             OrderJson.MAPPER.writeValue(tmp.toFile(), s);
             Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             return target;
