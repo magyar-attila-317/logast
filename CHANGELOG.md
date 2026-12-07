@@ -5,6 +5,9 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+- Fleet overview (#385): a build in a member's subfolder (`<repo>/<folder>`) is no longer marked "(not a member any
+  more)".
+
 ## 0.8.0
 
 - Connections (#383): a service connects to **every** datasource it binds, not only the first; Micronaut's

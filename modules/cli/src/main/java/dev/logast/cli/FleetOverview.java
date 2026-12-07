@@ -141,7 +141,7 @@ final class FleetOverview {
                     + String.format("  open %3d (", open(r)) + (high > 0 ? Ansi.red("high " + high) : "high 0")
                     + String.format(", medium %d, low %d)", r.severity().getOrDefault("medium", 0), r.severity().getOrDefault("low", 0))
                     + Ansi.dim(String.format("  snapshot %s%s%s", age(snap.created(), now), snap.commit() == null ? "" : ", " + snap.commit(),
-                    members.containsKey(s) ? "" : " (not a member any more)")));
+                    members.containsKey(m) ? "" : " (not a member any more)")));
         }
         // #133: what `fleet tidy` would remove from each joined member's logast.yaml (read only)
         List<String> tidy = new ArrayList<>();

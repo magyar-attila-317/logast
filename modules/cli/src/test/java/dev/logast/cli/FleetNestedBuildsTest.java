@@ -52,6 +52,18 @@ class FleetNestedBuildsTest {
                 .containsOnlyKeys(repo.resolve("apps/billing").toAbsolutePath().normalize(), repo.resolve("apps/ledger").toAbsolutePath().normalize());
         assertThat(NamedFleet.rows(java.util.Map.of("mono", repo), NamedFleet.snapshots(fleet)))
                 .as("the overview lists the builds, not the repo").containsExactly("mono/apps/billing", "mono/apps/ledger");
+        java.util.Map<String, Path> members = java.util.Map.of("mono", repo);
+        FleetOverview.Overview ov = FleetOverview.overview("f", fleet, members, tmp.resolve("report"), false);
+        ByteArrayOutputStream text = new ByteArrayOutputStream();
+        PrintStream before = System.out;
+        System.setOut(new PrintStream(text, true, StandardCharsets.UTF_8));
+        try {
+            FleetOverview.printOverview("f", fleet, members, members, ov, false, false);
+        } finally {
+            System.setOut(before);
+        }
+        assertThat(text.toString(StandardCharsets.UTF_8)).as("a build of a member is still a member")
+                .contains("mono/apps/billing", "mono/apps/ledger").doesNotContain("not a member any more");
         FleetScans.scanned().clear();
     }
 
