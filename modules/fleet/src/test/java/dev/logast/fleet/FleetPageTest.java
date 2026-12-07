@@ -114,4 +114,15 @@ class FleetPageTest {
                 "<b>−</b> orders: score 70 → 62.5</li>");
         assertThat(samplePage(null)).contains("No earlier report to compare with");
     }
+
+    /** #395: if a service is down, its callers fail and its consumers get nothing, step by step; a server: its users first. */
+    @Test
+    void whatIsAffectedIfAServiceOrAServerIsDown() {
+        String html = samplePage();
+        assertThat(html).contains("\"impact\":[{\"name\":\"orders\",\"step\":1,\"via\":\"calls billing: POST /invoices\"},"
+                + "{\"name\":\"shipping\",\"step\":1,\"via\":\"consumes topic invoice-created from billing\"}]");
+        assertThat(html).as("the Kafka cluster: its users, then who calls them")
+                .contains("\"impact\":[{\"name\":\"billing\",\"step\":1,\"via\":\"connects to it\"},{\"name\":\"shipping\",\"step\":1,"
+                        + "\"via\":\"connects to it\"},{\"name\":\"orders\",\"step\":2,\"via\":\"calls billing: POST /invoices\"}]");
+    }
 }

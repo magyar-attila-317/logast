@@ -5,6 +5,9 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+- Fleet report (#395): a service's and a server's panel say what is affected if it is down, step by step (callers,
+  consumers of what it publishes; a server's users first), with a button that lights them up on the map.
+
 - Fleet report (#394): a Changes view against the last earlier day: services, links between services, trace breaks,
   the servers each member connects to (now kept in the daily history file) and scores that moved.
 

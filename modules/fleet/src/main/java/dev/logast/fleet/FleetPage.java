@@ -516,6 +516,50 @@ final class FleetPage {
         before.stream().filter(x -> !after.contains(x)).forEach(x -> rows.add(new String[]{"−", what + x + " (gone)"}));
     }
 
+    // ---------------------------------------------------------------- impact
+
+    /** #395: a service affected when another is down: how many steps away, and why (the call or the message). */
+    record Affected(String name, int step, String via) {
+    }
+
+    private static final Set<String> MESSAGING = Set.of("kafka", "rabbit", "jms");
+
+    /**
+     * #395: what is affected if {@code down} is: a service that calls it (HTTP: its calls fail), a service that consumes
+     * what it publishes (messaging: nothing arrives), and so on, step by step, each once, at its nearest step. The
+     * links come from the code; whether a caller degrades gracefully is not known.
+     */
+    static List<Affected> impact(Collection<String> down, FleetLinks.Result links) {
+        List<Affected> out = new ArrayList<>();
+        if (links == null) {
+            return out;
+        }
+        Set<String> seen = new HashSet<>(down);
+        List<String> frontier = new ArrayList<>(down);
+        for (int step = 1; !frontier.isEmpty() && step <= 10; step++) {
+            List<String> next = new ArrayList<>();
+            for (String n : frontier) {
+                for (FleetLinks.Trace t : links.trace()) {
+                    boolean messaging = MESSAGING.contains(t.call().kind());
+                    List<String> callees = callees(t);
+                    if (!messaging && callees.contains(n) && seen.add(t.caller())) {
+                        out.add(new Affected(t.caller(), step, "calls " + n + ": " + FleetLinks.target(t.call())));
+                        next.add(t.caller());
+                    } else if (messaging && t.caller().equals(n)) {
+                        for (String c : callees) {
+                            if (seen.add(c)) {
+                                out.add(new Affected(c, step, "consumes " + FleetLinks.target(t.call()) + " from " + n));
+                                next.add(c);
+                            }
+                        }
+                    }
+                }
+            }
+            frontier = next;
+        }
+        return out;
+    }
+
     // ---------------------------------------------------------------- data for the side panel
 
     private static String data(List<Member> members, List<Server> servers, FleetLinks.Result links, List<String> packs,
@@ -555,6 +599,7 @@ final class FleetPage {
             }
             m.put("servers", conn);
             m.put("gaps", gaps.stream().filter(g -> g.member().equals(s.name())).toList());   // #393
+            m.put("impact", impact(List.of(s.name()), links));   // #395
             svc.add(m);
             s.rules().keySet().forEach(r -> {
                 help.put(r, RuleHelp.of(r));
@@ -571,6 +616,12 @@ final class FleetPage {
             m.put("address", s.address());
             m.put("note", s.note());
             m.put("users", s.users());
+            Set<String> users = new TreeSet<>();
+            s.users().values().forEach(users::addAll);
+            List<Affected> hit = new ArrayList<>();   // #395: its users first, then what depends on them
+            users.forEach(u -> hit.add(new Affected(u, 1, "connects to it")));
+            impact(users, links).forEach(a -> hit.add(new Affected(a.name(), a.step() + 1, a.via())));
+            m.put("impact", hit);
             srv.add(m);
         }
         List<Map<String, Object>> edges = new ArrayList<>();

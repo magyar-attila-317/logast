@@ -189,7 +189,9 @@ The search above the views (`/` focuses it) filters every view by service, serve
 the matching boxes in the diagram. Clicking a service (its card, row or box) opens its panel: notes and links, build
 stack, state and what to fix, its calls, callers and servers by name, its findings per pack with each rule's fix, own
 settings, meters and the command to fix it. A server's panel shows its notes and, per environment, the services that use
-it and what goes over each connection. Rule ids come with their plain label, and hovering one shows what it finds and
+it and what goes over each connection. Both panels say what is affected if it is down (#395), step by step: the services that call it (their calls
+fail), the ones that consume what it publishes (nothing arrives), and so on; for a server, its users first. "Show on the
+map" lights them up. The links come from the code: whether a caller copes with the failure is not known. Rule ids come with their plain label, and hovering one shows what it finds and
 how it is fixed (#142).
 
 The Map view's diagram shows the links (#140): a box per service, callers left of their

@@ -137,6 +137,36 @@
     return a;
   }
 
+  // #395: what is affected if it is down, step by step; "show on the map" lights them up
+  function impact(names, list) {
+    el(body, 'h4', 'If it is down (' + list.length + ')');
+    if (!list.length) { el(body, 'div', 'Nothing in the fleet calls it or consumes what it sends.', 'muted'); return; }
+    var steps = {};
+    list.forEach(function (a) { (steps[a.step] = steps[a.step] || []).push(a); });
+    Object.keys(steps).forEach(function (k) {
+      el(body, 'h5', k === '1' ? 'Directly' : k + ' steps away');
+      steps[k].forEach(function (a) {
+        var it = el(body, 'div', null, 'item');
+        serviceLink(it, a.name);
+        el(it, 'div', a.via, 'muted');
+      });
+    });
+    var b = el(body, 'button', 'Show on the map', 'chip');
+    b.type = 'button';
+    b.addEventListener('click', function () {
+      location.hash = 'map';
+      var hit = {};
+      names.concat(list.map(function (a) { return a.name; })).forEach(function (n) { hit[n] = true; });
+      each('.env-view:not([hidden]) svg.graph', null, function (svg) {
+        svg.dataset.focus = 'impact';
+        svg.classList.add('focus');
+        each('.node', svg, function (n) { n.classList.toggle('on', !!hit[n.dataset.name]); });
+        each('.edge', svg, function (e) { e.classList.toggle('on', !!(hit[e.dataset.from] && hit[e.dataset.to])); });
+      });
+      close();
+    });
+  }
+
   window.openService = function (name, pack) {
     var s = byName[name];
     if (!s) return;
@@ -203,6 +233,8 @@
         el(it, 'pre', 'logast gap . ' + g.id + ' --issue');
       });
     }
+
+    impact([s.name], s.impact || []);
 
     var packs = Object.keys(s.packScore || {}).sort(function (a, b) { return s.packScore[a] - s.packScore[b]; });
     el(body, 'h4', 'By pack');
@@ -271,6 +303,7 @@
           .forEach(function (c) { c.lines.forEach(function (x) { el(ul, 'li', x); }); });
       });
     });
+    impact([], s.impact || []);
     if (!s.note) {
       el(body, 'h4', 'Name it');
       el(body, 'pre', '# kb/knowledge.yml\nservers:\n  ' + (s.address.replace(/^(address|brokers): /, '').split(',')[0].replace(/:\d+$/, '') || 'host')
