@@ -1,4 +1,4 @@
-package dev.logast.fleet;
+package dev.logast.export;
 
 import dev.logast.Analysis;
 import dev.logast.SpringProperties;
@@ -127,7 +127,7 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
      * The service's properties (#128): the base configuration, else a value only profile files or profile documents set
      * when they agree on it (a local one, {@code localhost} or a loopback address, left out when another remains).
      */
-    record Props(Map<String, String> base, Map<String, List<String>> profiles) {
+    public record Props(Map<String, String> base, Map<String, List<String>> profiles) {
         String get(String key) {
             String v = base.get(key);
             if (v != null) {
@@ -248,7 +248,7 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
      * {@code ${KEY}} / {@code ${KEY:default}}: the deployment sets them (env vars, often from a ConfigMap), and the fleet
      * resolves them per environment ({@link #resolve}).
      */
-    static String template(Props props, String s) {
+    public static String template(Props props, String s) {
         return template(props, s, 0);
     }
 
@@ -276,7 +276,7 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
     private static final String SPLIT = "split(";
 
     /** #368: a listener's names: a SpEL split of a known value is its parts; of a template, the template marked to split. */
-    static List<String> split(String target) {
+    public static List<String> split(String target) {
         java.util.regex.Matcher m = SPEL_SPLIT.matcher(target.strip());
         if (!m.matches()) {
             return List.of(target);
@@ -1265,7 +1265,7 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
     }
 
     /** {scheme://host or null, path}: the path without query; unknown parts as {@code {?}}; null when no path is known. */
-    static String[] basePath(String uri) {
+    public static String[] basePath(String uri) {
         String base = null;
         String rest = uri;
         Matcher um = URL.matcher(uri);

@@ -1,5 +1,7 @@
 package dev.logast.fleet;
 
+import dev.logast.export.ServiceSurface;
+
 import dev.logast.rules.MetricsMap;
 
 import java.util.*;

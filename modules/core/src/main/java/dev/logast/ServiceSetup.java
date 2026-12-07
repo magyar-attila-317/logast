@@ -136,16 +136,16 @@ public final class ServiceSetup {
         if (extendsList.isEmpty()) {
             return "";
         }
-        if (extendsList.stream().noneMatch(e -> dev.logast.fleet.FleetExtends.name(e) != null)) {
+        if (extendsList.stream().noneMatch(e -> dev.logast.policy.FleetExtends.name(e) != null)) {
             return "extends: [" + String.join(", ", extendsList) + "]\n";
         }
         StringBuilder sb = new StringBuilder("extends:\n");
         for (String e : extendsList) {
-            String fleet = dev.logast.fleet.FleetExtends.name(e);
-            String pin = dev.logast.fleet.FleetExtends.pin(e);   // #236: a pinned policy version stays pinned
+            String fleet = dev.logast.policy.FleetExtends.name(e);
+            String pin = dev.logast.policy.FleetExtends.pin(e);   // #236: a pinned policy version stays pinned
             sb.append(fleet == null ? "  - " + e : pin != null ? "  - " + e.strip() + "    # = "
-                    + dev.logast.fleet.FleetExtends.company(fleet, pin) + " on this machine"
-                    : dev.logast.fleet.FleetExtends.item("  ", fleet, dev.logast.fleet.FleetExtends.company(fleet))).append('\n');
+                    + dev.logast.policy.FleetExtends.company(fleet, pin) + " on this machine"
+                    : dev.logast.policy.FleetExtends.item("  ", fleet, dev.logast.policy.FleetExtends.company(fleet))).append('\n');
         }
         return sb.toString();
     }

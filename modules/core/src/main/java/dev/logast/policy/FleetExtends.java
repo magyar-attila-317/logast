@@ -1,4 +1,4 @@
-package dev.logast.fleet;
+package dev.logast.policy;
 
 import dev.logast.CentralVocabulary;
 
@@ -162,7 +162,7 @@ public final class FleetExtends {
      * Puts {@code fleet:<name>} first in {@code extends:} (a scalar or flow list becomes a block list; no {@code extends:}:
      * one under the {@code fleet:} line). Nothing changes when the entry is there already.
      */
-    static List<String> add(List<String> lines, String name, Path company) {
+    public static List<String> add(List<String> lines, String name, Path company) {
         List<String> out = new ArrayList<>(lines);
         Extends e = find(out);
         if (e == null) {
@@ -200,7 +200,7 @@ public final class FleetExtends {
     }
 
     /** Takes {@code fleet:<name>} out of {@code extends:}, and the {@code extends:} line too when nothing is left in it. */
-    static List<String> remove(List<String> lines, String name) {
+    public static List<String> remove(List<String> lines, String name) {
         List<String> out = new ArrayList<>(lines);
         Extends e = find(out);
         if (e == null || e.indexOf(name) < 0) {
@@ -272,7 +272,7 @@ public final class FleetExtends {
         }
     }
 
-    static void edit(Path file, java.util.function.UnaryOperator<List<String>> change) {
+    public static void edit(Path file, java.util.function.UnaryOperator<List<String>> change) {
         try {
             List<String> lines = Files.exists(file) ? Files.readAllLines(file) : List.of();
             List<String> changed = change.apply(lines);

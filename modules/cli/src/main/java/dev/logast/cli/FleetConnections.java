@@ -4,7 +4,7 @@ import dev.logast.facts.Edge;
 import dev.logast.facts.Node;
 import dev.logast.fleet.FleetGraph;
 import dev.logast.fleet.FleetReport;
-import dev.logast.fleet.ServiceSurface;
+import dev.logast.export.ServiceSurface;
 import dev.logast.kb.Knowledge;
 import dev.logast.kb.KnowledgeBase;
 import dev.logast.kb.KnowledgeSeed;

@@ -4,7 +4,6 @@ import dev.logast.Analysis;
 import dev.logast.Logast;
 import dev.logast.facts.FactWriter;
 import dev.logast.facts.Header;
-import dev.logast.fleet.NamedFleet;
 import dev.logast.orders.ScanResult;
 import dev.logast.policy.Policy;
 
@@ -77,13 +76,13 @@ public final class Export {
         ScanResult scan = analysed.scan();
         Analysis a = analysed.analysis();
         List<Path> classpath = analysed.classpath();
-        String commit = NamedFleet.commit(r);
+        String commit = dev.logast.Repos.commit(r);
         String extractor = flyway == null ? JavaExtractor.ID : JavaExtractor.ID + "+" + FlywayExtractor.ID;
-        String repoName = repo != null ? repo : NamedFleet.serviceName(r);
+        String repoName = repo != null ? repo : dev.logast.Repos.name(r);
         try (FactWriter fw = new FactWriter(out, Header.of(extractor, version, repoName, commit))) {
             dev.logast.facts.FactSink w = dev.logast.facts.FactSinks.rooted(fw, rootPrefix);
             new JavaExtractor(a, scan, classpath).withCodeLevel(codeLevel).extract(r, w);
-            String service = JavaExtractor.serviceName(r, dev.logast.fleet.ServiceSurface.of(a, scan));
+            String service = JavaExtractor.serviceName(r, dev.logast.export.ServiceSurface.of(a, scan));
             GradleProjects.extract(r, repoName, service, w);   // #162: the repo, and the libraries it publishes
             if (repoFacts) {
                 problems.addAll(workflows(r, repoName, w));
@@ -110,7 +109,7 @@ public final class Export {
         Path r = root.toAbsolutePath().normalize();
         String service = TypeOrmMigrations.serviceName(r);
         try (FactWriter fw = new FactWriter(out, Header.of("typeorm" + (flyway == null ? "" : "+" + FlywayExtractor.ID), version,
-                repo != null ? repo : service, NamedFleet.commit(r)))) {
+                repo != null ? repo : service, dev.logast.Repos.commit(r)))) {
             dev.logast.facts.FactSink w = dev.logast.facts.FactSinks.rooted(fw, rootPrefix);
             java.util.Map<String, Object> attrs = new java.util.LinkedHashMap<>();
             attrs.put("runtime", "node");
@@ -169,13 +168,13 @@ public final class Export {
                                     Writer out, String rootPrefix, boolean repoFacts, List<Deploys.Target> targets) throws IOException {
         Path r = root.toAbsolutePath().normalize();
         HelmExtractor hx = new HelmExtractor(envs, render, rendered).withTargets(targets);
-        try (FactWriter fw = new FactWriter(out, Header.of(HelmExtractor.ID, version, repo != null ? repo : NamedFleet.serviceName(r),
-                NamedFleet.commit(r)))) {
+        try (FactWriter fw = new FactWriter(out, Header.of(HelmExtractor.ID, version, repo != null ? repo : dev.logast.Repos.name(r),
+                dev.logast.Repos.commit(r)))) {
             dev.logast.facts.FactSink w = dev.logast.facts.FactSinks.rooted(fw, rootPrefix);
             hx.extract(r, w);
             List<String> p = new java.util.ArrayList<>(hx.problems());
             if (repoFacts) {
-                p.addAll(workflows(r, repo != null ? repo : NamedFleet.serviceName(r), w));
+                p.addAll(workflows(r, repo != null ? repo : dev.logast.Repos.name(r), w));
             }
             return p;
         }
@@ -196,12 +195,12 @@ public final class Export {
                                          List<Deploys.Target> targets, java.util.function.Predicate<String> ignored) throws IOException {
         Path r = root.toAbsolutePath().normalize();
         TerraformExtractor tx = new TerraformExtractor().withTargets(targets).ignoring(ignored);
-        try (FactWriter w = new FactWriter(out, Header.of(TerraformExtractor.ID, version, repo != null ? repo : NamedFleet.serviceName(r),
-                NamedFleet.commit(r)))) {
+        try (FactWriter w = new FactWriter(out, Header.of(TerraformExtractor.ID, version, repo != null ? repo : dev.logast.Repos.name(r),
+                dev.logast.Repos.commit(r)))) {
             tx.extract(r, w);
             List<String> p = new java.util.ArrayList<>(tx.problems());
             if (repoFacts) {
-                p.addAll(workflows(r, repo != null ? repo : NamedFleet.serviceName(r), w));
+                p.addAll(workflows(r, repo != null ? repo : dev.logast.Repos.name(r), w));
             }
             return p;
         }
@@ -210,9 +209,9 @@ public final class Export {
     /** #167: only the workflows of a repo that has nothing else logast reads (a CI repo). */
     public static List<String> workflowsOnly(Path root, String repo, String version, Writer out) throws IOException {
         Path r = root.toAbsolutePath().normalize();
-        try (FactWriter w = new FactWriter(out, Header.of(WorkflowExtractor.ID, version, repo != null ? repo : NamedFleet.serviceName(r),
-                NamedFleet.commit(r)))) {
-            return workflows(r, repo != null ? repo : NamedFleet.serviceName(r), w);
+        try (FactWriter w = new FactWriter(out, Header.of(WorkflowExtractor.ID, version, repo != null ? repo : dev.logast.Repos.name(r),
+                dev.logast.Repos.commit(r)))) {
+            return workflows(r, repo != null ? repo : dev.logast.Repos.name(r), w);
         }
     }
 

@@ -8,7 +8,7 @@ import dev.logast.facts.Evidence;
 import dev.logast.facts.FactWriter;
 import dev.logast.facts.Header;
 import dev.logast.facts.Node;
-import dev.logast.fleet.FleetHome;
+import dev.logast.policy.FleetHome;
 import dev.logast.fleet.FleetRepos;
 import dev.logast.fleet.NamedFleet;
 import dev.logast.gap.GapBundle;

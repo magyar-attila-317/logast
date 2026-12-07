@@ -1,4 +1,4 @@
-package dev.logast.fleet;
+package dev.logast.policy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -61,7 +61,7 @@ public final class FleetHome {
             return base.resolve("logast").resolve("config.yaml");
         }
 
-        Path expand(String path) {
+        public Path expand(String path) {
             String p = path.strip();
             return (p.equals("~") || p.startsWith("~/") ? home.resolve(p.equals("~") ? "" : p.substring(2)) : Path.of(p))
                     .toAbsolutePath().normalize();

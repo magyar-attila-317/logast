@@ -1,5 +1,9 @@
 package dev.logast.fleet;
 
+import dev.logast.policy.FleetExtends;
+import dev.logast.policy.FleetHome;
+import dev.logast.export.ServiceSurface;
+
 import dev.logast.Git;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -100,8 +104,7 @@ public final class NamedFleet {
 
     /** The service name a root has in fleets: its folder name. */
     public static String serviceName(Path root) {
-        Path n = root.toAbsolutePath().normalize().getFileName();
-        return n == null ? "root" : n.toString();
+        return dev.logast.Repos.name(root);
     }
 
     /**
@@ -134,8 +137,7 @@ public final class NamedFleet {
 
     /** True when {@code dir} is a fleet folder. */
     public static boolean exists(Path dir) {
-        // #147: a fleet kept in a git repo has repos.yaml; its members.yaml (this machine's paths) is not committed
-        return Files.isRegularFile(dir.resolve(MEMBERS)) || Files.isRegularFile(dir.resolve(FleetRepos.FILE));
+        return dev.logast.Repos.isFleet(dir);
     }
 
     /** The fleets this machine knows: folders under the fleets folder and the ones the user config remembers. */
@@ -465,10 +467,8 @@ public final class NamedFleet {
                 .rerunBy("`logast fleet " + fleet.getFileName() + "`");
     }
 
-    /** The short commit of {@code root}'s git checkout; null outside git. */
     /** The short HEAD commit of {@code root}, or null outside a git work tree. */
     public static String commit(Path root) {
-        String sha = Git.output(root, "rev-parse", "--short", "HEAD");
-        return sha == null || sha.isEmpty() ? null : sha;
+        return dev.logast.Repos.commit(root);
     }
 }

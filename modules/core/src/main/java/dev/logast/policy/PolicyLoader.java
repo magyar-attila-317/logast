@@ -355,20 +355,20 @@ public final class PolicyLoader {
         List<String> out = new ArrayList<>();
         String fleet = node.path("fleet").asText("").strip();
         // #236: a member pinned to a policy version takes that version only, not also the fleet folder's current file
-        boolean pinned = entries(node.path("extends")).stream().anyMatch(e -> fleet.equals(dev.logast.fleet.FleetExtends.name(e))
-                && dev.logast.fleet.FleetExtends.pin(e) != null);
+        boolean pinned = entries(node.path("extends")).stream().anyMatch(e -> fleet.equals(dev.logast.policy.FleetExtends.name(e))
+                && dev.logast.policy.FleetExtends.pin(e) != null);
         String member = pinned ? null : fleetLayer(fleet, "fleet: ");
         if (member != null) {
             out.add(member);
         }
         for (String entry : entries(node.path("extends"))) {
-            String name = dev.logast.fleet.FleetExtends.name(entry);
+            String name = dev.logast.policy.FleetExtends.name(entry);
             if (name == null) {
                 out.add(entry);
                 continue;
             }
-            String pin = dev.logast.fleet.FleetExtends.pin(entry);
-            String company = pin == null ? fleetLayer(name, "extends: " + dev.logast.fleet.FleetExtends.PREFIX)
+            String pin = dev.logast.policy.FleetExtends.pin(entry);
+            String company = pin == null ? fleetLayer(name, "extends: " + dev.logast.policy.FleetExtends.PREFIX)
                     : pinnedLayer(name, pin);
             if (company != null && !out.contains(company)) {
                 out.add(company);
@@ -391,7 +391,7 @@ public final class PolicyLoader {
     }
 
     /**
-     * #124: the fleet {@code name}'s company.yaml, found by name on this machine ({@link dev.logast.fleet.FleetHome});
+     * #124: the fleet {@code name}'s company.yaml, found by name on this machine ({@link dev.logast.policy.FleetHome});
      * null without a name or when the fleet has no company.yaml yet. A fleet this machine does not know is a warning:
      * the service's own rules still apply.
      */
@@ -401,7 +401,7 @@ public final class PolicyLoader {
             return company;
         }
         Path dir = Path.of(company).getParent();
-        if (!dev.logast.fleet.NamedFleet.exists(dir)) {
+        if (!dev.logast.Repos.isFleet(dir)) {
             String w = how + name.strip() + " is not known on this machine (no fleet folder at " + dir + "): its company.yaml "
                     + "is not applied; `logast fleet join " + name.strip() + "` sets it up";
             if (!unpinned.contains(w)) {
@@ -416,7 +416,7 @@ public final class PolicyLoader {
      * cannot read is a warning, never another version: the service's own rules still apply.
      */
     private String pinnedLayer(String name, String pin) {
-        Path company = dev.logast.fleet.FleetExtends.company(name.strip(), pin);
+        Path company = dev.logast.policy.FleetExtends.company(name.strip(), pin);
         if (Files.isRegularFile(company)) {
             return company.toString();
         }
@@ -433,7 +433,7 @@ public final class PolicyLoader {
         if (name == null || name.isBlank()) {
             return null;
         }
-        return dev.logast.fleet.FleetExtends.company(name.strip()).toString();
+        return dev.logast.policy.FleetExtends.company(name.strip()).toString();
     }
 
     private static String resolve(String location, String from) {

@@ -1,5 +1,7 @@
 package dev.logast.fleet;
 
+import dev.logast.export.ServiceSurface;
+
 import com.fasterxml.jackson.core.type.TypeReference;
 import dev.logast.orders.OrderJson;
 import dev.logast.orders.ScanResult;

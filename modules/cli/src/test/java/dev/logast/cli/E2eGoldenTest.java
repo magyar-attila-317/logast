@@ -8773,7 +8773,7 @@ abstract class E2eGoldenTest {
                     }
                 }
                 """);
-        System.setProperty(dev.logast.fleet.FleetHome.HOME_PROPERTY, home.toString());
+        System.setProperty(dev.logast.policy.FleetHome.HOME_PROPERTY, home.toString());
         try {
             String created = run(tmp, "fleet", "create", "payments-fleet");
             Path fleet = home.resolve(".local/share/logast/fleets/payments-fleet");
@@ -8983,7 +8983,7 @@ abstract class E2eGoldenTest {
             assertThat(Files.readString(checkout.resolve("logast.yaml"))).doesNotContain("keyStyle: snake")
                     .containsOnlyOnce("  - fleet:payments-fleet    # = ");
         } finally {
-            System.clearProperty(dev.logast.fleet.FleetHome.HOME_PROPERTY);
+            System.clearProperty(dev.logast.policy.FleetHome.HOME_PROPERTY);
         }
     }
 
@@ -9067,7 +9067,7 @@ abstract class E2eGoldenTest {
         Path fleetRepo = tmp.resolve("my-company-logast");
         Files.createDirectories(fleetRepo);
         git(fleetRepo, "init", "--quiet");
-        System.setProperty(dev.logast.fleet.FleetHome.HOME_PROPERTY, home.toString());
+        System.setProperty(dev.logast.policy.FleetHome.HOME_PROPERTY, home.toString());
         try {
             String init = run(fleetRepo, "fleet", "init", "acme", "--dir", fleetRepo.toString());
             assertThat(init).as(init + STDERR).contains("fleet acme: ", "repos.yaml     the members by repo URL",
@@ -9205,7 +9205,7 @@ abstract class E2eGoldenTest {
             run(tmp, "fleet", fleetRepo.toString(), "--kb", "--no-builds", "--classpath-file", cpFile);
             assertThat(STDERR.toString()).containsPattern(line("orders", "knowledge base unchanged since its last export")).containsPattern(line("stock", "knowledge base: 1 facts file(s)"));
         } finally {
-            System.clearProperty(dev.logast.fleet.FleetHome.HOME_PROPERTY);
+            System.clearProperty(dev.logast.policy.FleetHome.HOME_PROPERTY);
         }
     }
 
@@ -9261,7 +9261,7 @@ abstract class E2eGoldenTest {
         }
         Path list = tmp.resolve("repos.txt");
         Files.writeString(list, "# the fleet's repos\n" + stock + "\n");
-        System.setProperty(dev.logast.fleet.FleetHome.HOME_PROPERTY, home.toString());
+        System.setProperty(dev.logast.policy.FleetHome.HOME_PROPERTY, home.toString());
         try {
             run(tmp, "fleet", "create", "shop");
             Path fleet = home.resolve(".local/share/logast/fleets/shop");
@@ -9376,7 +9376,7 @@ abstract class E2eGoldenTest {
             assertThat(run(tmp, "fleet", "shop")).doesNotContain("stock").contains("(1 member)");
             assertThat(git(stock, "status", "--porcelain", "--untracked-files=all")).isEmpty();
         } finally {
-            System.clearProperty(dev.logast.fleet.FleetHome.HOME_PROPERTY);
+            System.clearProperty(dev.logast.policy.FleetHome.HOME_PROPERTY);
         }
     }
 

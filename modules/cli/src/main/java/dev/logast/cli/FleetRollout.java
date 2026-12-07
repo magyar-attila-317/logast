@@ -1,9 +1,9 @@
 package dev.logast.cli;
 
-import dev.logast.fleet.FleetHome;
+import dev.logast.policy.FleetHome;
 import dev.logast.fleet.FleetRepos;
 import dev.logast.fleet.NamedFleet;
-import dev.logast.fleet.PolicyVersions;
+import dev.logast.policy.PolicyVersions;
 import dev.logast.fleet.Rollout;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;

@@ -3,7 +3,6 @@ package dev.logast.export;
 import dev.logast.Logast;
 import dev.logast.facts.FactWriter;
 import dev.logast.facts.Header;
-import dev.logast.fleet.NamedFleet;
 
 import java.io.IOException;
 import java.io.Writer;
@@ -206,7 +205,7 @@ public final class RepoExport {
                     case "compose" -> {
                         List<Path> dirs = new ArrayList<>();
                         walk(r, dirs);
-                        try (FactWriter fw = new FactWriter(w, Header.of(ComposeExtractor.ID, version, repoName, NamedFleet.commit(r)))) {
+                        try (FactWriter fw = new FactWriter(w, Header.of(ComposeExtractor.ID, version, repoName, dev.logast.Repos.commit(r)))) {
                             problems.addAll(ComposeExtractor.extract(r, dirs.stream()
                                     .filter(d -> ComposeExtractor.files(d).stream().anyMatch(f -> !opts.deploys().ignored(Deploys.rel(r, f)))).toList(), fw));
                         }
@@ -214,7 +213,7 @@ public final class RepoExport {
                     case "node" -> problems.addAll(prefixed(rel, Export.node(root.dir(), repoName, version, opts.flyway(), w, prefix)));
                     default -> {
                         if (!repoFactsDone) {
-                            try (FactWriter fw = new FactWriter(w, Header.of(WorkflowExtractor.ID, version, repoName, NamedFleet.commit(r)))) {
+                            try (FactWriter fw = new FactWriter(w, Header.of(WorkflowExtractor.ID, version, repoName, dev.logast.Repos.commit(r)))) {
                                 problems.addAll(Export.workflows(r, repoName, fw));
                             }
                             repoFactsDone = true;
@@ -255,7 +254,7 @@ public final class RepoExport {
             return;
         }
         try (FactWriter fw = new FactWriter(Files.newBufferedWriter(outDir.resolve(PROBLEMS_FILE), StandardCharsets.UTF_8),
-                Header.of("export", version, repoName, NamedFleet.commit(repo)))) {
+                Header.of("export", version, repoName, dev.logast.Repos.commit(repo)))) {
             for (int i = 0; i < problems.size(); i++) {
                 fw.node(dev.logast.facts.Node.of(PROBLEM_KIND, repoName + ":" + (i + 1),
                         java.util.Map.of("repo", repoName, "area", areas.get(i), "text", problems.get(i)),

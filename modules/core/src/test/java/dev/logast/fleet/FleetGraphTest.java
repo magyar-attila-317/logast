@@ -1,5 +1,7 @@
 package dev.logast.fleet;
 
+import dev.logast.export.ServiceSurface;
+
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

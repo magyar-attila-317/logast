@@ -1,4 +1,4 @@
-package dev.logast.fleet;
+package dev.logast.policy;
 
 import dev.logast.Git;
 import dev.logast.CentralVocabulary;

@@ -3,7 +3,7 @@ package dev.logast.cli;
 import dev.logast.fleet.FleetGraph;
 import dev.logast.fleet.FleetLinks;
 import dev.logast.fleet.FleetReport;
-import dev.logast.fleet.ServiceSurface;
+import dev.logast.export.ServiceSurface;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

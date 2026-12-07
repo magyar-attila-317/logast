@@ -5,8 +5,7 @@ import dev.logast.facts.Edge;
 import dev.logast.facts.Evidence;
 import dev.logast.facts.FactSink;
 import dev.logast.facts.Node;
-import dev.logast.fleet.NamedFleet;
-import dev.logast.fleet.ServiceSurface;
+import dev.logast.export.ServiceSurface;
 import dev.logast.model.Annotations;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.Entrypoint;
@@ -73,7 +72,7 @@ public final class JavaExtractor implements Extractor {
 
     /** The service's name: its {@code spring.application.name}, else the folder's. */
     public static String serviceName(Path root, ServiceSurface surface) {
-        return surface.application() != null ? surface.application() : NamedFleet.serviceName(root);
+        return surface.application() != null ? surface.application() : dev.logast.Repos.name(root);
     }
 
     @Override

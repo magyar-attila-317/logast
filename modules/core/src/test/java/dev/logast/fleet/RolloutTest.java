@@ -1,5 +1,7 @@
 package dev.logast.fleet;
 
+import dev.logast.policy.PolicyVersions;
+
 import dev.logast.Git;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
