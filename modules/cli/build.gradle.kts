@@ -5,6 +5,7 @@ plugins {
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":export"))   // #397: logast export, the knowledge base's extractors
     implementation(project(":fleet"))   // #397: fleets, the overview and the report page
     implementation(project(":kb"))   // #174: logast mcp
     implementation(libs.picocli)

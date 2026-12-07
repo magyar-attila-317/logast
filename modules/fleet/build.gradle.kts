@@ -7,6 +7,7 @@ description = "logast fleet: many services at once: the snapshots, the overview,
 
 dependencies {
     api(project(":core"))
+    api(project(":export"))   // the calls and entrypoints of each service (ServiceSurface), git facts
     api(project(":kb"))   // the report's servers and notes come from the fleet's knowledge base
 
     testImplementation(platform(libs.junit.bom))

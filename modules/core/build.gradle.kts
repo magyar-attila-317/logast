@@ -1,5 +1,6 @@
 plugins {
     `java-library`
+    `java-test-fixtures`   // Fixtures: the sample app's analysis, for the tests of export and fleet too (#397)
     `maven-publish`   // the Gradle plugin depends on it (#115)
 }
 
@@ -11,15 +12,9 @@ dependencies {
     api(libs.jackson.databind)
     api(libs.jackson.yaml)
     api(project(":facts"))   // #152: what `logast export` writes
-    implementation(libs.jsqlparser)   // #154: which tables SQL in the code reads and writes
-    // #157: logast export --flyway runs a service's migrations in a throwaway PostgreSQL
-    implementation(libs.flyway.core)
-    runtimeOnly(libs.flyway.postgresql)
-    implementation(libs.testcontainers.postgresql)
-    runtimeOnly(libs.postgresql)
-    implementation(libs.hcl4j)   // #166: Terraform / Terragrunt files, read without the CLIs
     runtimeOnly(libs.slf4j.nop)
 
+    testImplementation(project(":export"))   // TracedSchedulesTest: a traced schedule as a fact
     testImplementation(project(":fleet"))   // FleetTest, MeterCatalogTest: the report of a scanned fixture
     testImplementation(project(":kb"))   // the extractors' tests load what they write (#174)
     testImplementation(platform(libs.junit.bom))
@@ -36,14 +31,6 @@ dependencies {
     testLombok("org.slf4j:slf4j-api")   // the type of the logger @Slf4j generates
 }
 
-// #172: the libraries services read and write files with, on the test classpath only (FileAccessTest resolves their types)
-val fileLibs by configurations.creating
-dependencies {
-    fileLibs("com.azure:azure-storage-blob:12.36.1")
-    fileLibs("com.github.mwiede:jsch:2.28.6")
-    fileLibs("com.hierynomus:sshj:0.41.0")
-    fileLibs("org.springframework.integration:spring-integration-sftp:7.1.2")
-}
 
 val fixture = project(":fixtures:sample-app")
 
@@ -53,8 +40,6 @@ tasks.test {
     systemProperty("logast.support.classes", project(":logging-support").layout.buildDirectory.dir("classes/java/main").get().asFile.absolutePath)
     inputs.files(testLombok)
     systemProperty("logast.test.lombok", testLombok.asPath)
-    inputs.files(fileLibs)
-    systemProperty("logast.test.filelibs", fileLibs.asPath)
     systemProperty("logast.fixture.root", fixture.projectDir.absolutePath)
     systemProperty("logast.fixture.classpath", fixture.layout.buildDirectory.file("classpath.txt").get().asFile.absolutePath)
     // RuleLedgerTest reads e2e/before and the e2e snapshots, and the fixture's sources

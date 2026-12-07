@@ -28,7 +28,7 @@ write facts; they never change logast, and logast's code never holds one team's 
 
 ## Where each piece lives
 
-- Extractors: `modules/core/src/main/java/dev/logast/export/` (Java, Flyway, Helm, Docker Compose, Terraform, workflows); the tracer:
+- Extractors: `modules/export/` (#397) (Java, Flyway, Helm, Docker Compose, Terraform, workflows); the tracer:
   `modules/core/src/main/java/dev/logast/trace/`.
 - Derived links: `modules/kb/src/main/java/dev/logast/kb/` (`Identity`, `Lineage`, `WorkflowChains`).
 - Fleets (many services: snapshots, overview, the report page, the rollout): `modules/fleet/` (#397); it reads the
