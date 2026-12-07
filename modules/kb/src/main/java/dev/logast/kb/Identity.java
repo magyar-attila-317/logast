@@ -76,8 +76,12 @@ final class Identity {
                 String rule = null;
                 if (built != null && images.contains(built)) {
                     rule = "image";
-                } else if (names.stream().anyMatch(name -> knowledge.sameService(name, svc))) {
-                    rule = "alias";   // #163: knowledge.yml says the workload's name is another name of the service
+                } else if (names.stream().anyMatch(name -> knowledge.sameService(name, svc)
+                        || s.attrs().get("application") != null && knowledge.sameService(name, String.valueOf(s.attrs().get("application")))
+                        || repoOf.get(s.id()) != null && servicesIn.get(repoOf.get(s.id())) == 1 && knowledge.sameService(name, repoOf.get(s.id())))) {
+                    // #163: knowledge.yml says the workload's name is another name of the service (by its name, its
+                    // application's, or its repo's when the repo holds only it)
+                    rule = "alias";
                 } else if (names.contains(svc) || names.contains(String.valueOf(s.attrs().get("application")))) {
                     rule = "name";
                 } else if (images.stream().anyMatch(i -> i.substring(i.lastIndexOf('/') + 1).equals(svc))) {

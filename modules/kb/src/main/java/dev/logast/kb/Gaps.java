@@ -155,6 +155,9 @@ public final class Gaps {
                 if (n.attrs().get("application") != null) {
                     serviceNames.add(String.valueOf(n.attrs().get("application")));
                 }
+                if (f.header() != null && f.header().repo() != null) {
+                    serviceNames.add(f.header().repo());   // knowledge.yml may name a service by its repo
+                }
             } else if (Identity.workload(n)) {
                 workloadNames.addAll(Identity.names(n));
             }

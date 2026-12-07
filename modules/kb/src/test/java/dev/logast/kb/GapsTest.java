@@ -125,6 +125,29 @@ class GapsTest {
                 "\"Coupon Service\" names the service Coupon Service, but no deployment has any of its names");
     }
 
+    /** knowledge.yml may name a service by its repo (one service in it): the workload it names runs that service. */
+    @Test
+    void anEntryNamingTheServicesRepoLinksItsDeployment() throws IOException {
+        Files.writeString(tmp.resolve("ledger-jobs.java.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"acme-ledger-jobs"}}
+                {"node":{"id":"service:ledger-jobs","kind":"service","attrs":{"application":"ledger-jobs"},"evidence":{"file":"build.gradle"}}}
+                {"edge":{"from":"service:ledger-jobs","kind":"writes","to":"table:ledger.entry","provenance":"extracted","evidence":{"file":"L.java","line":3}}}
+                """);
+        Files.writeString(tmp.resolve("deploy.helm.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"helm","repo":"deploy"}}
+                {"node":{"id":"deployment:acme-ledger-service","kind":"deployment","env":"prod","attrs":{"env":{"SPRING_DATASOURCE_URL":"jdbc:postgresql://pg.example.net:5432/ledger"}},"evidence":{"file":"values-prod.yml"}}}
+                """);
+        Files.writeString(tmp.resolve("knowledge.yml"), """
+                services:
+                  "Ledger Jobs": [acme-ledger-jobs, acme-ledger-service]
+                """);
+        KnowledgeBase kb = KnowledgeBase.load(List.of(tmp));
+        assertThat(kb.identityLinks()).extracting(l -> l.service() + " " + l.workload())
+                .containsExactly("service:ledger-jobs deployment:acme-ledger-service");
+        assertThat(Gaps.of(kb)).isEmpty();
+        assertThat(Gaps.unlinked(kb).entries()).isEmpty();
+    }
+
     @Test
     void aServiceThatRunsAsACronJobIsDeployed() throws IOException {
         Files.writeString(tmp.resolve("vouchers.java.jsonl"), """
