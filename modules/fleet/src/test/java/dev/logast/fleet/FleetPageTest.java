@@ -50,7 +50,9 @@ class FleetPageTest {
                 "kafka:k1.example.net:9092,k2.example.net:9092", new FleetGraph.Note("Shared Kafka", "platform team", null, true, Map.of()));
         FleetReport.Snapshot now = new FleetReport.Snapshot("2026-12-07T21:00:00Z", all, FleetLinks.of(all));
         return FleetPage.html(now, null, List.of(), List.of("Close 1 trace break between services: `logast apply .` in orders"),
-                new FleetGraph.Connections(byEnv, servers, notes));
+                new FleetGraph.Connections(byEnv, servers, notes).withGaps(List.of(new FleetGraph.Gap("kafka:shipping", "kafka", "shipping",
+                        "publishes or consumes 1 Kafka topic(s), but no broker address is known for it",
+                        List.of("topics: invoice-created", "why: spring.kafka.bootstrap-servers has no value in the configuration")))));
     }
 
     @Test
@@ -82,5 +84,11 @@ class FleetPageTest {
         assertThat(html).contains("<td class='num cell bad' data-name='orders' data-pack='tracing'>55.0</td>");
         assertThat(html).as("the side panel's data").contains("\"display\":\"Billing\"", "\"rulePacks\":{", "\"toFix\":[");
         assertThat(html).contains("<h2>Connections</h2>", "<div class=servers>", "<h2>Trace across services</h2>");
+        // #393: the gaps: a view, a count in the header, the command that reports one
+        assertThat(html).contains("<a href='#gaps' data-view='gaps' role=tab>Gaps</a>",
+                "<a class=stat href='#gaps' title='What logast could not discover'><b class=mid>1</b><span>gap</span></a>",
+                "<article class='card gap' tabindex=0 data-name='shipping'",
+                "<li>spring.kafka.bootstrap-servers has no value in the configuration</li>",
+                "<pre class=cmd>logast gap . kafka:shipping --issue</pre>", "\"gaps\":[{\"id\":\"kafka:shipping\"");
     }
 }

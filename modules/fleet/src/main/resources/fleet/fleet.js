@@ -17,7 +17,7 @@
   function safe(url) { return /^https?:\/\//i.test(url) || url.indexOf(':') < 0; }
 
   // ------------------------------------------------------------ views
-  var views = ['fleet', 'map', 'state', 'packs', 'trace'];
+  var views = ['fleet', 'map', 'state', 'packs', 'trace', 'gaps'];
   function show(view) {
     if (views.indexOf(view) < 0) view = 'fleet';
     each('.view', null, function (v) { v.classList.toggle('on', v.dataset.view === view); });
@@ -193,6 +193,17 @@
       c.lines.forEach(function (x) { el(ul, 'li', x); });
     });
 
+    if (s.gaps && s.gaps.length) {   // #393
+      el(body, 'h4', 'Gaps (' + s.gaps.length + ')');
+      s.gaps.forEach(function (g) {
+        var it = el(body, 'div', null, 'item');
+        el(it, 'b', g.summary);
+        var ul = el(it, 'ul', null, 'lines');
+        g.evidence.forEach(function (x) { el(ul, 'li', x.replace(/^why: /, '')); });
+        el(it, 'pre', 'logast gap . ' + g.id + ' --issue');
+      });
+    }
+
     var packs = Object.keys(s.packScore || {}).sort(function (a, b) { return s.packScore[a] - s.packScore[b]; });
     el(body, 'h4', 'By pack');
     var rules = Object.keys(s.rules).sort(function (a, b) { return s.rules[b] - s.rules[a]; });
@@ -275,7 +286,7 @@
     if (e.target.closest('a')) return;
     var cell = e.target.closest('td.cell[data-pack]');
     if (cell) { openService(cell.dataset.name, cell.dataset.pack); return; }
-    var card = e.target.closest('.card.svc, tr.svc');
+    var card = e.target.closest('.card.svc, .card.gap, tr.svc');
     if (card) { openService(card.dataset.name); return; }
     var srv = e.target.closest('.card.srv');
     if (srv) openServer(srv.dataset.server);

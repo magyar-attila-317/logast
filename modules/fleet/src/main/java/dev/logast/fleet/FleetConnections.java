@@ -69,8 +69,20 @@ public final class FleetConnections {
             note(notes, "service:" + member, n != null ? n : kb.knowledge().serviceNote(repo));
         }
         all.forEach(u -> note(notes, u.id(), kb.knowledge().serverNote(u.server())));
+        // #393: what logast could not discover about the members, for the report's Gaps view
+        List<FleetGraph.Gap> gaps = new ArrayList<>();
+        try {
+            for (dev.logast.kb.Gaps.Gap g : dev.logast.kb.Gaps.of(kb)) {
+                String member = members.containsKey(g.repo()) ? g.repo() : builds.getOrDefault(g.service(), g.service());
+                if (members.containsKey(member)) {
+                    gaps.add(new FleetGraph.Gap(g.id(), g.kind(), member, g.summary(), g.evidence()));
+                }
+            }
+        } catch (RuntimeException e) {
+            // facts the gap search cannot read: the report without gaps
+        }
         if (uses.isEmpty()) {
-            return new FleetGraph.Connections(Map.of(), Map.of(), notes);
+            return new FleetGraph.Connections(Map.of(), Map.of(), notes, gaps);
         }
         Map<String, Set<String>> reads = new TreeMap<>();
         Map<String, Set<String>> writes = new TreeMap<>();
@@ -121,7 +133,7 @@ public final class FleetConnections {
         });
         Map<String, List<String>> servers = new TreeMap<>();
         serverInfo.forEach((k, v) -> servers.put(k, List.copyOf(v)));
-        return new FleetGraph.Connections(byEnv, servers, notes);
+        return new FleetGraph.Connections(byEnv, servers, notes, gaps);
     }
 
     private static void note(Map<String, FleetGraph.Note> notes, String id, Knowledge.Note n) {

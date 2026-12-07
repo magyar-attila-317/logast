@@ -194,15 +194,26 @@ public final class FleetGraph {
      * #370: the connections to servers per environment (prod first; one entry with key "" when no deployment names
      * an environment), and each server's tooltip.
      */
-    public record Connections(Map<String, List<Connection>> byEnv, Map<String, List<String>> servers, Map<String, Note> notes) {
-        public static final Connections NONE = new Connections(Map.of(), Map.of(), Map.of());
+    public record Connections(Map<String, List<Connection>> byEnv, Map<String, List<String>> servers, Map<String, Note> notes,
+                              List<Gap> gaps) {
+        public static final Connections NONE = new Connections(Map.of(), Map.of(), Map.of(), List.of());
 
         public Connections(Map<String, List<Connection>> byEnv, Map<String, List<String>> servers) {
-            this(byEnv, servers, Map.of());
+            this(byEnv, servers, Map.of(), List.of());
+        }
+
+        public Connections(Map<String, List<Connection>> byEnv, Map<String, List<String>> servers, Map<String, Note> notes) {
+            this(byEnv, servers, notes, List.of());
         }
 
         public Connections {
             notes = notes == null ? Map.of() : Map.copyOf(notes);
+            gaps = gaps == null ? List.of() : List.copyOf(gaps);
+        }
+
+        /** #393: the same, with what logast could not discover. */
+        public Connections withGaps(List<Gap> g) {
+            return new Connections(byEnv, servers, notes, g);
         }
 
         /** #388: the note on a member ({@code service:<name>}) or a server (its id), or null. */
@@ -277,6 +288,16 @@ public final class FleetGraph {
         }
         out.append(SCRIPT);
         return out.toString();
+    }
+
+    /**
+     * #393: what logast could not discover about a member, as {@code logast gap} lists it: its id ({@code database:svc}),
+     * kind, the member it belongs to, what is missing, and the facts that show it (with why, #390).
+     */
+    public record Gap(String id, String kind, String member, String summary, List<String> evidence) {
+        public Gap {
+            evidence = evidence == null ? List.of() : List.copyOf(evidence);
+        }
     }
 
     /** #388: what knowledge.yml says of a service or a server. */

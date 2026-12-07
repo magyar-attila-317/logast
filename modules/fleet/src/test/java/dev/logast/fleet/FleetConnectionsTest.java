@@ -112,4 +112,20 @@ class FleetConnectionsTest {
                 .doesNotContain("  k1:");
         assertThat(FleetGraph.svg(List.of("finance"), FleetLinks.of(List.of(finance)), c)).contains("<b>Shared Kafka</b> <span class=ext>external</span>");
     }
+
+    /** #393: what logast could not discover about a member reaches the report: a service with tables and no database. */
+    @Test
+    void theGapsOfTheMembersReachTheReport() throws IOException {
+        Path kb = Files.createDirectories(tmp.resolve("kb/ledger"));
+        Files.writeString(kb.resolve("repo.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"ledger"}}
+                {"node":{"id":"service:ledger","kind":"service","attrs":{},"evidence":{"file":"build.gradle"}}}
+                {"edge":{"from":"endpoint:ledger:GET /l","kind":"writes","to":"table:public.entry","provenance":"extracted","evidence":{"file":"L.java","line":3}}}
+                """);
+        FleetReport.Service ledger = new FleetReport.Service("ledger", null, 1, 1, Map.of(), Map.of(), Map.of(), 100, List.of(), List.of(), null,
+                new ServiceSurface(List.of(), List.of(), List.of(), null));
+        FleetGraph.Connections c = FleetConnections.of(tmp, List.of(ledger));
+        assertThat(c.gaps()).extracting(g -> g.id() + " " + g.member()).containsExactly("database:ledger ledger");
+        assertThat(c.gaps().getFirst().evidence()).contains("tables: public.entry");
+    }
 }

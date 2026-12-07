@@ -5,6 +5,9 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+- Fleet report (#393): a Gaps view lists what logast could not discover about the members (tables but no database,
+  topics but no broker) with why, and the command that reports each; the header counts them, a service's panel shows its own.
+
 - Connections (#386): a Node service's TypeORM connection (`new DataSource`, `TypeOrmModule.forRoot`/`forRootAsync`)
   names its database, from env vars or config keys resolved per deployment; `postgres://`-style URLs name servers too.
 
