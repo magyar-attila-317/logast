@@ -5,25 +5,21 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+## 0.10.0
+
 - Fleet report (#396): the State view starts with a table by team, from the `owner` of each service in
   `knowledge.yml`: services, high findings, trace breaks and lowest score per team.
-
 - Fleet report (#395): a service's and a server's panel say what is affected if it is down, step by step (callers,
   consumers of what it publishes; a server's users first), with a button that lights them up on the map.
-
 - Fleet report (#394): a Changes view against the last earlier day: services, links between services, trace breaks,
   the servers each member connects to (now kept in the daily history file) and scores that moved.
-
 - Fleet report (#393): a Gaps view lists what logast could not discover about the members (tables but no database,
   topics but no broker) with why, and the command that reports each; the header counts them, a service's panel shows its own.
-
 - Connections (#386): a Node service's TypeORM connection (`new DataSource`, `TypeOrmModule.forRoot`/`forRootAsync`)
   names its database, from env vars or config keys resolved per deployment; `postgres://`-style URLs name servers too.
-
 - Deployments (#392): Docker Compose files are read as deployments, one environment per file (`compose.prod.yaml` →
   prod), with their env vars, images and build context; a Compose service is linked to the service built from its
   build context. A deployment linked to one service of a repo no longer counts for the repo's other services.
-
 - Connections (#391): a datasource the code builds itself names its server: the URL handed to `HikariConfig.setJdbcUrl`
   (or `HikariDataSource`) or `DataSourceBuilder.url` is followed to its configuration key.
 
