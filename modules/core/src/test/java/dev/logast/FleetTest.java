@@ -26,7 +26,7 @@ class FleetTest {
         Thread.sleep(5);
         Path html = FleetReport.write(out, List.of(s));
         String page = Files.readString(html);
-        assertThat(page).contains("<title>Logging Fleet Report</title>", "sample-app", "±0", "SWALLOWED_EXCEPTION");
+        assertThat(page).contains("<title>Fleet report</title>", "sample-app", "±0", "SWALLOWED_EXCEPTION");
         try (var files = Files.list(out)) {
             assertThat(files.filter(p -> p.getFileName().toString().startsWith("fleet-"))).hasSize(2);
         }

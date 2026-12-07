@@ -172,13 +172,25 @@ service that breaks it), high findings (`logast apply .`, lowest score first). T
 
 **The report page** `<fleet>/report/fleet.html` is rewritten by every `logast fleet <name>` and by every member's scan or
 apply (#141), so it is never older than the newest snapshot (`--out <dir>` writes it elsewhere; `--html` is still
-accepted). Its history keeps one `fleet-<date>.json` per day; the trend compares with the last earlier day. On the page:
-rule ids come with their plain label, and hovering one shows what it finds and how it is fixed (from the rule tables of
-the pack pages, #142); long tables scroll inside their box with the header kept in view (#143); clicking a service (its row,
-or its box in the diagram) opens a drawer with its breakdown: pack scores, every rule with its fix, its calls and callers
-with where the trace breaks, its own settings, meters and the command to fix it (#144).
+accepted). Its history keeps one `fleet-<date>.json` per day; the trend compares with the last earlier day. The page
+leads with what the fleet is, then its state (#389), in views chosen at the top (kept in the URL: `fleet.html#state`):
 
-The report page starts the trace section with a diagram of the links (#140): a box per service, callers left of their
+| view | what it shows |
+|---|---|
+| **Fleet** | a card per service: the name, owner, description and links people gave it in `kb/knowledge.yml` (#388), what it builds with (Java, Spring Boot, Gradle or Maven, Kotlin), how many services it calls and is called by, the kinds of server it uses; a card per server: its name (or host), kind, external or not, and the services that use it |
+| **Map** | the diagram of calls between services, with the servers on their boxes (below) |
+| **State** | the next steps; one row per service, lowest score first: score and trend, the state in a word (at the standard, close, *n* high to fix first), and what is left to fix in words: the trace breaks it owns, then its findings by rule |
+| **Packs** | the score of each pack in each service (a cell opens the service at that pack); the rules across the fleet; meters across services |
+| **Trace** | the calls that reach another service and the side that drops the trace; calls to another host; one outcome under several metric names |
+
+The search above the views (`/` focuses it) filters every view by service, server, owner and description, and lights up
+the matching boxes in the diagram. Clicking a service (its card, row or box) opens its panel: notes and links, build
+stack, state and what to fix, its calls, callers and servers by name, its findings per pack with each rule's fix, own
+settings, meters and the command to fix it. A server's panel shows its notes and, per environment, the services that use
+it and what goes over each connection. Rule ids come with their plain label, and hovering one shows what it finds and
+how it is fixed (#142).
+
+The Map view's diagram shows the links (#140): a box per service, callers left of their
 callees, one arrow per caller → callee pair. The line shows how sure the match is (solid: confirmed by the host, or a
 message; dashed: path only; dotted: ambiguous, one arrow per candidate), red when the trace breaks on at least one of
 the pair's calls. Hovering an arrow lists its calls and how many break; clicking a service shows only its links. Calls to
@@ -479,7 +491,7 @@ connects an MCP client to all of it ([mcp.md](mcp.md)).
 | `<member>/*.jsonl` | each member's facts, one file per root | `--kb` (replaced every run) |
 | `<member>/repo-meta.jsonl` | #356: the `repo:<member>` node: `url`, `branch`, `tags`, `title`, `description` (repos.yaml), `readme` (the README's first paragraph), `githubDescription`, `topics`, `archived` (GitHub, when `GH_TOKEN`, `GITHUB_TOKEN` or `LOGAST_REPOS_TOKEN` is set and the repo is on github.com) | `--kb` (every run; rewritten only when it changed) |
 | `mapped/*.jsonl` | what the mappings make of them | `--kb` |
-| `knowledge.yml` | glossary, abbreviations, other names of services, decisions | you (`fleet init` writes a commented one) |
+| `knowledge.yml` | glossary, abbreviations, other names of services, notes on services and servers (#388), decisions | you (`fleet init` writes a commented one; every run with a knowledge base adds the servers not named there yet, to fill in) |
 | `mappings/*.yaml` | company-specific facts (a scheduler's job rows as jobs, …) | you |
 | `knowledge.proposed.yml`, `knowledge.decisions.yml` | the LLM's proposals, the review page's decisions | `logast mcp`, `logast mcp review` |
 

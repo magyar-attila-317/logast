@@ -194,8 +194,21 @@ public final class FleetGraph {
      * #370: the connections to servers per environment (prod first; one entry with key "" when no deployment names
      * an environment), and each server's tooltip.
      */
-    public record Connections(Map<String, List<Connection>> byEnv, Map<String, List<String>> servers) {
-        public static final Connections NONE = new Connections(Map.of(), Map.of());
+    public record Connections(Map<String, List<Connection>> byEnv, Map<String, List<String>> servers, Map<String, Note> notes) {
+        public static final Connections NONE = new Connections(Map.of(), Map.of(), Map.of());
+
+        public Connections(Map<String, List<Connection>> byEnv, Map<String, List<String>> servers) {
+            this(byEnv, servers, Map.of());
+        }
+
+        public Connections {
+            notes = notes == null ? Map.of() : Map.copyOf(notes);
+        }
+
+        /** #388: the note on a member ({@code service:<name>}) or a server (its id), or null. */
+        public Note note(String id) {
+            return notes.get(id);
+        }
 
         boolean isEmpty() {
             return byEnv.values().stream().allMatch(List::isEmpty);
@@ -242,15 +255,16 @@ public final class FleetGraph {
                 Map<String, String> labels = new TreeMap<>();
                 for (Connection c : connections.byEnv().get(env)) {
                     tags.computeIfAbsent(c.service(), k -> new TreeMap<>())
-                            .computeIfAbsent(c.server(), k -> new Tag(c.server(), c.kind(), c.label(), new ArrayList<>()))
+                            .computeIfAbsent(c.server(), k -> new Tag(c.server(), c.kind(), named(connections, c), new ArrayList<>()))
                             .lines().addAll(c.lines());
                     members.computeIfAbsent(c.server(), k -> new TreeSet<>()).add(c.service());
-                    labels.put(c.server(), c.label());
+                    FleetGraph.Note note = connections.note(c.server());   // #388: the name people gave it
+                    labels.put(c.server(), note != null && note.name() != null ? note.name() : c.label());
                     linked.add(c.service());
                 }
                 out.append("<div class=env-view data-env='").append(esc(env)).append("'").append(i == 0 ? "" : " hidden").append(">\n")
                         .append(trace.isEmpty() && tags.isEmpty() ? "<p class=muted>Nothing to draw in this environment.</p>" : graph(trace, tags, "-" + i))
-                        .append(serverList(labels, members, connections.servers()))
+                        .append(serverList(labels, members, connections.servers(), connections))
                         .append("</div>\n");
             }
         }
@@ -263,6 +277,13 @@ public final class FleetGraph {
         }
         out.append(SCRIPT);
         return out.toString();
+    }
+
+    /** #388: what knowledge.yml says of a service or a server. */
+    public record Note(String name, String owner, String description, boolean external, Map<String, String> links) {
+        public Note {
+            links = links == null ? Map.of() : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(links));
+        }
     }
 
     /** #370: a server a service connects to, as a tag on its box: what the tag's tooltip says comes from {@code lines}. */
@@ -374,7 +395,14 @@ public final class FleetGraph {
     }
 
     /** #370: the servers of one environment beside the diagram: each with its address and the services that use it. */
-    private static String serverList(Map<String, String> labels, Map<String, Set<String>> members, Map<String, List<String>> info) {
+    /** #388: a server's label, with the name knowledge.yml gives it in front. */
+    private static String named(Connections connections, Connection c) {
+        Note note = connections.note(c.server());
+        return note != null && note.name() != null ? note.name() + " (" + c.label() + ")" : c.label();
+    }
+
+    private static String serverList(Map<String, String> labels, Map<String, Set<String>> members, Map<String, List<String>> info,
+                                     Connections connections) {
         if (labels.isEmpty()) {
             return "";
         }
@@ -387,7 +415,9 @@ public final class FleetGraph {
             String address = lines.size() > 1 ? lines.get(1) : "";
             Set<String> users = members.get(server);
             out.append("<li data-servers='").append(esc(server)).append("' title='").append(esc(String.join("\n", lines)))
-                    .append("'><b>").append(esc(labels.get(server))).append("</b> <span class=muted>").append(users.size())
+                    .append("'><b>").append(esc(labels.get(server))).append("</b>")
+                    .append(connections.note(server) != null && connections.note(server).external() ? " <span class=ext>external</span>" : "")
+                    .append(" <span class=muted>").append(users.size())
                     .append(users.size() == 1 ? " service" : " services").append("</span><div class=muted>").append(esc(address))
                     .append("</div><div class=users>").append(esc(String.join(", ", users))).append("</div></li>");
         }
@@ -456,6 +486,7 @@ public final class FleetGraph {
                 li.addEventListener('click', function () {
                   var svg = li.closest('.env-view').querySelector('svg.graph');
                   if (svg) lightServers(svg, ids(li), 'servers:' + li.dataset.servers);
+                  if (window.openServer) openServer(li.dataset.servers);
                 });
               });
               each('.hidden-boxes .show-all', null, function (b) { b.addEventListener('click', function () { hidden = {}; applyHidden(); }); });

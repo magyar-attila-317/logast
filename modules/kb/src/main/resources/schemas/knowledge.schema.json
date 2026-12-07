@@ -62,12 +62,88 @@
     },
     "services": {
       "type": "object",
-      "description": "Service → the other names it goes by (repo names, hostnames)",
+      "description": "Service → the other names it goes by (repo names, hostnames), or an entry with its other names and what people know of it (#388)",
       "additionalProperties": {
-        "type": "array",
-        "description": "Its other names",
-        "items": {
-          "type": "string"
+        "oneOf": [
+          {
+            "type": "array",
+            "description": "Its other names",
+            "items": {
+              "type": "string"
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "aliases": {
+                "type": "array",
+                "description": "Its other names",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "name": {
+                "type": "string",
+                "description": "A readable name, shown instead of the id"
+              },
+              "owner": {
+                "type": "string",
+                "description": "The team or person that owns it"
+              },
+              "description": {
+                "type": "string",
+                "description": "What it does, in a sentence or two"
+              },
+              "external": {
+                "type": "boolean",
+                "description": "Run by another team or a vendor, outside this fleet"
+              },
+              "links": {
+                "type": "object",
+                "description": "Label → URL: business, design, runbook, console pages",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "servers": {
+      "type": "object",
+      "description": "#388: a server by its host (or host:port), matched against the address of the databases, Kafka clusters and SFTP servers the services connect to",
+      "additionalProperties": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "A readable name, shown instead of the id"
+          },
+          "owner": {
+            "type": "string",
+            "description": "The team or person that owns it"
+          },
+          "description": {
+            "type": "string",
+            "description": "What it does, in a sentence or two"
+          },
+          "external": {
+            "type": "boolean",
+            "description": "Run by another team or a vendor, outside this fleet"
+          },
+          "links": {
+            "type": "object",
+            "description": "Label → URL: business, design, runbook, console pages",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
         }
       }
     },

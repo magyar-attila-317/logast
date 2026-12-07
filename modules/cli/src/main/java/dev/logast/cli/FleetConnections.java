@@ -5,7 +5,9 @@ import dev.logast.facts.Node;
 import dev.logast.fleet.FleetGraph;
 import dev.logast.fleet.FleetReport;
 import dev.logast.fleet.ServiceSurface;
+import dev.logast.kb.Knowledge;
 import dev.logast.kb.KnowledgeBase;
+import dev.logast.kb.KnowledgeSeed;
 import dev.logast.kb.Servers;
 
 import java.nio.file.Files;
@@ -54,9 +56,21 @@ final class FleetConnections {
                 }
             }
         }
-        List<Servers.Use> uses = kb.servers().stream().filter(u -> members.containsKey(node(u, members, builds))).toList();
+        List<Servers.Use> all = kb.servers();
+        List<Servers.Use> uses = all.stream().filter(u -> members.containsKey(node(u, members, builds))).toList();
+        List<String> seeded = KnowledgeSeed.servers(kbDir.resolve("knowledge.yml"), all, kb.knowledge());   // #388
+        if (!seeded.isEmpty()) {
+            System.out.println("kb/knowledge.yml: " + seeded.size() + " server(s) added to name: " + String.join(", ", seeded));
+        }
+        Map<String, FleetGraph.Note> notes = new TreeMap<>();
+        for (String member : members.keySet()) {
+            String repo = member.contains("/") ? member.substring(0, member.indexOf('/')) : member;
+            Knowledge.Note n = kb.knowledge().serviceNote(member);
+            note(notes, "service:" + member, n != null ? n : kb.knowledge().serviceNote(repo));
+        }
+        all.forEach(u -> note(notes, u.id(), kb.knowledge().serverNote(u.server())));
         if (uses.isEmpty()) {
-            return FleetGraph.Connections.NONE;
+            return new FleetGraph.Connections(Map.of(), Map.of(), notes);
         }
         Map<String, Set<String>> reads = new TreeMap<>();
         Map<String, Set<String>> writes = new TreeMap<>();
@@ -107,7 +121,13 @@ final class FleetConnections {
         });
         Map<String, List<String>> servers = new TreeMap<>();
         serverInfo.forEach((k, v) -> servers.put(k, List.copyOf(v)));
-        return new FleetGraph.Connections(byEnv, servers);
+        return new FleetGraph.Connections(byEnv, servers, notes);
+    }
+
+    private static void note(Map<String, FleetGraph.Note> notes, String id, Knowledge.Note n) {
+        if (n != null) {
+            notes.put(id, new FleetGraph.Note(n.name(), n.owner(), n.description(), n.external(), n.links()));
+        }
     }
 
     /** The member a use belongs to: its repo's name, else (#385) its build's row, else its service's. */

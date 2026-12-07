@@ -587,6 +587,9 @@ public final class KnowledgeBase {
         if (ns.isEmpty()) {
             sb.append("  (no node fact: only edges name it)\n");
         }
+        if (id.startsWith("service:")) {
+            appendNote(sb, knowledge.serviceNote(name));   // #388
+        }
         Knowledge.Summary summary = knowledge.summaries().get(id);   // #168
         if (summary != null) {
             sb.append("  summary").append(summary.proposed() ? " (proposed by " + summary.by() + ", not approved yet)" : "").append(": ")
@@ -610,6 +613,26 @@ public final class KnowledgeBase {
         appendEdges(sb, "out", o, true, limit);
         appendEdges(sb, "in", i, false, limit);
         return sb.toString();
+    }
+
+    /** #388: what knowledge.yml says of a service or a server, a line per part. */
+    static void appendNote(StringBuilder sb, Knowledge.Note note) {
+        if (note == null) {
+            return;
+        }
+        if (note.name() != null) {
+            sb.append("  name: ").append(note.name()).append('\n');
+        }
+        if (note.owner() != null) {
+            sb.append("  owner: ").append(note.owner()).append('\n');
+        }
+        if (note.description() != null) {
+            sb.append("  description: ").append(note.description()).append('\n');
+        }
+        if (note.external()) {
+            sb.append("  external: run outside this fleet\n");
+        }
+        note.links().forEach((label, url) -> sb.append("  link ").append(label).append(": ").append(url).append('\n'));
     }
 
     /** The edges of a node: out (what it does), in (what points at it) or both, optionally of some kinds. */

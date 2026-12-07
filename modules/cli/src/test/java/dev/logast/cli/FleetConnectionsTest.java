@@ -84,4 +84,32 @@ class FleetConnectionsTest {
         assertThat(FleetGraph.svg(List.of("finance"), FleetLinks.of(List.of(finance)), FleetGraph.Connections.NONE))
                 .as("no servers, no links").contains("nothing to draw");
     }
+
+    /** #388: the notes of knowledge.yml reach the report; the servers not named there yet are put in to name. */
+    @Test
+    void notesReachTheReportAndNewServersAreAddedToName() throws IOException {
+        Path kb = Files.createDirectories(tmp.resolve("kb/finance"));
+        Files.writeString(kb.resolve("repo.jsonl"), """
+                {"header":{"schema":"kb-facts/0","extractor":"java","repo":"finance"}}
+                {"node":{"id":"service:finance","kind":"service","attrs":{"serverConfig":{"spring.datasource.url":{"base":"jdbc:postgresql://pg-main:5432/finance"},"spring.kafka.bootstrap-servers":{"base":"k1:9093,k2:9093"}}},"evidence":{"file":"build.gradle"}}}
+                """);
+        Files.writeString(tmp.resolve("kb/knowledge.yml"), """
+                services:
+                  finance: {name: Finance, owner: team-money, links: {design: https://wiki.example.com/finance}}
+                servers:
+                  k2: {name: Shared Kafka, external: true}
+                """);
+        FleetReport.Service finance = new FleetReport.Service("finance", null, 1, 1, Map.of(), Map.of(), Map.of(), 100, List.of(), List.of(), null,
+                new ServiceSurface(List.of(), List.of(), List.of(), null));
+
+        FleetGraph.Connections c = FleetConnections.of(tmp, List.of(finance));
+        assertThat(c.note("service:finance").name()).isEqualTo("Finance");
+        assertThat(c.note("service:finance").links()).containsEntry("design", "https://wiki.example.com/finance");
+        assertThat(c.note("kafka:k1:9093,k2:9093").name()).isEqualTo("Shared Kafka");
+        assertThat(c.note("postgres:pg-main:5432")).isNull();
+        assertThat(Files.readString(tmp.resolve("kb/knowledge.yml"))).as("the database to name; the cluster has a name already")
+                .contains("  pg-main:                         # postgres pg-main:5432, used by finance\n    # name:\n")
+                .doesNotContain("  k1:");
+        assertThat(FleetGraph.svg(List.of("finance"), FleetLinks.of(List.of(finance)), c)).contains("<b>Shared Kafka</b> <span class=ext>external</span>");
+    }
 }

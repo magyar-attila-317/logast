@@ -301,6 +301,20 @@ abbreviations:
   inv: invoice
 services:
   orders: [order-service, ord-svc]                # other names of a service: linked to workloads of those names
+  billing:                                        # or an entry with what people know of it (#388)
+    aliases: [billing-svc]
+    name: Billing
+    owner: team-payments
+    description: Bills orders at month end.
+    links:
+      design: https://wiki.example.com/billing-design
+      business: https://wiki.example.com/billing
+servers:                                          # by host (or host:port): any server whose address names it
+  kafka-1.example.net:
+    name: Shared Kafka
+    external: true                                # run by another team or a vendor
+    owner: platform team
+    links: {console: https://kafka-ui.example.net}
 decisions:
   - link: "service:billing -deployed-as-> deployment:billing-worker"
     env: prod                                     # optional: every environment when left out
@@ -309,7 +323,12 @@ decisions:
     evidence: deploy/charts/billing/templates/deployment.yaml   # what it was decided on (optional)
 ```
 
-- **`services`**: a workload named like another name of a service is linked to it (`identity:alias`, 0.9).
+- **`services`**: a workload named like another name of a service is linked to it (`identity:alias`, 0.9). An entry
+  may carry a `name`, `owner`, `description` and `links` (label → URL): `describe` of the service shows them, and so
+  does the fleet report (#388).
+- **`servers`**: names the databases, Kafka clusters and SFTP servers the services connect to, by host (any broker of a
+  cluster) or `host:port`. `logast fleet … --kb` adds every server not named yet, with a comment saying what it is and
+  who uses it and its fields commented out: uncomment and fill them in. Only lines are added; what you wrote stays.
 - **`decisions`**: a rejected link is dropped, an approved one is marked (`decision=approved by …`). When the link's
   evidence no longer starts with the `evidence` it was decided on, the decision is **stale**: the link stays inferred,
   marked, and `summary` lists it to decide again, rather than applying an old decision to new facts.

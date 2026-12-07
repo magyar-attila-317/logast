@@ -78,6 +78,14 @@ public final class FleetScaffold {
             #   ord: order
             # services:
             #   orders: [order-service]
+            #   billing:                    # or with what people know of it: shown in the report and the MCP
+            #     aliases: [billing-svc]
+            #     name: Billing
+            #     owner: team-payments
+            #     description: Bills orders at month end.
+            #     links: {design: https://wiki.example.com/billing}
+            # servers:                      # by host; logast fleet --kb adds the servers it finds, for you to name
+            #   kafka-1.example.net: {name: Shared Kafka, external: true}
             # decisions:
             #   - link: "service:billing -deployed-as-> deployment:billing-worker"
             #     decision: approve

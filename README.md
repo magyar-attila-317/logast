@@ -56,7 +56,7 @@ repos:
 
 ```bash
 logast fleet . --refresh --kb               # clone, scan read-only, export the knowledge base
-# then open report/fleet.html: scores, trace breaks, how the services connect
+# then open report/fleet.html: the services and servers, how they connect, what is left to fix
 logast mcp config --kb "$PWD/kb" --install claude-code   # your MCP client (cursor, vscode, opencode, …)
 git add . && git commit -m "my fleet" && git push        # to a GitHub repo: its workflow refreshes on push and weekday mornings
 ```
