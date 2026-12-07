@@ -15,7 +15,9 @@ on real services; the background is in issue #7.
 - Update the issue as you go (cause found, approach, results), reference it in the commit (`Fixes #n`), and close it with
   a comment saying what was done and which test covers it.
 - This repository is public: no company names, company code or internal identifiers in issues, commits, tests or
-  fixtures. Anonymised exports (`logast shape`) of real services stay local and never get committed.
+  fixtures. Anonymised exports (`logast shape`) of real services stay local and never get committed. The one
+  exception: a `logast gap … --issue` bundle the user reads and submits themselves (decided 2026-12-07); its slice
+  becomes a test fixture only with neutral names.
 - No links to chat or agent sessions (`claude.ai/…`, `Claude-Session:` trailers, other tools' share links) in commits,
   PRs or issues: those sessions hold the real code and screenshots this repository must not point to. Attribution
   is a plain `Co-Authored-By:` line.

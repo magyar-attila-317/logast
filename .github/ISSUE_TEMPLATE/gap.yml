@@ -1,0 +1,23 @@
+name: Discovery gap
+description: logast did not find something a service has (a database, a broker, a call); written by `logast gap … --issue`
+title: "gap: "
+labels: [gap]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        `logast gap <fleet> <id> --issue` fills this in: what logast expected and found, where it looked, its
+        self-check, and the slice of code, configuration and deployment env it needs, with every name replaced.
+        Read the bundle before you submit: this repository is public. Check the words `kept-words.txt` lists.
+  - type: textarea
+    id: note
+    attributes:
+      label: Anything to add
+      description: What the service really does, if the bundle does not say it (no company names).
+  - type: textarea
+    id: bundle
+    attributes:
+      label: Bundle
+      description: The anonymised bundle (report.md). If it was too long for the link, it is on your clipboard, or attach report.md.
+    validations:
+      required: true

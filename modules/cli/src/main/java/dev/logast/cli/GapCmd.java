@@ -65,6 +65,9 @@ final class GapCmd implements Callable<Integer> {
     String note;
     @Option(names = "--copy", description = "Also put the bundle on the clipboard")
     boolean copy;
+    @Option(names = "--issue", description = "Also open a new logast issue in the browser, filled in with the bundle (the "
+            + "repository is public: read it, then submit); a bundle too long for the link goes to the clipboard")
+    boolean issue;
     @Option(names = "--qr", description = "Also write the bundle as QR codes (qr-01.png …) to photograph; unpack reads the photos")
     boolean qr;
     @Option(names = "--qr-chars", defaultValue = "" + GapQr.PART_CHARS, description = "Characters per QR code (up to "
@@ -265,6 +268,15 @@ final class GapCmd implements Callable<Integer> {
         }
         if (copy) {
             System.out.println(copyToClipboard(bundle) ? "copied to the clipboard" : "no clipboard tool found (pbcopy, wl-copy, xclip, xsel, clip): copy the file");
+        }
+        if (issue) {
+            GapIssue.Link link = GapIssue.link("gap: " + kind + " of " + anonSvc, bundle);
+            if (!link.withBundle()) {
+                System.out.println("the bundle is too long for the link: " + (copyToClipboard(bundle)
+                        ? "it is on the clipboard: paste it into the Bundle field" : "attach " + dir.resolve("report.md") + " to the issue"));
+            }
+            System.out.println((GapIssue.open(link.url()) ? "opened a new issue in the browser" : "open this link")
+                    + " (nothing is posted until you submit; the repository is public: read the bundle first):\n" + link.url());
         }
         return 0;
     }

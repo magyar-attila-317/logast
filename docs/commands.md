@@ -18,7 +18,7 @@ examples. Output samples are illustrations; counts and ids differ per service an
 | `logast fleet tidy <name> [--follow-company] [--service <svc>]` | removes from each joined member's logast.yaml what the fleet's company.yaml already sets (join does the same for one service); own overrides are listed, `--follow-company` removes them too ([fleet.md](fleet.md#the-workflow)) |
 | `logast fleet add <name> <repo…> [--from <file>] [--scan] [--classpath-file <f>]` / `fleet remove <name> <repo\|service>…` | registers repos in a fleet without writing anything into them; their policy is the fleet's company.yaml (under the repo's own logast.yaml if it has one), their scans write to `<fleet>/services/<service>/` ([fleet.md](fleet.md#adding-repos-without-touching-them)) |
 | `logast fleet <name> [--refresh [--threads n]] [--kb [--kb-full] [--kb-threads n] [--flyway]] [--report-only] [--service <svc>] [--html] [--json] [--vocabulary]` | the fleet's overview from the snapshots: members added / joined, scores, open findings, trace breaks, one outcome under several metric names, vocabulary conflicts; `--service` prints one member's findings from its last scan (with `--refresh`/`--kb`: works on that member only); `--vocabulary` writes the fleet's worksheet and company.yaml; `--report-only` writes the page from the stored snapshots and knowledge base, nothing rescanned (also after an upgrade, which otherwise rescans every member) |
-| `logast gap <fleet\|root> [<id> \| --service <svc> --expect database\|kafka] [--at File.java:42] [--note …] [--copy]` / `logast gap unpack <file\|->` | what logast cannot discover: the contradictions in the facts, and an anonymised bundle of the code that matters to paste where logast is worked on ([below](#gap)) |
+| `logast gap <fleet\|root> [<id> \| --service <svc> --expect database\|kafka] [--at File.java:42] [--note …] [--copy] [--issue]` / `logast gap unpack <file\|->` | what logast cannot discover: the contradictions in the facts, and an anonymised bundle of the code that matters to paste where logast is worked on ([below](#gap)) |
 | `logast fleet <svc>…` | the earlier form: scans the given services and writes the report; calls whose trace stops between two services; one outcome counted under several metric names |
 | `logast fleet --vocabulary [--central <dir>] <svc>…` | per service, the keys in the code the vocabulary makes aliases (what apply would rename); with `--central`, as if every service extended `<dir>/company.yaml` |
 | `logast schemas [dir] [--check <file>…]` | the JSON schemas of every file you edit by hand, for the IDE ([configuration](configuration.md#in-the-ide-schemas-defaults-and-examples)); `--check` checks files against them |
@@ -505,18 +505,24 @@ company.yaml by name.
 
 When logast misses something on a real service (a database line, a Kafka broker, a link), `logast gap` turns it into
 a report that can leave the machine with the code: one block of text, names replaced, checked to still show the miss.
-Nothing is posted anywhere; you read the bundle and paste it (or copy the file) to whoever works on logast.
+logast never posts it: you read the bundle, then paste it (or copy the file) to whoever works on logast, or file it with
+`--issue`.
 
 ```bash
 logast gap payments-fleet                           # the contradictions in the fleet's knowledge base
 logast gap payments-fleet database:ledger           # report one: .cache/gap/database-ledger/report.md in the fleet
 logast gap payments-fleet --service ledger --expect database --at LedgerDb.java:42 --copy
+logast gap payments-fleet database:ledger --issue   # a new logast issue in the browser, filled in: read it, submit
 logast gap .                                        # one service, without its deployments
 logast gap unpack report.md --to /tmp/slice         # on the other side: rebuild the slice and check the gap shows
 logast gap payments-fleet database:ledger --qr      # also as QR codes (qr-01.png …) to photograph
 logast gap unpack IMG_0412.jpg IMG_0413.jpg         # on the other side: from the photos, in any order
 ```
 
+- **`--issue`** opens a new issue on logast's repository in the browser, its "Discovery gap" form filled in with the
+  bundle; nothing is posted until you submit. The repository is public: read the bundle and `kept-words.txt` first. A
+  bundle too long for a link (about 7,500 characters) goes to the clipboard to paste into the form, or attach
+  `report.md`.
 - **Contradictions** need no hint: a service that reads or writes tables but connects to no database server, one that
   publishes or consumes Kafka topics with no broker address known. Ids are `<kind>:<service>`. A server named in a
   secret is known to exist and is not a gap.
