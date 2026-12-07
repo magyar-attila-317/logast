@@ -205,6 +205,7 @@ itself runs on Java 21+ (25 recommended).
 | [fleet](docs/fleet.md) | many services: the overview, the report page, the fleet repo, the rollout |
 | [mcp](docs/mcp.md) | the knowledge base over MCP: setup, what it answers, code mode, `knowledge.yml` |
 | [facts](docs/facts.md) | what `logast export` reads from code and deployments, and the facts format |
+| [vision](docs/vision.md) | what logast is for, its boundaries, and the test new work has to pass |
 | [architecture](docs/architecture.md) | discover, derive, map: what logast reads, what it infers, what your mappings add |
 | [platform](docs/platform.md) | company policy, central vocabulary, publishing the support library |
 | [starter](docs/starter.md) | the runtime library and its properties |

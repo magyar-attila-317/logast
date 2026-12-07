@@ -3,6 +3,10 @@
 Rules of thumb for anyone (person or agent) changing this repo. They come from what went wrong while debugging logast
 on real services; the background is in issue #7.
 
+## Stay inside the product vision
+- [docs/vision.md](docs/vision.md) says what logast is and is not. Check new work against its test first; work that fails
+  it changes the vision on purpose (with the user), not quietly.
+
 ## Work goes through GitHub issues
 - Before starting, check the open issues (`gh issue list`) and whether the one you pick still applies to the current
   code. Mark issues you could not re-check with the `verify-first` label.
