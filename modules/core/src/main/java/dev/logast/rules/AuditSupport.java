@@ -101,7 +101,6 @@ abstract class AuditSupport {
                         + "pipeline can route audit lines apart (their own index, longer retention).");
     }
 
-
     Set<String> selfActor() {
         if (!state.selfActorKnown) {
             state.selfActorKnown = true;

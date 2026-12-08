@@ -210,9 +210,9 @@ public final class RetrySettingsRules {
         List<Site> out = new ArrayList<>();
         for (MethodInfo m : methods) {
             for (J.Annotation ann : m.decl().getLeadingAnnotations()) {
-                String fqn = ResilienceRules.annotationFqn(ann, m.file());
-                Family fam = (ResilienceRules.RESILIENCE_PKG + "Retryable").equals(fqn) ? Family.FRAMEWORK
-                        : (ResilienceRules.SPRING_RETRY_PKG + "Retryable").equals(fqn) ? Family.SPRING_RETRY : null;
+                String fqn = ResilienceSupport.annotationFqn(ann, m.file());
+                Family fam = (ResilienceSupport.RESILIENCE_PKG + "Retryable").equals(fqn) ? Family.FRAMEWORK
+                        : (ResilienceSupport.SPRING_RETRY_PKG + "Retryable").equals(fqn) ? Family.SPRING_RETRY : null;
                 if (fam != null) {
                     Site s = parse(m, ann, fam);
                     if (s != null) {
@@ -318,7 +318,7 @@ public final class RetrySettingsRules {
                 return Double.toString(Double.parseDouble(v.strip()));
             }
             if (k.duration()) {
-                Long ms = ResilienceRules.durationMillis(v, false);
+                Long ms = ResilienceSupport.durationMillis(v, false);
                 return ms == null ? v.strip() : String.valueOf(ms);
             }
             return String.valueOf(Long.parseLong(v.strip()));
@@ -675,7 +675,7 @@ public final class RetrySettingsRules {
             return;
         }
         ClassInfo app = ctx.a.index.classes().stream()
-                .filter(c -> c.decl().getLeadingAnnotations().stream().anyMatch(a -> Annotations.is(a, ResilienceRules.SPRING_BOOT_APPLICATION)))
+                .filter(c -> c.decl().getLeadingAnnotations().stream().anyMatch(a -> Annotations.is(a, ResilienceSupport.SPRING_BOOT_APPLICATION)))
                 .min(Comparator.comparing(c -> c.file().relPath())).orElse(null);
         List<Edit> setup = app == null ? List.of() : settingsClass(app);
         if (changed.isEmpty() && yml.isEmpty() && (setup == null || setup.isEmpty())) {
@@ -701,7 +701,7 @@ public final class RetrySettingsRules {
                 + "documented); the annotations read them through placeholders, so a changed value takes effect on restart. "
                 + String.join("; ", changes) + ". Mark usages that need settings of their own in " + WORK_FILE + ".");
         edits.forEach(b::edit);
-        needBackoff.forEach(f -> b.edits(JavaEdits.imports(f, ResilienceRules.SPRING_RETRY_PKG + "Backoff")));
+        needBackoff.forEach(f -> b.edits(JavaEdits.imports(f, ResilienceSupport.SPRING_RETRY_PKG + "Backoff")));
         setup.forEach(b::edit);
         if (!yml.isEmpty()) {
             ServiceYaml.merge(ctx, b, nested(yml));
@@ -816,7 +816,7 @@ public final class RetrySettingsRules {
         J.Annotation enable = app.decl().getLeadingAnnotations().stream().filter(a -> Annotations.is(a, ENABLE_PROPS)).findFirst().orElse(null);
         if (enable == null) {
             J.Annotation boot = app.decl().getLeadingAnnotations().stream()
-                    .filter(a -> Annotations.is(a, ResilienceRules.SPRING_BOOT_APPLICATION)).findFirst().orElseThrow();
+                    .filter(a -> Annotations.is(a, ResilienceSupport.SPRING_BOOT_APPLICATION)).findFirst().orElseThrow();
             int at = Pos.start(boot);
             out.addAll(JavaEdits.imports(f, ENABLE_PROPS));
             out.add(Edit.insert(f.relPath(), at, "@EnableConfigurationProperties(" + SETTINGS_CLASS + ".class)\n" + Text.indentAt(f.text(), at)));

@@ -1,8 +1,6 @@
 package dev.logast.rules;
 
 
-import java.util.*;
-
 /**
  * {@code audit} pack: actions that must leave an audit record, not just a log line.
  * <ul>

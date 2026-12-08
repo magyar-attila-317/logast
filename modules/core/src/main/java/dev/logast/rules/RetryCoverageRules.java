@@ -84,7 +84,7 @@ final class RetryCoverageRules {
         }
         // #109: the answers in retry.yaml: yes adds the retry, no stops the recommendation
         Map<String, String> answers = RetrySettingsRules.candidateMarks(ctx.a.project.root());
-        boolean retryable = ctx.a.project.probe().hasClass(ResilienceRules.RESILIENCE_PKG + "Retryable");
+        boolean retryable = ctx.a.project.probe().hasClass(ResilienceSupport.RESILIENCE_PKG + "Retryable");
         Set<String> placed = new HashSet<>();
         for (MethodInfo m : ctx.methods()) {
             if (m.decl().getBody() == null || body(m).http() != Http.IDEMPOTENT || retried(m)
@@ -148,7 +148,7 @@ final class RetryCoverageRules {
                             + "idempotent HTTP call is reached from " + from + via)
                     .suggestion("Answered yes in " + RetrySettingsRules.WORK_FILE + ". The next round enables @Retryable where "
                             + "needed and moves the values into application.yml.")
-                    .edits(JavaEdits.imports(t.file(), ResilienceRules.RESILIENCE_PKG + "Retryable"))
+                    .edits(JavaEdits.imports(t.file(), ResilienceSupport.RESILIENCE_PKG + "Retryable"))
                     .edit(dev.logast.orders.Edit.insert(t.file().relPath(), at,
                             added + "\n" + Text.indentAt(t.file().text(), at)));
             return;
@@ -270,8 +270,8 @@ final class RetryCoverageRules {
     private void bypassed(Set<String> entrypointKeys) {
         for (MethodInfo m : ctx.methods()) {
             boolean annotated = m.decl().getLeadingAnnotations().stream().anyMatch(a -> Annotations.is(a, RESILIENCE4J_RETRY)
-                    || Stream.of(ResilienceRules.RESILIENCE_PKG + "Retryable", ResilienceRules.SPRING_RETRY_PKG + "Retryable")
-                    .anyMatch(f -> f.equals(ResilienceRules.annotationFqn(a, m.file()))));
+                    || Stream.of(ResilienceSupport.RESILIENCE_PKG + "Retryable", ResilienceSupport.SPRING_RETRY_PKG + "Retryable")
+                    .anyMatch(f -> f.equals(ResilienceSupport.annotationFqn(a, m.file()))));
             if (!annotated || ctx.ignored(m.file(), m.line(), Rules.RETRY_BYPASSED)) {
                 continue;
             }
@@ -358,9 +358,9 @@ final class RetryCoverageRules {
 
     private static boolean annotatedRetry(MethodInfo m) {
         return Stream.concat(m.decl().getLeadingAnnotations().stream(), m.owner().decl().getLeadingAnnotations().stream())
-                .anyMatch(a -> Annotations.is(a, RESILIENCE4J_RETRY) || Stream.of(ResilienceRules.RESILIENCE_PKG + "Retryable",
-                                ResilienceRules.SPRING_RETRY_PKG + "Retryable", ResilienceRules.SPRING_RETRY_PKG + "CircuitBreaker")
-                        .anyMatch(f -> f.equals(ResilienceRules.annotationFqn(a, m.file()))));
+                .anyMatch(a -> Annotations.is(a, RESILIENCE4J_RETRY) || Stream.of(ResilienceSupport.RESILIENCE_PKG + "Retryable",
+                                ResilienceSupport.SPRING_RETRY_PKG + "Retryable", ResilienceSupport.SPRING_RETRY_PKG + "CircuitBreaker")
+                        .anyMatch(f -> f.equals(ResilienceSupport.annotationFqn(a, m.file()))));
     }
 
     private Body body(MethodInfo m) {

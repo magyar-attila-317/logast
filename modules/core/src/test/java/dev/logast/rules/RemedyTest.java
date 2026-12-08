@@ -2439,10 +2439,10 @@ class RemedyTest {
                         assertThat(e.text()).contains("jakarta.persistence.query.timeout: 300000")));
         gone(Rules.DB_NO_TIMEOUT, "spring.jpa.properties.jakarta.persistence.query.timeout", with(jpa, "src/main/resources/application.yml",
                 CONFIG + "  jpa:\n    properties:\n      \"[jakarta.persistence.query.timeout]\": 30000\n"));
-        assertThat(ResilienceRules.millis("5m")).isEqualTo(300_000L);
-        assertThat(ResilienceRules.millis("PT30S")).isEqualTo(30_000L);
-        assertThat(ResilienceRules.millis("45")).isEqualTo(45_000L);
-        assertThat(ResilienceRules.millis("500ms")).isEqualTo(500L);
+        assertThat(ResilienceSupport.millis("5m")).isEqualTo(300_000L);
+        assertThat(ResilienceSupport.millis("PT30S")).isEqualTo(30_000L);
+        assertThat(ResilienceSupport.millis("45")).isEqualTo(45_000L);
+        assertThat(ResilienceSupport.millis("500ms")).isEqualTo(500L);
     }
 
     // ---- TRACING_SAMPLING (#297) ------------------------------------------------------------------------------------
