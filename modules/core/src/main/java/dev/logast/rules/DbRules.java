@@ -104,7 +104,7 @@ final class DbRules {
         String verb = !write ? "read" : upsert ? "saved" : verbOf(sql, name);
         String subject = subject(m, sql, write);
 
-        J stmt = CoverageRules.enclosingStatement(m, call.mi());
+        J stmt = StateChangeRules.enclosingStatement(m, call.mi());
         if (stmt == null) {
             return;
         }

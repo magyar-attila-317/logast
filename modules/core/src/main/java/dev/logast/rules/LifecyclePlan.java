@@ -257,7 +257,7 @@ public final class LifecyclePlan {
 
     /** Lines by role: the first INFO statement is "started", the last (or the one before a final return) "completed". */
     static Set<String> roles(MethodInfo m) {
-        return CoverageRules.roles(m);
+        return CoverageSupport.roles(m);
     }
 
     /** An ObservedContext wrapper (existing, or planned in this scan) logs the outcome itself, unless it is quiet. */

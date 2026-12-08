@@ -122,7 +122,7 @@ final class CacheRules extends ResilienceSupport {
             for (String n : List.of("build.gradle.kts", "build.gradle", "pom.xml")) {
                 java.nio.file.Path f = dir.resolve(n);
                 if (java.nio.file.Files.exists(f)) {
-                    return n.equals("pom.xml") ? SetupRules.read(f) : BuildScripts.of(root, f).text();
+                    return n.equals("pom.xml") ? SetupSupport.read(f) : BuildScripts.of(root, f).text();
                 }
             }
         }

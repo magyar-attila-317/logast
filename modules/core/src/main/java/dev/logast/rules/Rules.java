@@ -572,7 +572,7 @@ public final class Rules {
             return null;
         }
         dev.logast.parse.SourceFileInfo f = g.method().file();
-        org.openrewrite.java.tree.J stmt = CoverageRules.enclosingStatement(g.method(), g.log().call());
+        org.openrewrite.java.tree.J stmt = StateChangeRules.enclosingStatement(g.method(), g.log().call());
         if (stmt == null) {
             return "Cannot place a line next to this log call automatically (not a plain statement).";
         }

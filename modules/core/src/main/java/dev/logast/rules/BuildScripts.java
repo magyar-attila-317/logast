@@ -41,7 +41,7 @@ final class BuildScripts {
         if (scripts.containsKey(script) || !Files.isRegularFile(script)) {
             return;   // applied twice, or a cycle: read once
         }
-        String text = SetupRules.read(script);
+        String text = SetupSupport.read(script);
         scripts.put(script, text);
         Matcher m = APPLY_FROM.matcher(text);
         while (m.find()) {
@@ -89,7 +89,7 @@ final class BuildScripts {
             String rel = root.relativize(e.getKey()).toString().replace('\\', '/');
             Edit edit = insert(rel, e.getValue(), e.getKey().toString().endsWith(".kts"), coordinates);
             if (edit != null) {
-                return new Insert(rel, SetupRules.lineOf(e.getValue(), edit.start()), edit);
+                return new Insert(rel, SetupSupport.lineOf(e.getValue(), edit.start()), edit);
             }
         }
         return null;

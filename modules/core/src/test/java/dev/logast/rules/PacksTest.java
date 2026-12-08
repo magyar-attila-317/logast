@@ -40,10 +40,10 @@ class PacksTest {
     @Test
     void mergeOverwritesAndDoesNotCopyComments() {
         String before = "server:\n  error:\n    include-message: always   # old comment\n";
-        String kept = SetupRules.mergeYaml(before, "logging:\n  level:\n    root: INFO\n");
+        String kept = YamlMerge.mergeYaml(before, "logging:\n  level:\n    root: INFO\n");
         assertThat(kept).contains("include-message: always   # old comment").contains("root: INFO\n")
                 .doesNotContain("root: INFO   # old comment");
-        String changed = SetupRules.mergeYaml(before, "server:\n  error:\n    include-message: never\n", true);
+        String changed = YamlMerge.mergeYaml(before, "server:\n  error:\n    include-message: never\n", true);
         assertThat(changed).contains("include-message: never").doesNotContain("always");
     }
 

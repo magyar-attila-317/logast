@@ -20,7 +20,7 @@ class ApplierScratchTest {
         Path d = Files.createDirectories(tmp.resolve(name).resolve("project/src"));
         Files.writeString(d.resolve("A.java"), "class A {}");
         if (pid != null) {
-            Files.writeString(tmp.resolve(name).resolve(Applier.PID_FILE), String.valueOf(pid));
+            Files.writeString(tmp.resolve(name).resolve(WorkCopy.PID_FILE), String.valueOf(pid));
         }
         return tmp.resolve(name);
     }
@@ -40,7 +40,7 @@ class ApplierScratchTest {
         Path freshWithoutPid = scratch("logast-apply-5", null);
         Path other = scratch("something-else", gone.pid());
 
-        assertThat(Applier.sweepStale(tmp, Duration.ofHours(6), null).removed()).isEqualTo(2);
+        assertThat(WorkCopy.sweepStale(tmp, Duration.ofHours(6), null).removed()).isEqualTo(2);
         assertThat(dead).as("its process is gone").doesNotExist();
         assertThat(oldWithoutPid).as("an earlier logast's leftover, older than 6 h").doesNotExist();
         assertThat(running).as("another live run").exists();
@@ -60,15 +60,15 @@ class ApplierScratchTest {
         Files.createDirectories(project);
 
         Path killed = scratch("logast-apply-1", gone.pid());
-        Files.writeString(killed.resolve(Applier.STEP_FILE), "step lines with 3900 MB of 4096 MB heap in use");
+        Files.writeString(killed.resolve(WorkCopy.STEP_FILE), "step lines with 3900 MB of 4096 MB heap in use");
         Path other = scratch("logast-apply-2", live);
-        Files.writeString(other.resolve(Applier.ROOT_FILE), tmp.resolve("work/other").toString());
-        Applier.Sweep s = Applier.sweepStale(tmp, Duration.ofHours(6), project);
+        Files.writeString(other.resolve(WorkCopy.ROOT_FILE), tmp.resolve("work/other").toString());
+        WorkCopy.Sweep s = WorkCopy.sweepStale(tmp, Duration.ofHours(6), project);
         assertThat(s.killed()).singleElement().asString().contains("pid " + gone.pid(), "step lines with 3900 MB", "--pack");
         assertThat(s.busyOwner()).as("a live run on another project").isNull();
 
         Path same = scratch("logast-apply-3", live);
-        Files.writeString(same.resolve(Applier.ROOT_FILE), project.toAbsolutePath().normalize().toString());
-        assertThat(Applier.sweepStale(tmp, Duration.ofHours(6), project).busyOwner()).isEqualTo(live);
+        Files.writeString(same.resolve(WorkCopy.ROOT_FILE), project.toAbsolutePath().normalize().toString());
+        assertThat(WorkCopy.sweepStale(tmp, Duration.ofHours(6), project).busyOwner()).isEqualTo(live);
     }
 }

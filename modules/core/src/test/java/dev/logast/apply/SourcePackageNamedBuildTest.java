@@ -25,7 +25,7 @@ class SourcePackageNamedBuildTest {
         ParsedProject p = new ProjectParser().parse(dir, Fixtures.classpath());
         assertThat(p.byRelPath()).containsKey("src/main/java/x/common/build/BuildIdentity.java");
 
-        Path work = Applier.copy(dir);
+        Path work = WorkCopy.copy(dir);
         try {
             assertThat(work.resolve("src/main/java/x/common/build/BuildIdentity.java")).as("copied into the scratch folder").exists();
             assertThat(work.resolve("build/classes")).as("the build output is still left out").doesNotExist();

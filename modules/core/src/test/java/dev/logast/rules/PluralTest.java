@@ -7,10 +7,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PluralTest {
     @Test
     void englishPlurals() {
-        assertThat(CoverageRules.plural("menu category")).isEqualTo("menu categories");
-        assertThat(CoverageRules.plural("kds ticket")).isEqualTo("kds tickets");
-        assertThat(CoverageRules.plural("tax box")).isEqualTo("tax boxes");
-        assertThat(CoverageRules.plural("payment day")).isEqualTo("payment days");
-        assertThat(CoverageRules.plural("items")).isEqualTo("items");
+        assertThat(StateChangeRules.plural("menu category")).isEqualTo("menu categories");
+        assertThat(StateChangeRules.plural("kds ticket")).isEqualTo("kds tickets");
+        assertThat(StateChangeRules.plural("tax box")).isEqualTo("tax boxes");
+        assertThat(StateChangeRules.plural("payment day")).isEqualTo("payment days");
+        assertThat(StateChangeRules.plural("items")).isEqualTo("items");
     }
 }

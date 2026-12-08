@@ -285,7 +285,7 @@ public final class RuleContext {
         }
         if (!a.supportStarterPresent && supportOrderId == null && noBuildFile && policy.support().vendor()
                 && enabled(Rules.SETUP_SUPPORT_STARTER)) {
-            SetupRules.vendorWithoutBuildFile(this);   // #123: the fix imports the classes: copy them in first
+            VendorRules.vendorWithoutBuildFile(this);   // #123: the fix imports the classes: copy them in first
         }
         if (!a.supportStarterPresent || supportUpdateOrderId != null) {
             b.dependsOn(supportUpdateOrderId != null ? supportUpdateOrderId : supportOrderId);

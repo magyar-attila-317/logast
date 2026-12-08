@@ -45,7 +45,7 @@ final class RolloutRules extends ResilienceSupport {
                 if (!java.nio.file.Files.exists(f)) {
                     continue;
                 }
-                String[] lines = SetupRules.read(f).split("\n", -1);
+                String[] lines = SetupSupport.read(f).split("\n", -1);
                 for (int i = 0; i < lines.length; i++) {
                     String l = lines[i].strip();
                     if (name.endsWith(".properties") ? l.startsWith(key + "=") || l.startsWith(key + " ") || l.startsWith(key + ":")

@@ -1,7 +1,7 @@
 package dev.logast.fleet;
 
 import dev.logast.JavaTarget;
-import dev.logast.rules.SetupRules;
+import dev.logast.rules.BootVersions;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -44,12 +44,12 @@ public final class BuildStack {
         } else if (mj.find()) {
             out.put("Java", mj.group(1));
         }
-        String boot = SetupRules.bootVersionFromBuild(build);
+        String boot = BootVersions.bootVersionFromBuild(build);
         if (boot == null) {
-            boot = SetupRules.bootVersionFromBuild(settings);
+            boot = BootVersions.bootVersionFromBuild(settings);
         }
         if (boot == null) {
-            boot = SetupRules.bootVersionFromCatalog(read(root.resolve("gradle/libs.versions.toml")));
+            boot = BootVersions.bootVersionFromCatalog(read(root.resolve("gradle/libs.versions.toml")));
         }
         Matcher mb = MAVEN_BOOT.matcher(pom);
         if (boot == null && mb.find()) {

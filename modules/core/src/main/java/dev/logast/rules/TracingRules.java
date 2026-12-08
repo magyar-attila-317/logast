@@ -103,7 +103,7 @@ final class TracingRules {
         for (Path dir : java.util.Optional.ofNullable(SpringProperties.appResources(ctx.a.project.root())).stream().toList()) {
             try (var files = Files.list(dir)) {
                 if (files.filter(p -> p.getFileName().toString().startsWith("application"))
-                        .anyMatch(p -> SetupRules.read(p).contains("probability"))) {
+                        .anyMatch(p -> SetupSupport.read(p).contains("probability"))) {
                     return;
                 }
             } catch (java.io.IOException e) {
@@ -596,7 +596,7 @@ final class TracingRules {
                 continue;
             }
             ownFile = true;
-            String text = SetupRules.read(xml);
+            String text = SetupSupport.read(xml);
             Map<String, String> props = new HashMap<>();
             for (var pm = XML_PROPERTY.matcher(text); pm.find(); ) {
                 props.put(pm.group(1), pm.group(2));
@@ -668,7 +668,7 @@ final class TracingRules {
         if (!boot4 && !boot3) {
             return;
         }
-        int bootMajor = SetupRules.springBootVersion(ctx)[0];
+        int bootMajor = BootVersions.springBootVersion(ctx)[0];
         boolean boot4Names = bootMajor >= 4 || bootMajor == 0 && boot4;
         String endpoint = boot4Names ? "management.opentelemetry.tracing.export.otlp.endpoint" : "management.otlp.tracing.endpoint";
         List<String> switches = boot4Names ? List.of("management.tracing.export.enabled", "management.tracing.export.otlp.enabled")
@@ -751,7 +751,7 @@ final class TracingRules {
                         }
                     })
                     .anyMatch(p -> {
-                        String text = SetupRules.read(p);
+                        String text = SetupSupport.read(p);
                         return !text.contains(Rules.TRACING_EXPORT_UNCONFIGURED) && names.stream().anyMatch(text::contains);
                     });
         } catch (java.io.IOException | java.io.UncheckedIOException e) {
@@ -906,7 +906,7 @@ final class TracingRules {
             b.edits(directCallers(m, client));
         }
         if (client.builderImport() != null) {
-            int bootMajor = SetupRules.springBootVersion(ctx)[0];
+            int bootMajor = BootVersions.springBootVersion(ctx)[0];
             b.edits(JavaEdits.imports(f, client == REST_TEMPLATE && bootMajor >= 1 && bootMajor <= 3
                     ? BOOT3_REST_TEMPLATE_BUILDER : client.builderImport()));
         }
@@ -957,7 +957,7 @@ final class TracingRules {
         String fqn = switch (client.kind()) {
             case "RestClient" -> "org.springframework.web.client.RestClient";
             case "WebClient" -> "org.springframework.web.reactive.function.client.WebClient";
-            default -> SetupRules.springBootVersion(ctx)[0] >= 1 && SetupRules.springBootVersion(ctx)[0] <= 3
+            default -> BootVersions.springBootVersion(ctx)[0] >= 1 && BootVersions.springBootVersion(ctx)[0] <= 3
                     ? BOOT3_REST_TEMPLATE_BUILDER : REST_TEMPLATE_BUILDER;
         };
         List<Edit> out = new ArrayList<>();
@@ -1190,7 +1190,7 @@ final class TracingRules {
             b.edit(Edit.insert(f.relPath(), Pos.end(args.getFirst()), ", new JobDataMap(" + trace + ")"));
             b.edits(JavaEdits.imports(f, ctx.support("TraceContextEnv"), "org.quartz.JobDataMap"));
         } else if (args.size() == 2 && args.get(1) instanceof J.Identifier data) {
-            J stmt = CoverageRules.enclosingStatement(m, mi);
+            J stmt = StateChangeRules.enclosingStatement(m, mi);
             if (stmt == null) {
                 b.suggestion("Put " + trace + " into the JobDataMap passed to triggerJob.");
                 return;

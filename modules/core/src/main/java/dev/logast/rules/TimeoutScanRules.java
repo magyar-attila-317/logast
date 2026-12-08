@@ -411,7 +411,7 @@ final class TimeoutScanRules extends ResilienceSupport {
     /** The service's Spring Boot {major, minor} (see {@link SetupRules#springBootVersion}), read once per scan. */
     private int[] bootVersion() {
         if (bootVersion == null) {
-            bootVersion = SetupRules.springBootVersion(ctx);
+            bootVersion = BootVersions.springBootVersion(ctx);
         }
         return bootVersion;
     }

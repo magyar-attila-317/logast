@@ -2,18 +2,12 @@ package dev.logast.apply;
 
 import dev.logast.orders.Edit;
 import dev.logast.orders.ScanResult;
-import dev.logast.orders.Slot;
 import dev.logast.orders.WorkOrder;
-import dev.logast.parse.ProjectParser;
-import dev.logast.rules.MessageTemplate;
 import dev.logast.rules.Rules;
-import dev.logast.rules.Text;
-import org.openrewrite.internal.InMemoryDiffEntry;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.*;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.util.*;
 import java.util.function.Function;
 
@@ -24,7 +18,6 @@ import java.util.function.Function;
  */
 public final class Applier {
     private static final int MAX_ROUNDS = 6;
-    private static final Set<String> SKIP = Set.of("build", "target", ".git", ".gradle", ".idea", "node_modules", "out");
 
     /** @param lenientFills texts for orders that no longer exist are skipped silently (the automatic .logast/decisions/messages.yaml) */
     public record Selection(boolean auto, Set<String> only, Map<String, Fill> fills, boolean lenientFills) {
@@ -182,7 +175,7 @@ public final class Applier {
     }
 
     public Result apply(Path root, Selection sel, boolean write) {
-        Sweep sweep = sweepStale(Path.of(System.getProperty("java.io.tmpdir")), STALE_WITHOUT_PID, root);
+        WorkCopy.Sweep sweep = WorkCopy.sweepStale(Path.of(System.getProperty("java.io.tmpdir")), WorkCopy.STALE_WITHOUT_PID, root);
         sweep.killed().forEach(progress);
         if (sweep.busyOwner() != null) {
             // #293: two runs on one project would write over each other's result
@@ -190,101 +183,22 @@ public final class Applier {
                     + "wait for it to finish, or stop it");
         }
         progress.accept("copying the project to a scratch folder");
-        Path work = copy(root);
+        Path work = WorkCopy.copy(root);
         Path scratch = work.getParent();
         // a run stopped by SIGTERM (an OOM killer, Ctrl-C) skips the finally below: the hook still removes the copy (#283)
-        Thread cleanup = new Thread(() -> deleteTree(scratch), "logast-scratch-cleanup");
+        Thread cleanup = new Thread(() -> WorkCopy.deleteTree(scratch), "logast-scratch-cleanup");
         Runtime.getRuntime().addShutdownHook(cleanup);
         try {
             Result r = run(root, work, sel, write);
             onFinish.accept(work);
             return r;
         } finally {
-            deleteTree(scratch);
+            WorkCopy.deleteTree(scratch);
             try {
                 Runtime.getRuntime().removeShutdownHook(cleanup);
             } catch (IllegalStateException shuttingDown) {
                 // already exiting: the hook runs and finds nothing left
             }
-        }
-    }
-
-    /** The scratch folder's owner, so a later run can tell a dead run's leftover from a live run's copy (#283). */
-    static final String PID_FILE = ".logast-pid";
-    /** The project the scratch folder is a copy of (#293: one run per project). */
-    static final String ROOT_FILE = ".logast-root";
-    /** The step running and the heap in use, rewritten as the run goes (#293: what a killed run was doing). */
-    static final String STEP_FILE = ".logast-step";
-
-    /**
-     * @param removed   scratch folders removed
-     * @param killed    one line per removed folder whose run was stopped mid-way: its step and heap
-     * @param busyOwner the pid of a live run working on the same project, or null
-     */
-    record Sweep(int removed, List<String> killed, Long busyOwner) {
-    }
-    /** A scratch folder without a pid file (logast 0.4 and earlier) counts as left over after this long. */
-    static final java.time.Duration STALE_WITHOUT_PID = java.time.Duration.ofHours(6);
-
-    /**
-     * Removes scratch folders earlier runs left in {@code tmp} (#283): killed with SIGKILL, the shutdown hook never ran.
-     * A folder goes when the process its pid file names is gone, or when it has no pid file and is older than
-     * {@code withoutPid}. A live run's folder, and anything unreadable, stays.
-     *
-     * @param root the project about to be applied (null: none), to find a live run on it
-     */
-    static Sweep sweepStale(Path tmp, java.time.Duration withoutPid, Path root) {
-        int removed = 0;
-        List<String> killed = new ArrayList<>();
-        Long busy = null;
-        String project = root == null ? null : root.toAbsolutePath().normalize().toString();
-        try (var dirs = Files.newDirectoryStream(tmp, "logast-apply-*")) {
-            for (Path d : dirs) {
-                if (!Files.isDirectory(d, LinkOption.NOFOLLOW_LINKS)) {
-                    continue;
-                }
-                boolean stale;
-                try {
-                    Path pid = d.resolve(PID_FILE);
-                    if (Files.exists(pid)) {
-                        long owner = Long.parseLong(Files.readString(pid).strip());
-                        stale = owner != ProcessHandle.current().pid() && ProcessHandle.of(owner).map(h -> !h.isAlive()).orElse(true);
-                        Path of = d.resolve(ROOT_FILE);
-                        if (!stale && owner != ProcessHandle.current().pid() && project != null && Files.exists(of)
-                                && Files.readString(of).strip().equals(project)) {
-                            busy = owner;
-                        }
-                        Path step = d.resolve(STEP_FILE);
-                        if (stale && Files.exists(step)) {
-                            killed.add("an earlier apply (pid " + owner + ") was stopped during " + Files.readString(step).strip()
-                                    + ": if the system ran out of memory, give logast more (LOGAST_OPTS=-Xmx4g) or run fewer packs (--pack)");
-                        }
-                    } else {
-                        stale = Files.getLastModifiedTime(d).toInstant().isBefore(java.time.Instant.now().minus(withoutPid));
-                    }
-                } catch (IOException | NumberFormatException e) {
-                    stale = false;
-                }
-                if (stale) {
-                    deleteTree(d);
-                    removed++;
-                }
-            }
-        } catch (IOException ignored) {
-            // no temp folder to sweep
-        }
-        return new Sweep(removed, killed, busy);
-    }
-
-    /** #293: the step now running and the heap in use, for the note a later run prints if this one gets killed. */
-    private static void recordStep(Path scratch, Rules.Step step) {
-        Runtime rt = Runtime.getRuntime();
-        long usedMb = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024);
-        try {
-            Files.writeString(scratch.resolve(STEP_FILE), "step " + step.name().toLowerCase(Locale.ROOT) + " with "
-                    + usedMb + " MB of " + rt.maxMemory() / (1024 * 1024) + " MB heap in use");
-        } catch (IOException ignored) {
-            // only a note
         }
     }
 
@@ -402,7 +316,7 @@ public final class Applier {
                 sel = new Selection(sel.auto(), sel.only(), FillsFile.match(sel.fills(), scan.orders()), sel.lenientFills());
             }
             ScanResult before = scan;
-            passEnds.add(treeHash(work));
+            passEnds.add(WorkCopy.treeHash(work));
             trace.add("scan: " + scan.orders().size() + " orders");
             for (int pass = 1; pass <= MAX_PASSES; pass++) {
                 if (!pass(pass)) {
@@ -414,7 +328,7 @@ public final class Applier {
             progress.accept("~comparing with the original (" + plural(applied.size(), "fix") + " in " + plural(round, "round") + ")");
             List<String> changed = new ArrayList<>();
             StringBuilder diff = new StringBuilder();
-            compare(root, work, changed, diff);
+            WorkCopy.compare(root, work, changed, diff);
             // #316: the changes that can change what the service does (the rest only changes its logging); before the
             // write-back, while root still holds the code as it was
             List<ChangeClassifier.Behavioural> found = new ChangeClassifier(null).classify(root, work, changed);
@@ -439,7 +353,7 @@ public final class Applier {
                 if (!heldBack.isEmpty()) {
                     changed.clear();
                     diff.setLength(0);
-                    compare(root, work, changed, diff);
+                    WorkCopy.compare(root, work, changed, diff);
                     found = found.stream().filter(b -> !heldBack.contains(b.file())).toList();
                 }
             }
@@ -451,7 +365,7 @@ public final class Applier {
                 violations.addAll(brokenTests(root, work, changed));
             }
             if (write) {
-                copyBack(root, work, changed);
+                WorkCopy.copyBack(root, work, changed);
             }
             return new Result(applied, rejected, indirect, changed, diff.toString(), round, before, scan, violations, stepDiffs, trace, fixed,
                     behavioural, List.copyOf(keptByHand), idsOutOfText.size(), List.copyOf(heldBack),
@@ -478,7 +392,7 @@ public final class Applier {
             if (appliedInPass.isEmpty() || until != null) {
                 return false;
             }
-            if (!passEnds.add(treeHash(work))) {
+            if (!passEnds.add(WorkCopy.treeHash(work))) {
                 selfCheck.add("pass " + pass + " ended where an earlier pass ended: its fixes undo each other " + new TreeSet<>(appliedInPass));
                 return false;
             }
@@ -490,7 +404,7 @@ public final class Applier {
 
         /** A step's rounds: apply what is selected, rescan, select what the rescan brought up, until nothing is left. */
         private void step(Rules.Step step, int pass, boolean[] announced) {
-            recordStep(work.getParent(), step);
+            WorkCopy.recordStep(work.getParent(), step);
             Map<String, String> beforeStep = new LinkedHashMap<>();   // content of each file before this step touched it
             Set<String> pending = new LinkedHashSet<>(carried);
             carried.clear();
@@ -517,7 +431,7 @@ public final class Applier {
             }
             int rounds = stepRounds;
             pending.forEach(id -> rejected.put(id, "could not be applied without conflicts after " + rounds + " rounds; rescan and retry"));
-            String d = diffOf(work, beforeStep);
+            String d = WorkCopy.diffOf(work, beforeStep);
             if (!d.isEmpty()) {
                 stepDiffs.merge(name, d, String::concat);
             }
@@ -578,7 +492,7 @@ public final class Applier {
                 if (o.dependsOn().stream().anyMatch(d -> pending.contains(d) && !acceptedIds.contains(d))) {
                     continue; // dependency not applied yet: next round
                 }
-                List<Edit> rendered = render(o, sel.fills().get(o.id()));
+                List<Edit> rendered = EditWriter.render(o, sel.fills().get(o.id()));
                 if (rendered.stream().anyMatch(e -> accepted.stream().anyMatch(a -> !a.equals(e) && a.overlaps(e)))) {
                     continue; // conflicts with an earlier order this round: retry after rescan
                 }
@@ -619,7 +533,7 @@ public final class Applier {
             for (Edit e : accepted) {
                 if (!beforeStep.containsKey(e.file())) {   // null = the step creates the file
                     Path p = work.resolve(e.file());
-                    beforeStep.put(e.file(), Files.exists(p) ? text(bytes(p)) : null);
+                    beforeStep.put(e.file(), Files.exists(p) ? WorkCopy.text(WorkCopy.bytes(p)) : null);
                 }
             }
             trace.add(name + " round " + stepRounds + ": applying " + acceptedIds.stream().map(id -> describe(byId.get(id))).toList());
@@ -629,7 +543,7 @@ public final class Applier {
             Map<String, String> roundBefore = new HashMap<>();
             accepted.stream().map(Edit::file).filter(f -> f.endsWith(".java")).distinct().forEach(f -> {
                 Path p = work.resolve(f);
-                roundBefore.put(f, Files.exists(p) ? text(bytes(p)) : null);
+                roundBefore.put(f, Files.exists(p) ? WorkCopy.text(WorkCopy.bytes(p)) : null);
             });
             Map<String, String> failed = applyRound(work, acceptedIds, editsOf);
             failed.forEach((id, why) -> {
@@ -640,7 +554,7 @@ public final class Applier {
             record(acceptedIds, byId, failed, pending);
             roundBefore.forEach((f, old) -> {
                 Path p = work.resolve(f);
-                LineMap.follow(fixed, f, old, Files.exists(p) ? text(bytes(p)) : null);
+                LineMap.follow(fixed, f, old, Files.exists(p) ? WorkCopy.text(WorkCopy.bytes(p)) : null);
             });
             rescan(step, name, stepRounds, pending, signatures, broken);
             return true;
@@ -714,21 +628,6 @@ public final class Applier {
         return o.rule() + "|" + o.title() + "|" + o.edits().stream().map(e -> e.file() + "|" + e.kind() + "|" + e.text()).sorted().toList();
     }
 
-    /** Content hash of the scratch copy's source and resource files. */
-    private static String treeHash(Path work) {
-        try (var s = Files.walk(work)) {
-            StringBuilder sb = new StringBuilder();
-            for (Path p : s.filter(Files::isRegularFile).filter(p -> !p.toString().contains("/.logast/")).sorted().toList()) {
-                sb.append(work.relativize(p)).append('\0')
-                        .append(dev.logast.parse.Hashing.sha256(new String(Files.readAllBytes(p), java.nio.charset.StandardCharsets.ISO_8859_1)))
-                        .append('\n');
-            }
-            return dev.logast.parse.Hashing.sha256(sb.toString());
-        } catch (IOException | java.io.UncheckedIOException e) {
-            return String.valueOf(System.nanoTime());   // unreadable (binary): no oscillation check
-        }
-    }
-
     private void select(ScanResult scan, Selection sel, Set<String> pending, Set<String> everSelected,
                         Map<String, String> rejected, Set<String> applied, Rules.Step step, boolean first) {
         for (WorkOrder o : scan.orders()) {
@@ -790,136 +689,6 @@ public final class Applier {
         };
     }
 
-    /** Substitutes slot text, the [k=v] suffix and extra arguments into the order's edits. */
-    static List<Edit> render(WorkOrder o, Fill fill) {
-        List<Edit> out = new ArrayList<>();
-        List<String> extra = fill == null ? List.of() : fill.args();
-        for (Edit e : o.edits()) {
-            String text = e.text();
-            for (Map.Entry<String, Slot> s : o.slots().entrySet()) {
-                String written = fill == null || fill.slots().get(s.getKey()) == null ? "" : fill.slots().get(s.getKey()).strip();
-                // #231: nobody wrote a text: the generated one, marked so MESSAGE_SUGGESTED asks for better words
-                boolean generated = written.isEmpty() && s.getValue().generated() != null;
-                String value = generated ? s.getValue().generated() : written;
-                List<String> keys = new ArrayList<>(s.getValue().keys());
-                if (s.getKey().equals(o.context().argsSlot())) {
-                    keys.addAll(extra);
-                }
-                String rendered = Text.javaString(value);
-                rendered = rendered.substring(1, rendered.length() - 1) + MessageTemplate.suffix(keys);
-                String placeholder = "{{" + s.getKey() + "}}";
-                int at = text.indexOf(placeholder);
-                text = text.replace(placeholder, rendered);
-                if (generated && at >= 0) {
-                    text = markWording(text, at + rendered.length());
-                }
-            }
-            text = text.replace("{{ARGS}}", String.join("", extra.stream().map(a -> ", " + a).toList()));
-            out.add(new Edit(e.file(), e.kind(), e.start(), e.end(), text));
-        }
-        return out;
-    }
-
-    /** #231: {@code // logast:wording} after the statement that ends on the line of {@code from}, when it ends there. */
-    static String markWording(String text, int from) {
-        int eol = text.indexOf('\n', from);
-        int end = eol < 0 ? text.length() : eol;
-        if (!text.substring(from, end).stripTrailing().endsWith(";")) {
-            return text;
-        }
-        return text.substring(0, end).stripTrailing() + " " + Slot.WORDING_MARKER + text.substring(end);
-    }
-
-    /**
-     * The new text of every file the edits touch (descending offsets), computed in memory: nothing is written. A file
-     * mapped to null is deleted. Java files that no longer parse go to {@code broken} instead.
-     */
-    private static Map<String, String> contents(Path work, List<Edit> edits, Map<String, String> broken) {
-        Map<String, List<Edit>> byFile = new TreeMap<>();
-        edits.forEach(e -> byFile.computeIfAbsent(e.file(), k -> new ArrayList<>()).add(e));
-        Map<String, String> out = new TreeMap<>();
-        for (var entry : byFile.entrySet()) {
-            Path p = work.resolve(entry.getKey());
-            try {
-                List<Edit> fileEdits = entry.getValue();
-                if (fileEdits.stream().anyMatch(e -> e.kind().equals("delete"))) {
-                    out.put(entry.getKey(), null);
-                    continue;
-                }
-                List<Edit> merges = fileEdits.stream().filter(Edit::merge).toList();
-                Optional<Edit> create = fileEdits.stream().filter(e -> e.kind().equals("create")).findFirst();
-                if (create.isPresent() || merges.size() == fileEdits.size() && !Files.exists(p)) {
-                    String text = create.map(Edit::text).orElse("");
-                    for (Edit m : merges) {
-                        text = text.isBlank() ? m.text() : mergeInto(text, m);
-                    }
-                    out.put(entry.getKey(), text);
-                    continue;
-                }
-                String before = dev.logast.parse.SourceText.read(p);
-                StringBuilder sb = new StringBuilder(before);
-                List<Edit> sorted = new ArrayList<>(fileEdits.stream().filter(e -> !e.merge()).toList());
-                // descending start; at equal start apply ranges before inserts so inserted text lands in front
-                sorted.sort(Comparator.comparingInt(Edit::start).reversed()
-                        .thenComparing(e -> e.start() == e.end() ? 1 : 0));
-                for (Edit e : sorted) {
-                    sb.replace(e.start(), e.end(), e.text());
-                }
-                String after = sb.toString();
-                for (Edit m : merges) {   // against the text as it is now, so several orders can touch one config file per round
-                    after = after.isBlank() ? m.text() : mergeInto(after, m);
-                }
-                if (p.toString().endsWith(".java")) {
-                    after = ImportFixer.fix(before, after, ImportFixer.learn(edits.stream().map(Edit::text).toList()), siblingTypes(p));
-                }
-                if (p.toString().endsWith(".java") && !ProjectParser.parsesCleanly(work, work.relativize(p), after)) {
-                    broken.put(entry.getKey(), "does not parse");
-                    continue;
-                }
-                out.put(entry.getKey(), after);
-            } catch (IOException ex) {
-                throw new UncheckedIOException(ex);
-            }
-        }
-        return out;
-    }
-
-    /** #248: the types of the file's package declared in its other files (one top-level type per file, named after it). */
-    private static Set<String> siblingTypes(Path file) {
-        Path dir = file.getParent();
-        if (dir == null) {
-            return Set.of();
-        }
-        try (var s = Files.list(dir)) {
-            String own = file.getFileName().toString();
-            return s.map(x -> x.getFileName().toString()).filter(n -> n.endsWith(".java") && !n.equals(own))
-                    .map(n -> n.substring(0, n.length() - ".java".length())).collect(java.util.stream.Collectors.toSet());
-        } catch (java.io.IOException e) {
-            return Set.of();
-        }
-    }
-
-    private static String mergeInto(String text, Edit m) {
-        return m.kind().equals("properties-merge") ? dev.logast.rules.ServiceYaml.mergeProperties(text, m.text(), m.start() == 1)
-                : dev.logast.rules.SetupRules.mergeYaml(text, m.text(), m.start() == 1);
-    }
-
-    private static void write(Path work, Map<String, String> contents) {
-        try {
-            for (var e : contents.entrySet()) {
-                Path p = work.resolve(e.getKey());
-                if (e.getValue() == null) {
-                    Files.deleteIfExists(p);
-                } else {
-                    Files.createDirectories(p.getParent());
-                    dev.logast.parse.SourceText.write(p, e.getValue());   // in the file's charset and line ending
-                }
-            }
-        } catch (IOException ex) {
-            throw new UncheckedIOException(ex);
-        }
-    }
-
     /**
      * Applies the round's orders as a whole (#44, #54): computes every file in memory, and rejects each order that
      * touches a file which no longer parses or has compile errors it did not have before; then recomputes without them,
@@ -935,7 +704,7 @@ public final class Applier {
                 editsOf.get(id).stream().filter(e -> !edits.contains(e)).forEach(edits::add);
             }
             Map<String, String> broken = new LinkedHashMap<>();
-            Map<String, String> out = contents(work, edits, broken);
+            Map<String, String> out = EditWriter.contents(work, edits, broken);
             if (broken.isEmpty() && compile != null) {
                 Map<String, String> java = new LinkedHashMap<>();
                 out.forEach((f, t) -> {
@@ -953,7 +722,7 @@ public final class Applier {
                 }
             }
             if (broken.isEmpty()) {
-                write(work, out);
+                EditWriter.write(work, out);
                 return rejectedNow;
             }
             for (Iterator<String> it = live.iterator(); it.hasNext(); ) {
@@ -968,167 +737,6 @@ public final class Applier {
             if (live.isEmpty()) {
                 return rejectedNow;
             }
-        }
-    }
-
-    // ---- scratch copy -------------------------------------------------------------------------
-
-    static Path copy(Path root) {
-        try {
-            // the copy keeps the project's folder name: what is derived from it (the service name when no
-            // settings.gradle names it) must come out the same as on the project itself
-            Path name = root.toAbsolutePath().normalize().getFileName();
-            Path scratch = Files.createTempDirectory("logast-apply-");
-            Files.writeString(scratch.resolve(PID_FILE), String.valueOf(ProcessHandle.current().pid()));
-            Files.writeString(scratch.resolve(ROOT_FILE), root.toAbsolutePath().normalize().toString());
-            Path work = scratch.resolve(name == null ? "project" : name.toString());
-            Files.createDirectories(work);
-            Files.walkFileTree(root, new SimpleFileVisitor<>() {
-                @Override
-                public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
-                    if (!dir.equals(root) && skipped(root, dir)) {
-                        return FileVisitResult.SKIP_SUBTREE;
-                    }
-                    Files.createDirectories(work.resolve(root.relativize(dir).toString()));
-                    return FileVisitResult.CONTINUE;
-                }
-
-                @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
-                    // sockets, pipes and devices (e.g. a tool's daemon.sock) cannot be copied and are never edited
-                    if ((attrs.isRegularFile() || attrs.isSymbolicLink())
-                            && (inSource(root.relativize(file).toString()) || !BUILD_OUTPUT.contains(String.valueOf(file.getParent().getFileName())))) {
-                        Files.copy(file, work.resolve(root.relativize(file).toString()),
-                                StandardCopyOption.COPY_ATTRIBUTES, LinkOption.NOFOLLOW_LINKS);
-                    }
-                    return FileVisitResult.CONTINUE;
-                }
-
-                @Override
-                public FileVisitResult visitFileFailed(Path file, IOException e) {
-                    return FileVisitResult.CONTINUE;   // unreadable entry: not something logast edits
-                }
-            });
-            return work;
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
-    private static final Set<String> BUILD_OUTPUT = Set.of("build", "target");
-
-    /**
-     * Left out of the scratch copy: build output and tool folders, except the generated sources in build/ and target/
-     * (#51: their types resolve the analysis; they are never compared or written back).
-     */
-    /** Inside a source tree ({@code …/src/…}): a "build" or "out" folder there is a package (…common.build), not output. */
-    static boolean inSource(String rel) {
-        String[] segs = rel.replace('\\', '/').split("/");
-        for (int i = 0; i < segs.length - 1; i++) {
-            if (segs[i].equals("src")) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean skipped(Path root, Path dir) {
-        if (inSource(root.relativize(dir).toString())) {
-            return false;
-        }
-        String name = dir.getFileName().toString();
-        if (BUILD_OUTPUT.contains(String.valueOf(dir.getParent().getFileName()))) {
-            return !name.equals("generated") && !name.equals("generated-sources");
-        }
-        return SKIP.contains(name) && !BUILD_OUTPUT.contains(name);
-    }
-
-    private static void compare(Path root, Path work, List<String> changed, StringBuilder diff) {
-        Set<String> rels = new TreeSet<>();
-        for (Path base : List.of(root, work)) {
-            try (var s = Files.walk(base)) {
-                s.filter(Files::isRegularFile)
-                        .map(p -> base.relativize(p).toString().replace('\\', '/'))
-                        .filter(r -> inSource(r) || Arrays.stream(r.split("/")).noneMatch(SKIP::contains))
-                        .forEach(rels::add);
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        }
-        for (String rel : rels) {
-            byte[] a = bytes(root.resolve(rel));
-            byte[] b = bytes(work.resolve(rel));
-            if (Arrays.equals(a, b)) {
-                continue;
-            }
-            changed.add(rel);
-            String ta = text(a);
-            String tb = text(b);
-            if ((a != null && ta == null) || (b != null && tb == null)) {
-                diff.append("Binary file ").append(rel).append(" changed\n");
-                continue;
-            }
-            Path p = Path.of(rel);
-            try (InMemoryDiffEntry d = new InMemoryDiffEntry(a == null ? null : p, b == null ? null : p, null,
-                    ta == null ? "" : ta, tb == null ? "" : tb, Set.of())) {
-                diff.append(d.getDiff());
-            }
-        }
-    }
-
-    /** Unified diff of the files a step touched: their content before the step against their content now. */
-    private static String diffOf(Path work, Map<String, String> before) {
-        StringBuilder sb = new StringBuilder();
-        for (var e : before.entrySet()) {
-            Path p = work.resolve(e.getKey());
-            String now = Files.exists(p) ? text(bytes(p)) : null;
-            if (Objects.equals(now, e.getValue())) {
-                continue;
-            }
-            Path rel = Path.of(e.getKey());
-            try (InMemoryDiffEntry d = new InMemoryDiffEntry(e.getValue() == null ? null : rel, now == null ? null : rel, null,
-                    e.getValue() == null ? "" : e.getValue(), now == null ? "" : now, Set.of())) {
-                sb.append(d.getDiff());
-            }
-        }
-        return sb.toString();
-    }
-
-    private static byte[] bytes(Path p) {
-        try {
-            return Files.exists(p) ? Files.readAllBytes(p) : null;
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
-    /** The text logast works on, or null for binary content (fonts, PDFs, images in resources). */
-    private static String text(byte[] b) {
-        return dev.logast.parse.SourceText.textOrNull(b);
-    }
-
-    private static void copyBack(Path root, Path work, List<String> changed) {
-        try {
-            for (String rel : changed) {
-                Path src = work.resolve(rel);
-                Path dst = root.resolve(rel);
-                if (Files.exists(src)) {
-                    Files.createDirectories(dst.getParent());
-                    Files.copy(src, dst, StandardCopyOption.REPLACE_EXISTING);
-                } else {
-                    Files.deleteIfExists(dst);
-                }
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
-    private static void deleteTree(Path dir) {
-        try (var s = Files.walk(dir)) {
-            s.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
-        } catch (IOException ignored) {
-            // best effort cleanup of the scratch copy
         }
     }
 }

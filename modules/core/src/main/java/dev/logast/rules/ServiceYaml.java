@@ -42,7 +42,7 @@ public final class ServiceYaml {
         String target = path(ctx);
         if (Files.exists(props)) {
             Map<String, String> flat = flatYaml(snippet);
-            String text = SetupRules.read(props);
+            String text = SetupSupport.read(props);
             boolean setThere = flat.keySet().stream().anyMatch(k -> setsKey(text, k));
             if (target.endsWith(".properties") || setThere) {
                 StringBuilder lines = new StringBuilder();
@@ -167,7 +167,7 @@ public final class ServiceYaml {
         for (Path dir : SpringProperties.resourceDirs(ctx.a.project.root())) {
             try (var files = Files.list(dir)) {
                 if (files.filter(p -> p.getFileName().toString().startsWith("application"))
-                        .anyMatch(p -> SetupRules.read(p).contains(text))) {
+                        .anyMatch(p -> SetupSupport.read(p).contains(text))) {
                     return true;
                 }
             } catch (java.io.IOException e) {

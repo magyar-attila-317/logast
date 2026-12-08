@@ -688,7 +688,7 @@ public final class RetrySettingsRules {
                 .doneWhen("every @Retryable reads its settings from " + PREFIX + "* (the String / expression attributes), "
                         + "as " + WORK_FILE + " marks it");
         changed.stream().skip(1).forEach(s -> b.location(s.m().file().relPath(), s.m().line(), Rules.RETRY_SETTINGS_HARDCODED));
-        int[] boot = SetupRules.springBootVersion(ctx);
+        int[] boot = BootVersions.springBootVersion(ctx);
         if (app == null || setup == null || boot[0] > 0 && boot[0] < 3) {
             b.suggestion("Move the settings into application.yml (" + PREFIX + "*) and reference them from the annotation "
                     + "(maxRetriesString = \"${…}\", or maxAttemptsExpression = \"#{${…}}\" for Spring Retry). Not applied "
@@ -799,7 +799,7 @@ public final class RetrySettingsRules {
         String path = dir + SETTINGS_CLASS + ".java";
         ClassInfo existing = ctx.a.index.clazz(pkg.isEmpty() ? SETTINGS_CLASS : pkg + "." + SETTINGS_CLASS);
         if (existing != null || Files.exists(ctx.a.project.root().resolve(path))) {
-            String src = existing != null ? existing.file().text() : SetupRules.read(ctx.a.project.root().resolve(path));
+            String src = existing != null ? existing.file().text() : SetupSupport.read(ctx.a.project.root().resolve(path));
             if (!src.contains("@ConfigurationProperties(\"resilience.retry\")")) {
                 return null;
             }

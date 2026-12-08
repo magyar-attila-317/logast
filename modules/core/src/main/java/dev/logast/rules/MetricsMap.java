@@ -663,7 +663,7 @@ public final class MetricsMap {
             return true;
         }
         // the counting line goes after the whole statement (a chained call can run on for lines): look up to its end
-        org.openrewrite.java.tree.J stmt = CoverageRules.enclosingStatement(m, lc.call());
+        org.openrewrite.java.tree.J stmt = StateChangeRules.enclosingStatement(m, lc.call());
         int end = stmt == null ? Pos.end(lc.call()) : Math.max(Pos.end(lc.call()), Pos.end(stmt));
         int last = m.file().text().substring(0, Math.min(m.file().text().length(), end)).split("\n", -1).length;
         // the counting line sits right after the statement; further down it belongs to the next statement
