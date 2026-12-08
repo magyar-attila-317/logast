@@ -325,7 +325,18 @@ public final class McpServer {
 
     // ---- tools --------------------------------------------------------------------------------------------------------
 
-    private record Tool(String name, String description, String[][] params, String[] required) {
+    /** A tool: its name, description and parameters (tools/list) and what answers a call to it. */
+    private record Tool(String name, String description, String[][] params, String[] required, Handler handler) {
+        /** A code-mode tool: {@link #codeCall} answers it. */
+        Tool(String name, String description, String[][] params, String[] required) {
+            this(name, description, params, required, null);
+        }
+    }
+
+    /** What a tool answers, from the facts and the call's arguments. */
+    @FunctionalInterface
+    private interface Handler {
+        String answer(McpServer server, KnowledgeBase k, JsonNode a);
     }
 
     /**
@@ -337,73 +348,99 @@ public final class McpServer {
     private static final String[] FILTER = {"text", "string", "only lines containing this text (case-insensitive)"};
 
     private static final List<Tool> TOOLS = List.of(
-            new Tool("summary", "What is loaded: facts files, repos, and nodes and edges by kind.", new String[][]{FILTER}, new String[0]),
+            new Tool("summary", "What is loaded: facts files, repos, and nodes and edges by kind.", new String[][]{FILTER}, new String[0],
+                    (srv, k, a) -> filter(srv.noted(k.summary()), a.path("text").asText(null))),
             new Tool("find", "Nodes whose id or attributes contain a text (case-insensitive), optionally of one kind "
                     + "(service, endpoint, listener, job, call, bean, profile, property, table, entity, topic, library, …).",
                     new String[][]{{"text", "string", "the text to look for"}, {"kind", "string", "only nodes of this kind"},
-                            {"limit", "integer", "at most this many (default 30)"}}, new String[]{"text"}),
+                            {"limit", "integer", "at most this many (default 30)"}}, new String[]{"text"},
+                    (srv, k, a) -> k.find(a.path("text").asText(), a.path("kind").asText(null), a.path("limit").asInt(30))),
             new Tool("describe", "A node: its attributes and evidence, and its edges in and out.",
                     new String[][]{{"id", "string", "the node id, e.g. endpoint:shipping:GET /shipments/{id}"},
-                            {"limit", "integer", "edges per direction (default 50)"}}, new String[]{"id"}),
+                            {"limit", "integer", "edges per direction (default 50)"}}, new String[]{"id"},
+                    (srv, k, a) -> k.describe(a.path("id").asText(), a.path("limit").asInt(50))),
             new Tool("neighbors", "The edges of a node, by direction (out: what it does, in: what points at it) and edge kind "
                     + "(calls, reads, writes, publishes, consumes, runs, active-with, uses-property, has, maps, depends-on, …).",
                     new String[][]{{"id", "string", "the node id"}, {"direction", "string", "out, in or both (default both)"},
                             {"kinds", "string", "comma-separated edge kinds"}, {"limit", "integer", "edges per direction (default 50)"}},
-                    new String[]{"id"}),
+                    new String[]{"id"},
+                    (srv, k, a) -> k.neighbors(a.path("id").asText(), a.path("direction").asText(null), kinds(a.path("kinds")),
+                            a.path("limit").asInt(50))),
             new Tool("path", "The shortest chain of edges from one node to another, e.g. from a profile to the tables its job writes.",
                     new String[][]{{"from", "string", "the start node id"}, {"to", "string", "the end node id"},
-                            {"maxDepth", "integer", "at most this many edges (default 8)"}}, new String[]{"from", "to"}),
+                            {"maxDepth", "integer", "at most this many edges (default 8)"}}, new String[]{"from", "to"},
+                    (srv, k, a) -> k.path(a.path("from").asText(), a.path("to").asText(), a.path("maxDepth").asInt(8))),
             new Tool("runs_on", "Which jobs run on a day (in an environment), at which times, and the jobs that run after "
                     + "them in a pipeline; computed from the jobs' cron schedules.",
                     new String[][]{{"day", "string", "a weekday (monday) for the next such date, today, tomorrow, or an ISO date"},
                             {"env", "string", "the environment (dev, prod, …); default: every one"},
-                            {"zone", "string", "the time zone of the times shown (default UTC)"}}, new String[]{"day"}),
+                            {"zone", "string", "the time zone of the times shown (default UTC)"}}, new String[]{"day"},
+                    (srv, k, a) -> Schedules.runsOn(k, a.path("day").asText(), a.path("env").asText(null), a.path("zone").asText(null),
+                            java.time.LocalDate.now(java.time.ZoneOffset.UTC))),
             new Tool("next_runs", "When a job runs next, from its cron schedule.",
                     new String[][]{{"id", "string", "the job id, e.g. job:shipping:nightly-export"},
                             {"env", "string", "the environment; default: every one"}, {"count", "integer", "how many (default 5)"},
-                            {"zone", "string", "the time zone of the times shown (default UTC)"}}, new String[]{"id"}),
+                            {"zone", "string", "the time zone of the times shown (default UTC)"}}, new String[]{"id"},
+                    (srv, k, a) -> Schedules.nextRuns(k, a.path("id").asText(), a.path("env").asText(null), a.path("count").asInt(5),
+                            a.path("zone").asText(null), java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC))),
             new Tool("lineage", "What follows from a node (downstream: the calls, topics and tables it writes to, who reads and "
                     + "consumes them, the next pipeline steps) or what leads to it (upstream), across services, as a tree with sources.",
                     new String[][]{{"id", "string", "the start node: an endpoint, job, listener, table or topic"},
                             {"direction", "string", "downstream (default) or upstream"}, {"depth", "integer", "default 6"},
-                            {"limit", "integer", "lines (default 200)"}}, new String[]{"id"}),
+                            {"limit", "integer", "lines (default 200)"}}, new String[]{"id"},
+                    McpServer::lineage),
             new Tool("risks", "What lineage shows as risky: database handoffs between scheduled jobs of different services with "
                     + "no pipeline step between them (the reader relies on timing), tables several services write, reads of "
-                    + "another service's schema.", new String[][]{{"env", "string", "the environment; default: every one"}}, new String[0]),
+                    + "another service's schema.", new String[][]{{"env", "string", "the environment; default: every one"}}, new String[0],
+                    (srv, k, a) -> Lineage.risks(k, a.path("env").asText(null))),
             new Tool("secrets", "Key Vault secrets (Terraform, Helm) with who uses them: the workloads that mount or read them and "
                     + "the services whose code runs there; optionally only those expiring within some days.",
                     new String[][]{{"text", "string", "only secrets whose id contains this"}, {"env", "string", "the environment"},
-                            {"expiringDays", "integer", "only secrets that expire within this many days"}}, new String[0]),
+                            {"expiringDays", "integer", "only secrets that expire within this many days"}}, new String[0],
+                    (srv, k, a) -> Secrets.list(k, a.path("text").asText(null), a.path("env").asText(null),
+                            a.has("expiringDays") ? a.path("expiringDays").asInt() : null, java.time.LocalDate.now(java.time.ZoneOffset.UTC))),
             new Tool("workflow_refs", "Per reusable GitHub Actions workflow, the refs its callers use (who is on an old one).",
-                    new String[][]{{"text", "string", "only workflows whose id contains this"}}, new String[0]),
+                    new String[][]{{"text", "string", "only workflows whose id contains this"}}, new String[0],
+                    (srv, k, a) -> Workflows.refs(k, a.path("text").asText(null))),
             new Tool("flows", "Business flows: the approved ones (knowledge.yml) and the ones proposed and not approved yet, with "
-                    + "the nodes they consist of.", new String[][]{{"text", "string", "only flows whose name contains this"}}, new String[0]),
+                    + "the nodes they consist of.", new String[][]{{"text", "string", "only flows whose name contains this"}}, new String[0],
+                    (srv, k, a) -> k.flows(a.path("text").asText(null))),
             new Tool("propose_flow", "Propose a business flow: a name for a chain of nodes (from lineage), what it does, and what that "
                     + "rests on. Written as a proposal a person approves; cite facts, glossary terms or pages.",
                     new String[][]{{"name", "string", "the flow's business name, e.g. month-end settlement"},
                             {"description", "string", "what the flow does, in business terms"},
                             {"nodes", "string", "comma-separated node ids, in order (from lineage)"},
                             {"sources", "string", "comma-separated: the fact ids, glossary terms and page URLs it rests on"}},
-                    new String[]{"name", "nodes", "sources"}),
+                    new String[]{"name", "nodes", "sources"},
+                    (srv, k, a) -> srv.propose(p -> Proposals.flow(p, k, a.path("name").asText(), a.path("description").asText(null),
+                            kinds(a.path("nodes")), kinds(a.path("sources"))))),
             new Tool("propose_summary", "Propose a summary of a node (a script, a job, a service): what it does, with what it rests on. "
                     + "Written as a proposal a person approves.",
                     new String[][]{{"id", "string", "the node id"}, {"text", "string", "the summary"},
-                            {"sources", "string", "comma-separated: the files, facts or pages it rests on"}}, new String[]{"id", "text", "sources"}),
+                            {"sources", "string", "comma-separated: the files, facts or pages it rests on"}}, new String[]{"id", "text", "sources"},
+                    (srv, k, a) -> srv.propose(p -> Proposals.summary(p, k, a.path("id").asText(), a.path("text").asText(),
+                            kinds(a.path("sources"))))),
             new Tool("unknown_terms", "Words in the names of tables, columns, topics and properties that the glossary does not know "
                     + "yet, most frequent first, with examples: what to define next.",
-                    new String[][]{{"limit", "integer", "default 40"}}, new String[0]),
+                    new String[][]{{"limit", "integer", "default 40"}}, new String[0],
+                    (srv, k, a) -> k.unknownTerms(a.path("limit").asInt(40))),
             new Tool("runners", "Self-hosted runner hosts (from Ansible): groups, labels, count, the workflows that run on them, and "
-                    + "self-hosted workflows no runner fits.", new String[][]{FILTER}, new String[0]),
+                    + "self-hosted workflows no runner fits.", new String[][]{FILTER}, new String[0],
+                    (srv, k, a) -> filter(Lineage.runners(k), a.path("text").asText(null))),
             new Tool("term", "A business term from the company's glossary (knowledge.yml): its definition and source; an alias "
-                    + "or an abbreviation finds its term.", new String[][]{{"name", "string", "the term, alias or abbreviation"}}, new String[]{"name"}),
+                    + "or an abbreviation finds its term.", new String[][]{{"name", "string", "the term, alias or abbreviation"}}, new String[]{"name"},
+                    (srv, k, a) -> k.knowledge().term(a.path("name").asText())),
             new Tool("read_name", "A technical name (a table, column, topic, key: ord_inv_ref, ordInvRef) as business words, through "
-                    + "the company's abbreviations and aliases.", new String[][]{{"name", "string", "the name"}}, new String[]{"name"}),
+                    + "the company's abbreviations and aliases.", new String[][]{{"name", "string", "the name"}}, new String[]{"name"},
+                    McpServer::readName),
             new Tool("writers_of", "Who writes a table: every entrypoint (endpoint, listener, job) and service that writes it.",
                     new String[][]{{"table", "string", "schema.name, or a name (any schema)"}, {"limit", "integer", "default 100"}},
-                    new String[]{"table"}),
+                    new String[]{"table"},
+                    (srv, k, a) -> k.tableAccess(a.path("table").asText(), true, a.path("limit").asInt(100))),
             new Tool("readers_of", "Who reads a table: every entrypoint (endpoint, listener, job) and service that reads it.",
                     new String[][]{{"table", "string", "schema.name, or a name (any schema)"}, {"limit", "integer", "default 100"}},
-                    new String[]{"table"}));
+                    new String[]{"table"},
+                    (srv, k, a) -> k.tableAccess(a.path("table").asText(), false, a.path("limit").asInt(100))));
 
     /** The lines of {@code answer} that contain {@code text}; all of them when it is blank. */
     static String filter(String answer, String text) {
@@ -504,57 +541,7 @@ public final class McpServer {
             return text("No facts files found. Point logast mcp at them: --kb <folder>, LOGAST_KB, or kb.paths in "
                     + "~/.config/logast/config.yaml; `logast export` writes them.", true);
         }
-        String answer = switch (name) {
-            case "summary" -> filter(noted(k.summary()), a.path("text").asText(null));
-            case "find" -> k.find(a.path("text").asText(), a.path("kind").asText(null), a.path("limit").asInt(30));
-            case "describe" -> k.describe(a.path("id").asText(), a.path("limit").asInt(50));
-            case "neighbors" -> k.neighbors(a.path("id").asText(), a.path("direction").asText(null), kinds(a.path("kinds")),
-                    a.path("limit").asInt(50));
-            case "path" -> k.path(a.path("from").asText(), a.path("to").asText(), a.path("maxDepth").asInt(8));
-            case "runs_on" -> Schedules.runsOn(k, a.path("day").asText(), a.path("env").asText(null), a.path("zone").asText(null),
-                    java.time.LocalDate.now(java.time.ZoneOffset.UTC));
-            case "next_runs" -> Schedules.nextRuns(k, a.path("id").asText(), a.path("env").asText(null), a.path("count").asInt(5),
-                    a.path("zone").asText(null), java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC));
-            case "lineage" -> {
-                boolean down = !"upstream".equalsIgnoreCase(a.path("direction").asText("downstream"));
-                Knowledge.Flow flow = k.knowledge().flows().get(a.path("id").asText());
-                if (flow == null) {
-                    yield Lineage.lineage(k, a.path("id").asText(), down, a.path("depth").asInt(6), a.path("limit").asInt(200));
-                }
-                StringBuilder sb = new StringBuilder("flow \"" + flow.name() + "\"" + (flow.proposed() ? " (proposed)" : "") + ":\n");
-                for (String n : flow.nodes()) {   // #168: a flow's name starts lineage from each of its nodes
-                    sb.append(Lineage.lineage(k, n, down, a.path("depth").asInt(6), a.path("limit").asInt(200)));
-                }
-                yield sb.toString();
-            }
-            case "risks" -> Lineage.risks(k, a.path("env").asText(null));
-            case "secrets" -> Secrets.list(k, a.path("text").asText(null), a.path("env").asText(null),
-                    a.has("expiringDays") ? a.path("expiringDays").asInt() : null, java.time.LocalDate.now(java.time.ZoneOffset.UTC));
-            case "workflow_refs" -> Workflows.refs(k, a.path("text").asText(null));
-            case "flows" -> k.flows(a.path("text").asText(null));
-            case "propose_flow", "propose_summary" -> {
-                if (proposals == null) {
-                    yield "This server is read-only: start logast mcp with a kb folder it may write knowledge.proposed.yml to.";
-                }
-                try {
-                    yield name.equals("propose_flow")
-                            ? Proposals.flow(proposals, k, a.path("name").asText(), a.path("description").asText(null), kinds(a.path("nodes")), kinds(a.path("sources")))
-                            : Proposals.summary(proposals, k, a.path("id").asText(), a.path("text").asText(), kinds(a.path("sources")));
-                } catch (IOException e) {
-                    yield "Could not write " + proposals + ": " + e.getMessage();
-                }
-            }
-            case "unknown_terms" -> k.unknownTerms(a.path("limit").asInt(40));
-            case "runners" -> filter(Lineage.runners(k), a.path("text").asText(null));
-            case "term" -> k.knowledge().term(a.path("name").asText());
-            case "read_name" -> {
-                String r = k.knowledge().read(a.path("name").asText());
-                yield r == null ? "\"" + a.path("name").asText() + "\": no abbreviation or alias in it is known" : r;
-            }
-            case "writers_of" -> k.tableAccess(a.path("table").asText(), true, a.path("limit").asInt(100));
-            case "readers_of" -> k.tableAccess(a.path("table").asText(), false, a.path("limit").asInt(100));
-            default -> throw new IllegalArgumentException("unknown tool: " + name);
-        };
+        String answer = tool.handler().answer(this, k, a);
         if (!name.equals("summary")) {   // #354: the summary lists them all
             List<String> missing = k.problemNotes(a.toString(), answer);
             if (!missing.isEmpty()) {
@@ -563,6 +550,42 @@ public final class McpServer {
         }
         String stale = staleNote();
         return text(stale == null ? answer : answer + "\n\n" + stale, false);
+    }
+
+    /** #168: a flow's name starts lineage from each of its nodes. */
+    private static String lineage(McpServer server, KnowledgeBase k, JsonNode a) {
+        boolean down = !"upstream".equalsIgnoreCase(a.path("direction").asText("downstream"));
+        Knowledge.Flow flow = k.knowledge().flows().get(a.path("id").asText());
+        if (flow == null) {
+            return Lineage.lineage(k, a.path("id").asText(), down, a.path("depth").asInt(6), a.path("limit").asInt(200));
+        }
+        StringBuilder sb = new StringBuilder("flow \"" + flow.name() + "\"" + (flow.proposed() ? " (proposed)" : "") + ":\n");
+        for (String n : flow.nodes()) {
+            sb.append(Lineage.lineage(k, n, down, a.path("depth").asInt(6), a.path("limit").asInt(200)));
+        }
+        return sb.toString();
+    }
+
+    private static String readName(McpServer server, KnowledgeBase k, JsonNode a) {
+        String r = k.knowledge().read(a.path("name").asText());
+        return r == null ? "\"" + a.path("name").asText() + "\": no abbreviation or alias in it is known" : r;
+    }
+
+    /** A proposal written to knowledge.proposed.yml, when this server may write one. */
+    private String propose(Proposal write) {
+        if (proposals == null) {
+            return "This server is read-only: start logast mcp with a kb folder it may write knowledge.proposed.yml to.";
+        }
+        try {
+            return write.to(proposals);
+        } catch (IOException e) {
+            return "Could not write " + proposals + ": " + e.getMessage();
+        }
+    }
+
+    @FunctionalInterface
+    private interface Proposal {
+        String to(Path proposals) throws IOException;
     }
 
     private static List<String> kinds(JsonNode n) {
