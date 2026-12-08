@@ -692,19 +692,19 @@ public final class Rules {
         return key.replaceAll("([a-z0-9])([A-Z])", "$1.$2").replace('_', '.').toLowerCase(java.util.Locale.ROOT);
     }
 
-    /** The lifecycle plan of the latest scan (for `logast lifecycle`). */
-    public static volatile LifecyclePlan lastLifecycle;
-    /** #226: this thread's last lifecycle plan (scans run in parallel in a fleet refresh). */
-    public static final ThreadLocal<LifecyclePlan> LAST_LIFECYCLE = new ThreadLocal<>();
-
-    /** MDC decisions of the latest scan (for `logast why`). */
-    public static volatile List<RepeatedValueRules.Decision> lastMdcDecisions = List.of();
+    /**
+     * What one rule run produced: its findings, and the plans behind them that reports and `logast explain` print (the
+     * lifecycle plan, the MDC decisions). Returned, not kept: scans run in parallel in a fleet refresh (#226).
+     */
+    public record Run(ScanResult result, LifecyclePlan lifecycle, List<RepeatedValueRules.Decision> mdcDecisions) {
+    }
 
     public static ScanResult scan(Analysis a) {
+        return run(a).result();
+    }
+
+    public static Run run(Analysis a) {
         RuleContext ctx = new RuleContext(a);
-        lastMdcDecisions = ctx.mdcDecisions;
-        lastLifecycle = ctx.lifecycle();
-        LAST_LIFECYCLE.set(ctx.lifecycle());
         new SetupRules(ctx).run();
         new TracingRules(ctx).run();
         new ReactiveRules(ctx).run();
@@ -775,7 +775,8 @@ public final class Rules {
                 fingerprints.computeIfAbsent(e.file(), file -> fingerprint(a.project.root().resolve(file)));
             }
         }
-        return new ScanResult(1, a.project.root().toString(), a.stats(), fingerprints, orders, coverage);
+        return new Run(new ScanResult(1, a.project.root().toString(), a.stats(), fingerprints, orders, coverage),
+                ctx.lifecycle(), ctx.mdcDecisions);
     }
 
     /** Links orders about the same code construct (one catch, one call) to each other, by id (#57). */

@@ -165,8 +165,9 @@ final class FleetScans {
         if (!Out.Progress.quiet) {
             System.err.println("scanning " + r + " (read-only; results in " + out + ")");
         }
-        ScanResult scan = Logast.scan(r, cp, policy);
-        Analysis a = Logast.LAST_ANALYSIS.get();
+        Logast.Scan run = Logast.run(r, cp, policy, null);
+        ScanResult scan = run.result();
+        Analysis a = run.analysis();
         scanned().put(r, new dev.logast.export.Export.Analysed(a, scan, cp));   // #184: the export reuses it
         Path orders = LogastDir.in(out, LogastDir.ORDERS);
         Files.createDirectories(orders.getParent());
@@ -174,7 +175,7 @@ final class FleetScans {
         if (policy.packSelected("logging")) {
             a.ledger.writeTo(LogastDir.in(out, LogastDir.COVERAGE), a, scan.orders(), Map.of());
         }
-        Reports.writeTo(out, a, dev.logast.rules.Rules.LAST_LIFECYCLE.get());
+        Reports.writeTo(out, a, run.lifecycle());
         return snapshotName == null ? NamedFleet.snapshot(r, scan, a, policy) : NamedFleet.snapshot(r, snapshotName, scan, a, policy);
     }
 

@@ -173,9 +173,10 @@ final class Fleet implements Callable<Integer> {
             System.err.println("scanning " + r);
         }
         List<Path> cp = Logast.classpath(r, classpathFile);
-        ScanResult scan = Logast.scan(r, cp, policy);
-        FleetScans.scanned().put(r, new dev.logast.export.Export.Analysed(Logast.LAST_ANALYSIS.get(), scan, cp));   // #184: the export reuses it
-        return NamedFleet.snapshot(r, scan, Logast.LAST_ANALYSIS.get(), policy);
+        Logast.Scan run = Logast.run(r, cp, policy, null);
+        ScanResult scan = run.result();
+        FleetScans.scanned().put(r, new dev.logast.export.Export.Analysed(run.analysis(), scan, cp));   // #184: the export reuses it
+        return NamedFleet.snapshot(r, scan, run.analysis(), policy);
     }
 
     /** #132: {@code logast fleet <fleet> --service <name>}: what `logast scan` printed for the member, from its stored orders.json. */

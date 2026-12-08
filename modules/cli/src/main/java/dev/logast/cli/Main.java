@@ -550,8 +550,7 @@ public final class Main {
         public Integer call() throws IOException {
             resolveArguments();
             Analysis a = Logast.analyse(root(), classpath(), policy());
-            Rules.scan(a);
-            List<dev.logast.rules.RepeatedValueRules.Decision> ds = Rules.lastMdcDecisions.stream()
+            List<dev.logast.rules.RepeatedValueRules.Decision> ds = Rules.run(a).mdcDecisions().stream()
                     .filter(d -> d.key().equals(key)).distinct().toList();   // one per method and outcome
             // scopes already in the code (e.g. after an apply): where, and whether the key arrives in MDC there anyway
             List<String> existing = new ArrayList<>();
@@ -629,8 +628,7 @@ public final class Main {
         @Override
         public Integer call() {
             Analysis a = Logast.analyse(root(), classpath(), policy());
-            Rules.scan(a);
-            System.out.print(Reports.lifecycle(a, Rules.lastLifecycle));
+            System.out.print(Reports.lifecycle(a, Rules.run(a).lifecycle()));
             return 0;
         }
     }

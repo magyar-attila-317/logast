@@ -59,24 +59,26 @@ class ScanCmd extends Common implements Callable<Integer> {
             format = Out.terminal() && rules.isEmpty() && entrypoint == null ? "human" : "compact";
         }
         Policy policy = policy();
-        ScanResult r;
+        Logast.Scan scan;
         try (Out.Progress p = new Out.Progress("analysing the code (parsing dominates: about 30 s for 2,000 files)")) {
-            r = Logast.scan(root(), classpath(), policy, traffic);
+            scan = Logast.run(root(), classpath(), policy, traffic);
         }
-        FleetScans.snapshot(root(), r, Logast.lastAnalysis, policy);   // #124: a fleet member reports to its fleet
+        ScanResult r = scan.result();
+        dev.logast.Analysis analysis = scan.analysis();
+        FleetScans.snapshot(root(), r, analysis, policy);   // #124: a fleet member reports to its fleet
         String olderJdk = dev.logast.JavaTarget.warning(root());   // #5
         if (olderJdk != null) {
             Out.warn(olderJdk);
         }
         // #56: names in the policy and ignore comments that match nothing (also: logast explain policy . --check)
-        dev.logast.rules.PolicyUsage.warnings(Logast.lastAnalysis).forEach(w -> Out.warn("policy: " + w));
+        dev.logast.rules.PolicyUsage.warnings(analysis).forEach(w -> Out.warn("policy: " + w));
         if (policyFile == null) {   // #113: entries an extended company.yaml now defines
             dev.logast.VocabularyPrune.check(root()).lines(root.toString()).forEach(Out::warn);
         }
-        dev.logast.Traffic t = Logast.lastAnalysis.traffic;
+        dev.logast.Traffic t = analysis.traffic;
         if (t.known()) {
             java.util.Set<String> labels = new java.util.TreeSet<>();
-            Logast.lastAnalysis.entrypoints.forEach(ep -> labels.add(ep.label()));
+            analysis.entrypoints.forEach(ep -> labels.add(ep.label()));
             List<String> unmatched = t.labels().stream().filter(l -> !labels.contains(l)).toList();
             long covered = labels.stream().filter(l -> t.perDay(l) != null).count();
             Out.progress("traffic (" + t.source() + "): " + covered + " of " + labels.size() + " entrypoints have rates"
@@ -93,10 +95,10 @@ class ScanCmd extends Common implements Callable<Integer> {
             fu = dev.logast.apply.FillsFile.update(root(), r.orders(), ranRule(), true, policy.logging().wordingQueue());
             mu = dev.logast.apply.MetricsFile.update(root(), r.orders(), ranRule(), true);
             if (policy.packSelected("logging")) {   // the logging pack's account of every log call (#72, as #88)
-                ledger = Logast.lastAnalysis.ledger.write(root(), Logast.lastAnalysis, r.orders(), Map.of());
+                ledger = analysis.ledger.write(root(), analysis, r.orders(), Map.of());
             }
-            dev.logast.apply.FindingComments.update(root(), Logast.lastAnalysis, r.orders());
-            Reports.write(root(), Logast.lastAnalysis, Rules.lastLifecycle);   // #125
+            dev.logast.apply.FindingComments.update(root(), analysis, r.orders());
+            Reports.write(root(), analysis, scan.lifecycle());   // #125
         }
 
         Path baselineFile = baseline == null || baseline.isEmpty() ? root().resolve(dev.logast.LogastDir.BASELINE) : Path.of(baseline);
@@ -164,7 +166,7 @@ class ScanCmd extends Common implements Callable<Integer> {
                 if (r.stats().logCallsByName() > 0) {
                     Out.warn(loggersByNameLine(r.stats().logCallsByName()));
                 }
-                dev.logast.Todo todo = dev.logast.Todo.of(root(), r, policy, Logast.lastAnalysis, List.of(), false);
+                dev.logast.Todo todo = dev.logast.Todo.of(root(), r, policy, analysis, List.of(), false);
                 List<String> places = r.coverage() != null && r.coverage().total() > 0 ? List.of(r.coverage().plainLine()) : List.of();
                 printBlocks(appliedEarlier(root()),
                         todo.lines(new dev.logast.Todo.View(null, "logast scan .", fu, mu)),
@@ -172,7 +174,7 @@ class ScanCmd extends Common implements Callable<Integer> {
                         ledgerLines(ledger, places),
                         dev.logast.Todo.alsoLines(todo.also()));
             }
-            case "human" -> System.out.print(dev.logast.orders.HumanFormat.render(r, shown, Logast.lastAnalysis.appPackage, Out.width()));
+            case "human" -> System.out.print(dev.logast.orders.HumanFormat.render(r, shown, analysis.appPackage, Out.width()));
             default -> {
                 System.out.print(CompactFormat.render(r, shown, policy.terms()));
                 if (!policy.overrides().isEmpty()) {
@@ -183,7 +185,7 @@ class ScanCmd extends Common implements Callable<Integer> {
         }
         if (format.equals("compact") || format.equals("human")) {
             // the listing above is the detail: the footer says what happens next (#101)
-            dev.logast.Todo todo = dev.logast.Todo.of(root(), r, policy, Logast.lastAnalysis, List.of(), false);
+            dev.logast.Todo todo = dev.logast.Todo.of(root(), r, policy, analysis, List.of(), false);
             printBlocks(appliedEarlier(root()),
                     todo.lines(new dev.logast.Todo.View(null, format.equals("human") ? "the decisions above"
                             : "the REPORT-ONLY orders above", fu, mu)),

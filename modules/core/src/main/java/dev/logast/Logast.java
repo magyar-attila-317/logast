@@ -84,10 +84,16 @@ public final class Logast {
         }
     }
 
-    /** The analysis behind the most recent {@link #scan} (for CLI diagnostics). */
-    public static Analysis lastAnalysis;
-    /** #226: the analysis behind this thread's most recent {@link #scan}: scans run in parallel in a fleet refresh. */
-    public static final ThreadLocal<Analysis> LAST_ANALYSIS = new ThreadLocal<>();
+    /** A scan and what it was made from: the analysis, the rules' plans (#226: returned, scans run in parallel). */
+    public record Scan(Analysis analysis, Rules.Run rules) {
+        public ScanResult result() {
+            return rules.result();
+        }
+
+        public dev.logast.rules.LifecyclePlan lifecycle() {
+            return rules.lifecycle();
+        }
+    }
 
     public static Analysis analyse(Path root, List<Path> classpath, Policy policy) {
         return Analysis.run(root, classpath, policy);
@@ -99,15 +105,18 @@ public final class Logast {
 
     /** @param trafficFile provided entrypoint rates; null → {@code <root>/.logast/decisions/traffic.*} if present */
     public static ScanResult scan(Path root, List<Path> classpath, Policy policy, Path trafficFile) {
+        return run(root, classpath, policy, trafficFile).result();
+    }
+
+    /** @param trafficFile provided entrypoint rates; null → {@code <root>/.logast/decisions/traffic.*} if present */
+    public static Scan run(Path root, List<Path> classpath, Policy policy, Path trafficFile) {
         long t0 = System.nanoTime();
         Analysis a = analyse(root, classpath, policy).withTraffic(Traffic.load(root.toAbsolutePath().normalize(), trafficFile));
-        lastAnalysis = a;
-        LAST_ANALYSIS.set(a);
         long t1 = System.nanoTime();
-        ScanResult r = Rules.scan(a);
+        Rules.Run r = Rules.run(a);
         if (System.getenv("LOGAST_TIMING") != null) {
             System.err.printf("timing: analysis %d ms, rules %d ms%n", (t1 - t0) / 1_000_000, (System.nanoTime() - t1) / 1_000_000);
         }
-        return r;
+        return new Scan(a, r);
     }
 }

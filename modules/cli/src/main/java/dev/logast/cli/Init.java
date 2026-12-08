@@ -100,8 +100,9 @@ final class Init implements Callable<Integer> {
             List<Path> cp = Logast.classpath(r, null);
             Analysis a;
             if (baseline) {
-                ScanResult res = Logast.scan(r, cp, policy, null);
-                a = Logast.lastAnalysis;
+                Logast.Scan scan = Logast.run(r, cp, policy, null);
+                ScanResult res = scan.result();
+                a = scan.analysis();
                 Baseline.of(res).write(r.resolve(".logast/baseline.json"));
                 Out.step(".logast/baseline.json", res.orders().size() + " findings recorded (" + Out.seconds(t0)
                         + "): CI fails only on findings that are not in it");

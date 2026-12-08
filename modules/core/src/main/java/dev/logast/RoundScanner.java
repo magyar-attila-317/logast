@@ -66,8 +66,9 @@ public final class RoundScanner implements Function<Path, ScanResult> {
                 onFirst.accept(a);
             }
         }
-        ScanResult r = Rules.scan(a);
-        lastLifecycle = Rules.lastLifecycle;
+        Rules.Run run = Rules.run(a);
+        ScanResult r = run.result();
+        lastLifecycle = run.lifecycle();
         lastTiming = how + ": parse " + (t1 - t0) / 1_000_000 + " ms, analysis " + (t2 - t1) / 1_000_000 + " ms, rules "
                 + (System.nanoTime() - t2) / 1_000_000 + " ms";
         if (System.getenv("LOGAST_TIMING") != null) {
