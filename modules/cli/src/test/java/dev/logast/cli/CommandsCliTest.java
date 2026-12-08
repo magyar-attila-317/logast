@@ -141,12 +141,12 @@ class CommandsCliTest {
     void explainMdcTakesTheKeyAloneOrRootAndKey() {
         CommandLine cl = new CommandLine(new Main());
         CommandLine.ParseResult pr = cl.parseArgs("explain", "mdc", "orderId");
-        Main.ExplainMdc alone = (Main.ExplainMdc) pr.subcommand().subcommand().commandSpec().userObject();
+        ExplainCmds.ExplainMdc alone = (ExplainCmds.ExplainMdc) pr.subcommand().subcommand().commandSpec().userObject();
         alone.resolveArguments();
         assertThat(alone.key).isEqualTo("orderId");
         assertThat(alone.root).isEqualTo(Path.of("."));
         pr = new CommandLine(new Main()).parseArgs("explain", "mdc", "/srv/app", "orderId");
-        Main.ExplainMdc both = (Main.ExplainMdc) pr.subcommand().subcommand().commandSpec().userObject();
+        ExplainCmds.ExplainMdc both = (ExplainCmds.ExplainMdc) pr.subcommand().subcommand().commandSpec().userObject();
         both.resolveArguments();
         assertThat(both.key).isEqualTo("orderId");
         assertThat(both.root).isEqualTo(Path.of("/srv/app"));
