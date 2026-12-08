@@ -49,8 +49,8 @@ class PacksTest {
 
     @Test
     void auditGlobs() {
-        assertThat(AuditRules.glob("DELETE **").matcher("DELETE /orders/{orderId}").matches()).isTrue();
-        assertThat(AuditRules.glob("* /admin/**").matcher("POST /admin/customers/{id}/reset").matches()).isTrue();
-        assertThat(AuditRules.glob("* /admin/**").matcher("POST /orders/admin").matches()).isFalse();
+        assertThat(AuditSupport.glob("DELETE **").matcher("DELETE /orders/{orderId}").matches()).isTrue();
+        assertThat(AuditSupport.glob("* /admin/**").matcher("POST /admin/customers/{id}/reset").matches()).isTrue();
+        assertThat(AuditSupport.glob("* /admin/**").matcher("POST /orders/admin").matches()).isFalse();
     }
 }
