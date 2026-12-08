@@ -31,7 +31,14 @@ final class BuildDependencyRules extends SetupSupport {
         BuildScripts scripts = BuildScripts.of(root, buildFile);
         String text = scripts.text();
         String rel = rel(buildFile);
+        supportStarter(buildFile, scripts, text, rel);
+        if (ctx.enabled(RuleCatalog.SETUP_OTEL_STARTER)) {
+            otelStarter(buildFile, scripts, text, rel);
+        }
+    }
 
+    /** SETUP_SUPPORT_STARTER: the starter as a dependency, or its classes copied in (vendor mode), and its features. */
+    private void supportStarter(Path buildFile, BuildScripts scripts, String text, String rel) {
         String support = ctx.policy.support().coordinates();
         // only rules that need a single class selected (errors alone): vendor mode leaves the copy to them, the
         // starter dependency comes only when such a fix applies
@@ -62,63 +69,69 @@ final class BuildDependencyRules extends SetupSupport {
                 && (ctx.a.supportStarterPresent || text.contains(ctx.policy.support().groupAndArtifact()))) {
             featuresOfPresentStarter();   // on the classpath, or on the build file and not yet on the classpath logast reads
         }
+    }
 
-        if (ctx.enabled(RuleCatalog.SETUP_OTEL_STARTER)) {
-            int bootMajor = new BootVersions(ctx).springBootMajor(buildFile);
-            List<String> compatibility = otelCompatibilityWarnings(text, bootMajor);
-            if (!compatibility.isEmpty()) {
-                ctx.order(RuleCatalog.SETUP_OTEL_STARTER, "otel-compat|" + rel).at(rel, 1)
-                        .title("Review the existing Micrometer and OpenTelemetry setup")
-                        .suggestion(String.join(" ", compatibility) + " No dependency changes were made.");
-                return;
+    /** SETUP_OTEL_STARTER: the tracing dependencies for the service's Spring Boot version, unless a setup is there. */
+    private void otelStarter(Path buildFile, BuildScripts scripts, String text, String rel) {
+        int bootMajor = new BootVersions(ctx).springBootMajor(buildFile);
+        List<String> compatibility = otelCompatibilityWarnings(text, bootMajor);
+        if (!compatibility.isEmpty()) {
+            ctx.order(RuleCatalog.SETUP_OTEL_STARTER, "otel-compat|" + rel).at(rel, 1)
+                    .title("Review the existing Micrometer and OpenTelemetry setup")
+                    .suggestion(String.join(" ", compatibility) + " No dependency changes were made.");
+            return;
+        }
+        List<String> coordinates = bootMajor == 3
+                ? List.of("org.springframework.boot:" + ACTUATOR_STARTER, "io.micrometer:" + OTEL_BRIDGE,
+                        "io.opentelemetry:" + OTEL_EXPORTER)
+                : bootMajor >= 4 ? List.of("org.springframework.boot:" + BOOT4_OTEL_STARTER) : List.of();
+        List<String> missing = coordinates.stream().filter(coordinate ->
+                !dependencyPresent(text, coordinate, bootMajor)).toList();
+        if (!coordinates.isEmpty() && !missing.isEmpty()) {
+            String title = bootMajor == 3
+                    ? "Add Spring Boot 3 Micrometer OpenTelemetry tracing dependencies"
+                    : "Add " + BOOT4_OTEL_STARTER + " (tracing + trace/span ids in logs)";
+            OrderBuilder b = ctx.order(RuleCatalog.SETUP_OTEL_STARTER, "otel|" + rel).at(rel, 1).title(title);
+            BuildScripts.Insert e = scripts.insert(missing);
+            if (e == null) {
+                b.suggestion("No top-level dependencies {} block found: add them manually." + scripts.unresolvedNote());
+            } else {
+                b.edit(e.edit()).at(e.file(), e.line());
+                otelProperties(b, missing);
             }
-            List<String> coordinates = bootMajor == 3
-                    ? List.of("org.springframework.boot:" + ACTUATOR_STARTER, "io.micrometer:" + OTEL_BRIDGE,
-                            "io.opentelemetry:" + OTEL_EXPORTER)
-                    : bootMajor >= 4 ? List.of("org.springframework.boot:" + BOOT4_OTEL_STARTER) : List.of();
-            List<String> missing = coordinates.stream().filter(coordinate ->
-                    !dependencyPresent(text, coordinate, bootMajor)).toList();
-            if (!coordinates.isEmpty() && !missing.isEmpty()) {
-                String title = bootMajor == 3
-                        ? "Add Spring Boot 3 Micrometer OpenTelemetry tracing dependencies"
-                        : "Add " + BOOT4_OTEL_STARTER + " (tracing + trace/span ids in logs)";
-                OrderBuilder b = ctx.order(RuleCatalog.SETUP_OTEL_STARTER, "otel|" + rel).at(rel, 1).title(title);
-                BuildScripts.Insert e = scripts.insert(missing);
-                if (e == null) {
-                    b.suggestion("No top-level dependencies {} block found: add them manually." + scripts.unresolvedNote());
-                } else {
-                    b.edit(e.edit()).at(e.file(), e.line());
-                    Set<String> props = dev.logast.SpringProperties.read(root).keySet();
-                    StringBuilder management = new StringBuilder();
-                    List<String> notes = new ArrayList<>();
-                    // #230: the Boot 4 starter brings micrometer-registry-otlp, whose export is on by default and pushes
-                    // to localhost:4318: without a collector every push logs a stack trace. Traces and logs go out only
-                    // when an endpoint is set, so metrics wait for one too.
-                    if (missing.contains("org.springframework.boot:" + BOOT4_OTEL_STARTER) && props.stream().noneMatch(k -> k.startsWith(OTLP_METRICS))) {
-                        management.append("  otlp:\n    metrics:\n      export:\n        enabled: false\n");
-                        notes.add("OTLP metrics export stays off until a collector is configured: set " + OTLP_METRICS
-                                + ".enabled=true and " + OTLP_METRICS + ".url (or MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED=true).");
-                    }
-                    // #270: with the starter Boot continues a caller's trace (traceparent, baggage), which is what
-                    // services behind one gateway want. A public-facing service sets entrypoints.trustInboundTrace: false:
-                    // consume nothing, produce W3C, no baggage (Spring Boot reference, "Tracing > Propagating Traces":
-                    // management.tracing.propagation.consume / produce, management.tracing.baggage.enabled).
-                    if (!ctx.policy.entrypoints().trustInboundTrace() && props.stream().noneMatch(k -> k.startsWith(PROPAGATION)
-                            || k.startsWith("management.tracing.baggage"))) {
-                        management.append("  tracing:\n    propagation:\n      consume: []\n      produce: [w3c]\n    baggage:\n      enabled: false\n");
-                        notes.add("Inbound trace context is not trusted (entrypoints.trustInboundTrace: false): callers' traceparent "
-                                + "and baggage are ignored, outgoing calls carry W3C traceparent.");
-                    }
-                    if (!management.isEmpty()) {
-                        ServiceYaml.merge(ctx, b, "management:\n" + management);
-                        b.suggestion(String.join(" ", notes));
-                    }
-                }
-            } else if (coordinates.isEmpty()) {
-                ctx.order(RuleCatalog.SETUP_OTEL_STARTER, "otel|" + rel).at(rel, 1)
-                        .title("Check the OpenTelemetry tracing dependencies")
-                        .suggestion("Could not identify a supported Spring Boot version; choose the tracing dependencies manually.");
-            }
+        } else if (coordinates.isEmpty()) {
+            ctx.order(RuleCatalog.SETUP_OTEL_STARTER, "otel|" + rel).at(rel, 1)
+                    .title("Check the OpenTelemetry tracing dependencies")
+                    .suggestion("Could not identify a supported Spring Boot version; choose the tracing dependencies manually.");
+        }
+    }
+
+    /** The management properties the added tracing dependencies need: OTLP metrics off, inbound trace not trusted. */
+    private void otelProperties(OrderBuilder b, List<String> missing) {
+        Set<String> props = dev.logast.SpringProperties.read(root).keySet();
+        StringBuilder management = new StringBuilder();
+        List<String> notes = new ArrayList<>();
+        // #230: the Boot 4 starter brings micrometer-registry-otlp, whose export is on by default and pushes
+        // to localhost:4318: without a collector every push logs a stack trace. Traces and logs go out only
+        // when an endpoint is set, so metrics wait for one too.
+        if (missing.contains("org.springframework.boot:" + BOOT4_OTEL_STARTER) && props.stream().noneMatch(k -> k.startsWith(OTLP_METRICS))) {
+            management.append("  otlp:\n    metrics:\n      export:\n        enabled: false\n");
+            notes.add("OTLP metrics export stays off until a collector is configured: set " + OTLP_METRICS
+                    + ".enabled=true and " + OTLP_METRICS + ".url (or MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED=true).");
+        }
+        // #270: with the starter Boot continues a caller's trace (traceparent, baggage), which is what
+        // services behind one gateway want. A public-facing service sets entrypoints.trustInboundTrace: false:
+        // consume nothing, produce W3C, no baggage (Spring Boot reference, "Tracing > Propagating Traces":
+        // management.tracing.propagation.consume / produce, management.tracing.baggage.enabled).
+        if (!ctx.policy.entrypoints().trustInboundTrace() && props.stream().noneMatch(k -> k.startsWith(PROPAGATION)
+                || k.startsWith("management.tracing.baggage"))) {
+            management.append("  tracing:\n    propagation:\n      consume: []\n      produce: [w3c]\n    baggage:\n      enabled: false\n");
+            notes.add("Inbound trace context is not trusted (entrypoints.trustInboundTrace: false): callers' traceparent "
+                    + "and baggage are ignored, outgoing calls carry W3C traceparent.");
+        }
+        if (!management.isEmpty()) {
+            ServiceYaml.merge(ctx, b, "management:\n" + management);
+            b.suggestion(String.join(" ", notes));
         }
     }
 

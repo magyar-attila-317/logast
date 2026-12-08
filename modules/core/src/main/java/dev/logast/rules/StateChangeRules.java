@@ -73,41 +73,18 @@ final class StateChangeRules extends CoverageSupport {
 
 
     void stateChange(MethodInfo m) {
-        J.MethodInvocation[] write = {null};
-        new JavaIsoVisitor<Integer>() {
-            @Override
-            public J.Lambda visitLambda(J.Lambda l, Integer p) {
-                return l;
-            }
-
-            @Override
-            public J.MethodInvocation visitMethodInvocation(J.MethodInvocation mi, Integer p) {
-                JavaType.Method mt = mi.getMethodType();
-                if (write[0] == null && mt != null && (REPO_WRITES.contains(mt.getName())
-                        && TypeUtils.isAssignableTo("org.springframework.data.repository.Repository", mt.getDeclaringType())
-                        || EM_WRITES.contains(mt.getName()) && TypeUtils.isAssignableTo("jakarta.persistence.EntityManager", mt.getDeclaringType()))) {
-                    write[0] = mi;
-                }
-                return super.visitMethodInvocation(mi, p);
-            }
-        }.visit(m.decl().getBody(), 0);
-        if (write[0] == null) {
+        J.MethodInvocation mi = firstWrite(m);
+        if (mi == null) {
             return;
         }
         // #285: INFO only where every path to it is known to be quiet; else DEBUG
         String level = ctx.policy.levels().addedInfo(ctx.busiestRate(m)) ? "info" : "debug";
-        // E1: any line at DEBUG or above is its line: a line this rule added at INFO and the levels step lowered (a loop,
-        // a busy path) must not bring the rule back, or each pass adds another
-        boolean logged = m.facts().logs.stream().anyMatch(l -> l.level().compareTo(Level.DEBUG) >= 0)
-                // #318: the flow around it already says what happened (every path to it logs at INFO): the write adds
-                // nothing of its own
-                || flowLogs(m, 0, new HashSet<>());
+        boolean logged = logsAlready(m);
         // E1: a write per loop item gets no line per item: the loop's summary (BATCH_SUMMARY_MISSING) counts them
-        if (!logged && inLoop(m, write[0])) {
+        if (!logged && inLoop(m, mi)) {
             return;
         }
         count("stateChanges", logged);
-        J.MethodInvocation mi = write[0];
         int line = Pos.line(mi.getName());
         if (logged || !ctx.enabled(RuleCatalog.STATE_CHANGE_UNLOGGED) || ctx.ignored(m.file(), line, RuleCatalog.STATE_CHANGE_UNLOGGED)) {
             return;
@@ -159,6 +136,38 @@ final class StateChangeRules extends CoverageSupport {
         String changed = changed(mi, arg);   // #231: written when nobody writes a text
         b.slot("MSG", slot("What changed, in domain terms, e.g. 'Order cancelled' or 'Shift closed'",
                 values.stream().map(v -> v[0]).toList(), null).withGenerated(changed));
+    }
+
+    /** The first repository or EntityManager write in the method's own body (not in its lambdas), or null. */
+    private static J.MethodInvocation firstWrite(MethodInfo m) {
+        J.MethodInvocation[] write = {null};
+        new JavaIsoVisitor<Integer>() {
+            @Override
+            public J.Lambda visitLambda(J.Lambda l, Integer p) {
+                return l;
+            }
+
+            @Override
+            public J.MethodInvocation visitMethodInvocation(J.MethodInvocation mi, Integer p) {
+                JavaType.Method mt = mi.getMethodType();
+                if (write[0] == null && mt != null && (REPO_WRITES.contains(mt.getName())
+                        && TypeUtils.isAssignableTo("org.springframework.data.repository.Repository", mt.getDeclaringType())
+                        || EM_WRITES.contains(mt.getName()) && TypeUtils.isAssignableTo("jakarta.persistence.EntityManager", mt.getDeclaringType()))) {
+                    write[0] = mi;
+                }
+                return super.visitMethodInvocation(mi, p);
+            }
+        }.visit(m.decl().getBody(), 0);
+        return write[0];
+    }
+
+    /**
+     * E1: any line at DEBUG or above is its line: a line this rule added at INFO and the levels step lowered (a loop, a
+     * busy path) must not bring the rule back, or each pass adds another. #318: the flow around it already says what
+     * happened (every path to it logs at INFO): the write adds nothing of its own.
+     */
+    private boolean logsAlready(MethodInfo m) {
+        return m.facts().logs.stream().anyMatch(l -> l.level().compareTo(Level.DEBUG) >= 0) || flowLogs(m, 0, new HashSet<>());
     }
 
     /**

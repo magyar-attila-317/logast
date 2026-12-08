@@ -17,7 +17,6 @@ final class JobOutcomeRules extends CoverageSupport {
         super(ctx, parts);
     }
 
-
     // ---- JOB_OUTCOME_MISSING --------------------------------------------------------------------
 
     void jobOutcome(Entrypoint ep) {
@@ -41,10 +40,7 @@ final class JobOutcomeRules extends CoverageSupport {
         }
         String indent = Text.indentAt(text, Pos.start(block.getStatements().getFirst()));
         OrderBuilder b = ctx.order(RuleCatalog.JOB_OUTCOME_MISSING, m, m.line(), "outcome")
-                .title(ep.label() + " has no " + (addStart && addOutcome ? "'started' and no outcome log: " : addStart ? "'started' log: "
-                        : "outcome log: ")
-                        + (run ? "a run that did nothing looks the same as a run that never happened"
-                        : "nothing shows that the message was handled, or what it changed"))
+                .title(title(ep, addStart, addOutcome, run))
                 .context(ctx.context(m, inner[0], Text.oneLine(ep.label(), 160), "MSG"));
         b.edits(logger.edits());
         // generated wording from the job's name, applied right away and marked for rewording (MESSAGE_SUGGESTED)
@@ -61,13 +57,7 @@ final class JobOutcomeRules extends CoverageSupport {
                 : null;
         if (addOutcome) {
             Statement last = block.getStatements().getLast();
-            List<String[]> values = new ArrayList<>();   // {key, expression}
-            for (Statement s : block.getStatements()) {
-                if (s instanceof J.ForEachLoop loop && countable(loop.getControl().getIterable())) {
-                    String counted = counted(b, m, loop);
-                    values.add(new String[]{key(countKeyFor(loop.getControl().getIterable(), counted)), counted + ".size()"});
-                }
-            }
+            List<String[]> values = loopCounts(b, m, block);
             String completeLine = "{{MSG}}";
             if (last instanceof J.Return ret && ret.getExpression() != null) {
                 insertBeforeReturn(b, m, ret, values, logger.name(), doneLevel, completeLine);
@@ -80,21 +70,50 @@ final class JobOutcomeRules extends CoverageSupport {
             // the keys of the values become the [k={}] suffix; the line is marked for rewording
             String done = phrase("completed", subject) + MessageTemplate.suffix(values.stream().map(v -> v[0]).toList());
             b.rewriteEdits("\"{{MSG}}\"", Text.javaString(done)).rewriteEdits("{{ARGS}});", "); " + DbRules.WORDING_MARKER);
-            // in a transaction the run's result is only true once it commits: log it then (dropped on rollback)
-            boolean transactional = Stream.of(m.decl().getLeadingAnnotations(), m.owner().decl().getLeadingAnnotations())
-                    .flatMap(List::stream).anyMatch(an -> Annotations.is(an, "org.springframework.transaction.annotation.Transactional")
-                            || Annotations.is(an, "jakarta.transaction.Transactional"));
-            if (transactional && ctx.a.project.probe().hasClass("org.springframework.transaction.support.TransactionSynchronizationManager")
-                    && ctx.supportHas("AfterCommit") && ctx.supportNameFree("AfterCommit", f)) {   // #248
-                String call = logger.name() + "." + doneLevel + "(" + Text.javaString(done);
-                b.rewriteEdits(call, "AfterCommit.log(() -> " + call).rewriteEdits("); " + DbRules.WORDING_MARKER, ")); " + DbRules.WORDING_MARKER);
-                b.edits(JavaEdits.imports(f, ctx.support("AfterCommit")));
-                ctx.dependOnStarter(b);
-            }
+            afterCommit(b, m, logger.name() + "." + doneLevel + "(" + Text.javaString(done));
         }
         if (startEdit != null) {
             b.edit(startEdit);   // added last: at the same offset as an extracted variable it then lands first
         }
+    }
+
+    private static String title(Entrypoint ep, boolean addStart, boolean addOutcome, boolean run) {
+        return ep.label() + " has no " + (addStart && addOutcome ? "'started' and no outcome log: " : addStart ? "'started' log: "
+                : "outcome log: ")
+                + (run ? "a run that did nothing looks the same as a run that never happened"
+                : "nothing shows that the message was handled, or what it changed");
+    }
+
+    /** What the completion line counts: the size of each collection the job's body loops over ({key, expression}). */
+    private List<String[]> loopCounts(OrderBuilder b, MethodInfo m, J.Block block) {
+        List<String[]> values = new ArrayList<>();
+        for (Statement s : block.getStatements()) {
+            if (s instanceof J.ForEachLoop loop && countable(loop.getControl().getIterable())) {
+                String counted = counted(b, m, loop);
+                values.add(new String[]{key(countKeyFor(loop.getControl().getIterable(), counted)), counted + ".size()"});
+            }
+        }
+        return values;
+    }
+
+    /**
+     * #248: in a transaction the run's result is only true once it commits: the completion line {@code call} is logged
+     * then (dropped on rollback), when the support classes have AfterCommit.
+     */
+    private void afterCommit(OrderBuilder b, MethodInfo m, String call) {
+        SourceFileInfo f = m.file();
+        if (transactional(m) && ctx.a.project.probe().hasClass("org.springframework.transaction.support.TransactionSynchronizationManager")
+                && ctx.supportHas("AfterCommit") && ctx.supportNameFree("AfterCommit", f)) {
+            b.rewriteEdits(call, "AfterCommit.log(() -> " + call).rewriteEdits("); " + DbRules.WORDING_MARKER, ")); " + DbRules.WORDING_MARKER);
+            b.edits(JavaEdits.imports(f, ctx.support("AfterCommit")));
+            ctx.dependOnStarter(b);
+        }
+    }
+
+    private static boolean transactional(MethodInfo m) {
+        return Stream.of(m.decl().getLeadingAnnotations(), m.owner().decl().getLeadingAnnotations())
+                .flatMap(List::stream).anyMatch(an -> Annotations.is(an, "org.springframework.transaction.annotation.Transactional")
+                        || Annotations.is(an, "jakarta.transaction.Transactional"));
     }
 
     // ---- helpers --------------------------------------------------------------------------------
