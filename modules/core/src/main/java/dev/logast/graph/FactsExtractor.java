@@ -120,7 +120,7 @@ public final class FactsExtractor extends JavaIsoVisitor<MethodFacts> {
         }
         boolean perElement = getCursor().getParentTreeCursor().getValue() instanceof J.MethodInvocation p
                 && PER_ELEMENT.contains(p.getSimpleName()) && p.getMethodType() != null
-                && (p.getMethodType().getDeclaringType().getFullyQualifiedName().startsWith("java.util.stream.")
+                && (Types.owner(p).startsWith("java.util.stream.")
                 || TypeUtils.isAssignableTo("java.lang.Iterable", p.getMethodType().getDeclaringType())
                 || TypeUtils.isAssignableTo("java.util.Map", p.getMethodType().getDeclaringType()));
         if (perElement) {
@@ -270,7 +270,7 @@ public final class FactsExtractor extends JavaIsoVisitor<MethodFacts> {
             if (isEnumValues(mi)) {
                 return enumSize(((JavaType.Array) mi.getType()).getElemType());
             }
-            String owner = mi.getMethodType() == null ? "" : mi.getMethodType().getDeclaringType().getFullyQualifiedName();
+            String owner = mi.getMethodType() == null ? "" : Types.owner(mi);
             List<Expression> args = args(mi);
             if (mi.getSimpleName().equals("allOf") && owner.equals("java.util.EnumSet") && args.size() == 1
                     && args.getFirst() instanceof J.FieldAccess fa && fa.getSimpleName().equals("class")) {

@@ -1,6 +1,7 @@
 package dev.logast.rules;
 
 import dev.logast.LogLedger;
+import dev.logast.graph.Types;
 import dev.logast.model.LogCall;
 import dev.logast.model.MethodInfo;
 import dev.logast.orders.Edit;
@@ -156,7 +157,7 @@ final class MessageRules {
                 || call.getMethodType() == null) {
             return false;
         }
-        String type = call.getMethodType().getDeclaringType().getFullyQualifiedName();
+        String type = Types.owner(call);
         return type.startsWith("java.time.");
     }
 

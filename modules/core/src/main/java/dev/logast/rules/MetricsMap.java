@@ -1,6 +1,7 @@
 package dev.logast.rules;
 
 import dev.logast.Analysis;
+import dev.logast.graph.Types;
 import dev.logast.metrics.MeterCatalog;
 import dev.logast.model.Entrypoint;
 import dev.logast.model.LogCall;
@@ -628,7 +629,7 @@ public final class MetricsMap {
      * {@code Counter.builder(…)}): the service already measures there, a second counter would count the same event.
      */
     private static boolean countsItself(Analysis a, J.MethodInvocation mi, List<MeterCatalog.Meter> meters) {
-        String owner = mi.getMethodType().getDeclaringType().getFullyQualifiedName();
+        String owner = Types.owner(mi);
         if (owner.startsWith("java.") || owner.startsWith("io.micrometer.") || owner.startsWith(a.supportPackage + ".")) {
             return false;
         }
@@ -651,7 +652,7 @@ public final class MetricsMap {
     }
 
     private static String simpleOwner(J.MethodInvocation mi) {
-        String fqn = mi.getMethodType().getDeclaringType().getFullyQualifiedName();
+        String fqn = Types.owner(mi);
         return fqn.substring(fqn.lastIndexOf('.') + 1);
     }
 

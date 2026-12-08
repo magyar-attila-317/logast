@@ -1,5 +1,6 @@
 package dev.logast.graph;
 
+import org.openrewrite.java.tree.J;
 import org.openrewrite.java.tree.JavaType;
 
 import java.util.stream.Collectors;
@@ -12,6 +13,11 @@ public final class Types {
     public static String key(JavaType.Method mt) {
         return fqn(mt.getDeclaringType()) + "#" + mt.getName() + "("
                 + mt.getParameterTypes().stream().map(Types::erasure).collect(Collectors.joining(",")) + ")";
+    }
+
+    /** The type that declares the called method, or null when the call's type is not known. */
+    public static String owner(J.MethodInvocation mi) {
+        return mi.getMethodType() == null ? null : mi.getMethodType().getDeclaringType().getFullyQualifiedName();
     }
 
     public static String fqn(JavaType t) {

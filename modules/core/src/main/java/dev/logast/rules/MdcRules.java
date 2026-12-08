@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.graph.Types;
 import dev.logast.model.Entrypoint;
 import dev.logast.model.MdcOp;
 import dev.logast.policy.Policy;
@@ -1153,7 +1154,7 @@ final class MdcRules {
     /** {@code key == null} matches any key (and argument-less calls such as clear()). */
     private static boolean isMdc(Statement s, String method, String key) {
         return s instanceof J.MethodInvocation mi && mi.getSimpleName().equals(method)
-                && mi.getMethodType() != null && "org.slf4j.MDC".equals(mi.getMethodType().getDeclaringType().getFullyQualifiedName())
+                && mi.getMethodType() != null && "org.slf4j.MDC".equals(Types.owner(mi))
                 && (key == null || !mi.getArguments().isEmpty() && mi.getArguments().getFirst() instanceof J.Literal l && key.equals(l.getValue()));
     }
 

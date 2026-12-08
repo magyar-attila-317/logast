@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.graph.Types;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.Entrypoint;
 import dev.logast.model.MethodInfo;
@@ -360,7 +361,7 @@ final class TimeoutScanRules extends ResilienceSupport {
             first = inner;
         }
         if (first.getMethodType() != null && first.getMethodType().hasFlags(org.openrewrite.java.tree.Flag.Static)) {
-            return simpleName(first.getMethodType().getDeclaringType().getFullyQualifiedName()).replace('$', '.') + "."
+            return simpleName(Types.owner(first)).replace('$', '.') + "."
                     + first.getSimpleName() + "()";
         }
         J receiver = first.getSelect() instanceof J.FieldAccess fa && fa.getTarget() instanceof J.Identifier t

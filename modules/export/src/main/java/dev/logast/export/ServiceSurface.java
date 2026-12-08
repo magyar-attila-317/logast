@@ -3,6 +3,7 @@ package dev.logast.export;
 import dev.logast.Analysis;
 import dev.logast.SpringProperties;
 import dev.logast.graph.Constants;
+import dev.logast.graph.Types;
 import dev.logast.model.Annotations;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.Entrypoint;
@@ -417,7 +418,7 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
         /** The declaring type of the called method; for an unresolved call, the type its receiver field is declared with. */
         private String owner(MethodInfo m, J.MethodInvocation mi) {
             if (mi.getMethodType() != null) {
-                return mi.getMethodType().getDeclaringType().getFullyQualifiedName();
+                return Types.owner(mi);
             }
             if (mi.getSelect() instanceof J.Identifier id) {
                 for (Statement s : m.owner().decl().getBody().getStatements()) {

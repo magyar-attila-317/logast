@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.graph.Types;
 import dev.logast.model.CatchInfo;
 import dev.logast.model.MethodInfo;
 import dev.logast.parse.Pos;
@@ -95,7 +96,7 @@ final class CatchAllDefaultRules {
 
     /** What an unfiltered error operator falls back to, or null when it does not swallow every error. */
     private static String swallowed(J.MethodInvocation mi) {
-        if (mi.getMethodType() == null || !PUBLISHERS.contains(mi.getMethodType().getDeclaringType().getFullyQualifiedName())) {
+        if (mi.getMethodType() == null || !PUBLISHERS.contains(Types.owner(mi))) {
             return null;
         }
         List<Expression> args = mi.getArguments().stream().filter(a -> !(a instanceof J.Empty)).toList();
@@ -113,7 +114,7 @@ final class CatchAllDefaultRules {
                     body = b.getStatements().size() == 1 && b.getStatements().getFirst() instanceof J.Return r ? r.getExpression() : null;
                 }
                 return body instanceof J.MethodInvocation call && FALLBACKS.contains(call.getSimpleName()) && call.getMethodType() != null
-                        && PUBLISHERS.contains(call.getMethodType().getDeclaringType().getFullyQualifiedName())
+                        && PUBLISHERS.contains(Types.owner(call))
                         ? args.getFirst().printTrimmed() : null;
             default:
                 return null;
@@ -152,7 +153,7 @@ final class CatchAllDefaultRules {
         }
         if (e instanceof J.MethodInvocation mi && (mi.getArguments().isEmpty() || mi.getArguments().getFirst() instanceof J.Empty)
                 && EMPTY_FACTORIES.contains(mi.getSimpleName()) && mi.getMethodType() != null) {
-            String owner = mi.getMethodType().getDeclaringType().getFullyQualifiedName();
+            String owner = Types.owner(mi);
             return owner.startsWith("java.util.") || owner.equals("java.util.Optional");
         }
         if (e instanceof J.NewClass nc && (nc.getArguments().isEmpty() || nc.getArguments().getFirst() instanceof J.Empty)) {

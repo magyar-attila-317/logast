@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.graph.Types;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.Entrypoint;
 import dev.logast.model.MethodInfo;
@@ -153,7 +154,7 @@ final class AuditActionRules extends AuditSupport {
             }
             return false;
         }
-        String owner = mi.getMethodType().getDeclaringType().getFullyQualifiedName();
+        String owner = Types.owner(mi);
         dev.logast.model.ClassInfo c = ctx.a.index.clazz(owner);
         return owner.startsWith(ctx.a.supportPackage + ".") || owner.startsWith(ctx.policy.support().packageName() + ".")
                 || c != null && c.file().text().contains(CatalogRules.MARKER);

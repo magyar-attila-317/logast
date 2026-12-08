@@ -1,6 +1,7 @@
 package dev.logast.rules;
 
 import dev.logast.SpringProperties;
+import dev.logast.graph.Types;
 import dev.logast.model.Annotations;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.Entrypoint;
@@ -820,7 +821,7 @@ final class TracingRules {
             return new String[]{kind, null};
         }
         if (tree instanceof J.MethodInvocation mi && mi.getMethodType() != null && mi.getMethodType().hasFlags(Flag.Static)) {
-            String owner = mi.getMethodType().getDeclaringType().getFullyQualifiedName();
+            String owner = Types.owner(mi);
             if (owner.equals("java.net.http.HttpClient") && Set.of("newHttpClient", "newBuilder").contains(mi.getSimpleName())) {
                 return new String[]{"java.net.http.HttpClient", null};
             }
@@ -1123,7 +1124,7 @@ final class TracingRules {
                     }
                 }
                 if (ctx.enabled(Rules.JOB_LAUNCH_UNTRACED) && !propagates && mi.getMethodType() != null) {
-                    String owner = mi.getMethodType().getDeclaringType().getFullyQualifiedName();
+                    String owner = Types.owner(mi);
                     if (mi.getSimpleName().equals("triggerJob") && owner.equals("org.quartz.Scheduler")) {
                         quartzTrigger(m, mi, getCursor(), ordinal[0]++);
                     } else if (mi.getSimpleName().equals("withImage") && owner.startsWith("io.fabric8.kubernetes.api.model.")) {
