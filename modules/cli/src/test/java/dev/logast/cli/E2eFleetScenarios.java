@@ -9,6 +9,11 @@ import java.util.*;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static dev.logast.cli.E2eErrorFixtures.*;
+import static dev.logast.cli.E2eTracingFixtures.*;
+import static dev.logast.cli.E2eEntrypointFixtures.*;
+import static dev.logast.cli.E2eAuditFixtures.*;
+import static dev.logast.cli.E2eResilienceFixtures.*;
 
 /** #397: e2e scenarios: fleets: the overview, the report, fleet repos, adding repos read-only. */
 abstract class E2eFleetScenarios extends E2ePackScenarios {

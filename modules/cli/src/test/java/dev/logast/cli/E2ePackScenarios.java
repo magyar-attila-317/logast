@@ -1,5 +1,7 @@
 package dev.logast.cli;
 
+import javax.tools.ToolProvider;
+import java.io.ByteArrayOutputStream;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -9,6 +11,11 @@ import java.util.*;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static dev.logast.cli.E2eErrorFixtures.*;
+import static dev.logast.cli.E2eTracingFixtures.*;
+import static dev.logast.cli.E2eEntrypointFixtures.*;
+import static dev.logast.cli.E2eAuditFixtures.*;
+import static dev.logast.cli.E2eResilienceFixtures.*;
 
 /** #397: e2e scenarios: the packs beyond logging: errors, tracing, metrics, audit, the entrypoints logast sees. */
 abstract class E2ePackScenarios extends E2eApplyScenarios {
@@ -1834,5 +1841,85 @@ abstract class E2ePackScenarios extends E2eApplyScenarios {
         snapshot.put("COMMANDS.txt", commands.toString());
         snapshot.put("central/vocabulary-worksheet.first-run.yaml", first);   // before any decision: the pair and the suggestions
         golden(EXPECTED.resolveSibling("expected-central-vocabulary"), snapshot);
+    }
+
+
+    /** The library compiled into a jar (javac gets it too), and a classpath file of the e2e classpath plus that jar. */
+    Path platformErrorsClasspath() throws IOException {
+        Path src = tmp.resolve("platform-errors/src");
+        Path out = Files.createDirectories(tmp.resolve("platform-errors/classes"));
+        List<String> args = new ArrayList<>(List.of("-d", out.toString(), "-cp",
+                String.join(java.io.File.pathSeparator, Files.readAllLines(Path.of(CLASSPATH)).stream().filter(l -> !l.isBlank()).toList())));
+        for (Map.Entry<String, String> e : new TreeMap<>(PLATFORM_ERRORS_LIBRARY).entrySet()) {
+            Path f = src.resolve(e.getKey());
+            Files.createDirectories(f.getParent());
+            Files.writeString(f, e.getValue());
+            args.add(f.toString());
+        }
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        assertThat(ToolProvider.getSystemJavaCompiler().run(null, null, err, args.toArray(String[]::new)))
+                .as("the platform errors library compiles:\n" + err).isZero();
+        Path jar = tmp.resolve("platform-errors/platform-errors.jar");
+        try (var zip = new java.util.zip.ZipOutputStream(Files.newOutputStream(jar)); Stream<Path> s = Files.walk(out)) {
+            for (Path c : s.filter(Files::isRegularFile).sorted().toList()) {
+                zip.putNextEntry(new java.util.zip.ZipEntry(out.relativize(c).toString().replace('\\', '/')));
+                zip.write(Files.readAllBytes(c));
+                zip.closeEntry();
+            }
+        }
+        extraClasses = new Path[]{jar};
+        Path cp = tmp.resolve("classpath-platform-errors.txt");
+        List<String> lines = new ArrayList<>(Files.readAllLines(Path.of(CLASSPATH)));
+        lines.add(jar.toString());
+        Files.write(cp, lines);
+        return cp;
+    }
+
+    /** The stubs compiled into a jar, and a classpath file of the e2e classpath plus that jar. */
+    Path auditLibraryClasspath() throws IOException {
+        Path src = tmp.resolve("audit-stubs/src");
+        Path out = Files.createDirectories(tmp.resolve("audit-stubs/classes"));
+        List<String> args = new ArrayList<>(List.of("-d", out.toString(), "-cp",
+                String.join(java.io.File.pathSeparator, Files.readAllLines(Path.of(CLASSPATH)).stream().filter(l -> !l.isBlank()).toList())));
+        Map<String, String> stubs = new TreeMap<>(AUDIT_LIBRARY_STUBS);
+        stubs.putAll(SECURITY_CONTEXT_STUBS);
+        for (Map.Entry<String, String> e : stubs.entrySet()) {
+            Path f = src.resolve(e.getKey());
+            Files.createDirectories(f.getParent());
+            Files.writeString(f, e.getValue());
+            args.add(f.toString());
+        }
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        assertThat(ToolProvider.getSystemJavaCompiler().run(null, null, err, args.toArray(String[]::new)))
+                .as("the audit library stubs compile:\n" + err).isZero();
+        // a jar, as libraries come: logast leaves class folders out of type attribution
+        Path jar = tmp.resolve("audit-stubs/audit-libraries.jar");
+        try (var zip = new java.util.zip.ZipOutputStream(Files.newOutputStream(jar)); Stream<Path> s = Files.walk(out)) {
+            for (Path c : s.filter(Files::isRegularFile).sorted().toList()) {
+                zip.putNextEntry(new java.util.zip.ZipEntry(out.relativize(c).toString().replace('\\', '/')));
+                zip.write(Files.readAllBytes(c));
+                zip.closeEntry();
+            }
+        }
+        extraClasses = new Path[]{jar};
+        Path cp = tmp.resolve("classpath-audit-libraries.txt");
+        List<String> lines = new ArrayList<>(Files.readAllLines(Path.of(CLASSPATH)));
+        lines.add(jar.toString());
+        Files.write(cp, lines);
+        return cp;
+    }
+
+    /** migrate, then write the texts of the swallowed-exception fixes in the loggers package and apply them. */
+    Map<String, String> migrateAndFillLoggerTexts(Path app, String classpath, IoAction prepare) throws IOException {
+        migrate(app, classpath, prepare);
+        long filled = editDecisions(app.resolve(".logast/decisions/messages.yaml"), root -> fillMessages(root, (hint, where) ->
+                where.startsWith("src/main/java/com/example/e2e/loggers/") ? "Step failed" : null, false));
+        assertThat(filled).as("messages.yaml has texts for the loggers package").isPositive();
+        String third = run(app, "apply", app.toString(), "--auto", "--write", "--classpath-file", classpath);
+        assertThat(third).doesNotContain("CHECK FAILED");
+        Files.writeString(app.resolve("OUTPUT.txt"), Files.readString(app.resolve("OUTPUT.txt"))
+                + "\n=== after writing the texts of the loggers package\n" + third);
+        compile(app);
+        return files(app);
     }
 }

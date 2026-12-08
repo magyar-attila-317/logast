@@ -8,6 +8,11 @@ import java.nio.file.Path;
 import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static dev.logast.cli.E2eErrorFixtures.*;
+import static dev.logast.cli.E2eTracingFixtures.*;
+import static dev.logast.cli.E2eEntrypointFixtures.*;
+import static dev.logast.cli.E2eAuditFixtures.*;
+import static dev.logast.cli.E2eResilienceFixtures.*;
 
 /** #397: e2e scenarios: logast export: the facts a service writes. */
 abstract class E2eExportScenarios extends E2eConfigScenarios {

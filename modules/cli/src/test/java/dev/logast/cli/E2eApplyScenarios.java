@@ -10,6 +10,11 @@ import java.util.*;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static dev.logast.cli.E2eErrorFixtures.*;
+import static dev.logast.cli.E2eTracingFixtures.*;
+import static dev.logast.cli.E2eEntrypointFixtures.*;
+import static dev.logast.cli.E2eAuditFixtures.*;
+import static dev.logast.cli.E2eResilienceFixtures.*;
 
 /** #397: e2e scenarios: apply itself: setup, steps, decisions, dry runs, the logging pack on the sample service. */
 abstract class E2eApplyScenarios extends E2eBase {

@@ -2,6 +2,11 @@ package dev.logast.cli;
 
 
 import java.util.*;
+import static dev.logast.cli.E2eErrorFixtures.*;
+import static dev.logast.cli.E2eTracingFixtures.*;
+import static dev.logast.cli.E2eEntrypointFixtures.*;
+import static dev.logast.cli.E2eAuditFixtures.*;
+import static dev.logast.cli.E2eResilienceFixtures.*;
 
 
 /**
