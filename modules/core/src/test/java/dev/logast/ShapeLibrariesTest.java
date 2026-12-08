@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.parse.PublicNames;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -42,13 +43,13 @@ class ShapeLibrariesTest {
 
     @Test
     void publicGroupsAreKnownOnesOnly() {
-        assertThat(ShapeExport.publicName("org.springframework.web.bind.annotation.GetMapping", Set.of())).isTrue();
-        assertThat(ShapeExport.publicName("org.projectlombok", Set.of())).isTrue();
-        assertThat(ShapeExport.publicName("commons-io", Set.of())).isTrue();
-        assertThat(ShapeExport.publicName("java.util.List", Set.of())).isTrue();
-        assertThat(ShapeExport.publicName("org.springframeworkx.Foo", Set.of())).as("a prefix ends at a dot").isFalse();
-        assertThat(ShapeExport.publicName("org.innerkit.gate.QuorumGate", Set.of())).isFalse();
-        assertThat(ShapeExport.publicName("org.innerkit.gate.QuorumGate", Set.of("org.innerkit"))).isTrue();
+        assertThat(PublicNames.publicName("org.springframework.web.bind.annotation.GetMapping", Set.of())).isTrue();
+        assertThat(PublicNames.publicName("org.projectlombok", Set.of())).isTrue();
+        assertThat(PublicNames.publicName("commons-io", Set.of())).isTrue();
+        assertThat(PublicNames.publicName("java.util.List", Set.of())).isTrue();
+        assertThat(PublicNames.publicName("org.springframeworkx.Foo", Set.of())).as("a prefix ends at a dot").isFalse();
+        assertThat(PublicNames.publicName("org.innerkit.gate.QuorumGate", Set.of())).isFalse();
+        assertThat(PublicNames.publicName("org.innerkit.gate.QuorumGate", Set.of("org.innerkit"))).isTrue();
     }
 
     /**

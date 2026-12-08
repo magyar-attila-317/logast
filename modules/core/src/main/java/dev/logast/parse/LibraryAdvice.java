@@ -1,6 +1,5 @@
 package dev.logast.parse;
 
-import dev.logast.ShapeExport;
 
 import java.io.DataInputStream;
 import java.io.IOException;
@@ -17,7 +16,7 @@ import java.util.zip.ZipFile;
 /**
  * A {@code @ControllerAdvice} / {@code @RestControllerAdvice} class read from a class file on the classpath (#52): error
  * handling that lives in a shared library, which the sources do not show. Only libraries outside the public groups
- * ({@link ShapeExport#publicName}) are read: framework advice is scoped to the framework's own controllers, a company
+ * ({@link PublicNames#publicName}) are read: framework advice is scoped to the framework's own controllers, a company
  * library's advice usually applies to every controller of the service.
  *
  * @param className  the advice class
@@ -87,7 +86,7 @@ public record LibraryAdvice(String className, String superName, List<String> han
             return false;
         }
         String fqn = entry.substring(0, entry.length() - ".class".length()).replace('/', '.');
-        return !ShapeExport.publicName(fqn, List.of());
+        return !PublicNames.publicName(fqn, List.of());
     }
 
     static Optional<LibraryAdvice> parse(byte[] bytes) throws IOException {

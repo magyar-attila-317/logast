@@ -1017,7 +1017,7 @@ abstract class E2eConfigScenarios extends E2eFleetScenarios {
                 String text = Files.readString(f).replaceAll("(?s)/\\*.*?\\*/", "");
                 String name = f.getFileName().toString().replace(".java", "");
                 java.util.regex.Matcher pkg = java.util.regex.Pattern.compile("package\\s+([\\w.]+)").matcher(text);
-                if (pkg.find() && !dev.logast.ShapeExport.publicName(pkg.group(1), List.of())) {
+                if (pkg.find() && !dev.logast.parse.PublicNames.publicName(pkg.group(1), List.of())) {
                     text = java.util.regex.Pattern.compile("[A-Za-z_][A-Za-z0-9_]*").matcher(text).replaceAll(m -> mapId.apply(m.group()));
                     name = mapId.apply(name);
                 }

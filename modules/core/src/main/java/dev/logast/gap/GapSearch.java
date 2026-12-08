@@ -185,7 +185,7 @@ public final class GapSearch {
                 libs.add(coord);
             }
         }
-        libs.forEach(c -> signals.add(Signal.at("classpath", "{}" + (ShapeExport.publicName(c.substring(0, c.indexOf(':')), List.of())
+        libs.forEach(c -> signals.add(Signal.at("classpath", "{}" + (dev.logast.parse.PublicNames.publicName(c.substring(0, c.indexOf(':')), List.of())
                 ? "" : " (not a public library: if it sets the connection up, its code is not in this repo)"), c)));
         deploy.forEach((env, vars) -> vars.forEach((k, v) -> {
             if (keys.matcher(k).find() || keys.matcher(v).find()) {

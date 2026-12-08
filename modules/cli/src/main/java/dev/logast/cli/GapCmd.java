@@ -234,7 +234,7 @@ final class GapCmd implements Callable<Integer> {
         if (found.signals().isEmpty()) {
             prose.append("Nothing in the code, its configuration, its libraries or its deployments looks like it sets the connection up.\n");
         }
-        found.signals().forEach(s -> prose.append("- ").append(s.render(anon::path, n -> ShapeExport.publicName(n.split(":")[0], publicGroups)
+        found.signals().forEach(s -> prose.append("- ").append(s.render(anon::path, n -> dev.logast.parse.PublicNames.publicName(n.split(":")[0], publicGroups)
                 ? n : anon.text(n))).append('\n'));
         prose.append("\n## Self-check\n\n").append(self.text()).append('\n');
         prose.append("\nThe files below are the slice: the code that sets a connection up, the configuration, each environment's "
