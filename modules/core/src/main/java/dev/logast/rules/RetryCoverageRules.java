@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.graph.CallGraph;
 import dev.logast.model.Annotations;
 import dev.logast.model.ClassInfo;
@@ -62,13 +63,13 @@ final class RetryCoverageRules {
     }
 
     void run() {
-        if (ctx.enabled(Rules.RETRY_RECOMMENDED)) {
+        if (ctx.enabled(RuleCatalog.RETRY_RECOMMENDED)) {
             recommended();
         }
-        if (ctx.enabled(Rules.NESTED_RETRY)) {
+        if (ctx.enabled(RuleCatalog.NESTED_RETRY)) {
             nested();
         }
-        if (ctx.enabled(Rules.RETRY_BYPASSED)) {
+        if (ctx.enabled(RuleCatalog.RETRY_BYPASSED)) {
             Set<String> keys = new HashSet<>();
             ctx.a.entrypoints.forEach(ep -> keys.add(ep.method().key()));
             bypassed(keys);
@@ -88,7 +89,7 @@ final class RetryCoverageRules {
         Set<String> placed = new HashSet<>();
         for (MethodInfo m : ctx.methods()) {
             if (m.decl().getBody() == null || body(m).http() != Http.IDEMPOTENT || retried(m)
-                    || ctx.ignored(m.file(), m.line(), Rules.RETRY_RECOMMENDED) || "no".equals(answers.get(m.label()))) {
+                    || ctx.ignored(m.file(), m.line(), RuleCatalog.RETRY_RECOMMENDED) || "no".equals(answers.get(m.label()))) {
                 continue;
             }
             List<Entrypoint> callers = unretriedCallers(m, entrypoints);
@@ -101,7 +102,7 @@ final class RetryCoverageRules {
             // a retry annotation works only through the Spring proxy: where it can go (#109, self-invocation)
             List<MethodInfo> targets = retryTargets(m, entrypoints.keySet());
             if (targets.isEmpty()) {
-                ctx.order(Rules.RETRY_RECOMMENDED, m, m.line(), "retry-recommended")
+                ctx.order(RuleCatalog.RETRY_RECOMMENDED, m, m.line(), "retry-recommended")
                         .data("method", m.label()).data("caller", request ? "request" : "job").data("from", from)
                         .data("annotatable", "no")
                         .title(m.label() + " makes an idempotent HTTP call that nothing retries, reached from " + from
@@ -116,7 +117,7 @@ final class RetryCoverageRules {
             }
             for (MethodInfo t : targets) {
                 if (!placed.add(t.key()) || t != m && (retried(t) || "no".equals(answers.get(t.label()))
-                        || ctx.ignored(t.file(), t.line(), Rules.RETRY_RECOMMENDED))) {
+                        || ctx.ignored(t.file(), t.line(), RuleCatalog.RETRY_RECOMMENDED))) {
                     continue;
                 }
                 candidate(t, m, request, from, answers, retryable);
@@ -133,7 +134,7 @@ final class RetryCoverageRules {
                 + "so the retry goes here)";
         String annotation = "@Retryable(maxRetriesString = \"${resilience.retry.defaults.max-retries}\", "
                 + "delayString = \"${resilience.retry.defaults.delay}\")";
-        OrderBuilder b = ctx.order(Rules.RETRY_RECOMMENDED, t, t.line(), "retry-recommended")
+        OrderBuilder b = ctx.order(RuleCatalog.RETRY_RECOMMENDED, t, t.line(), "retry-recommended")
                 .data("method", t.label()).data("caller", request ? "request" : "job").data("from", from);
         if (t != m) {
             b.data("via", m.label());
@@ -272,7 +273,7 @@ final class RetryCoverageRules {
             boolean annotated = m.decl().getLeadingAnnotations().stream().anyMatch(a -> Annotations.is(a, RESILIENCE4J_RETRY)
                     || Stream.of(ResilienceSupport.RESILIENCE_PKG + "Retryable", ResilienceSupport.SPRING_RETRY_PKG + "Retryable")
                     .anyMatch(f -> f.equals(ResilienceSupport.annotationFqn(a, m.file()))));
-            if (!annotated || ctx.ignored(m.file(), m.line(), Rules.RETRY_BYPASSED)) {
+            if (!annotated || ctx.ignored(m.file(), m.line(), RuleCatalog.RETRY_BYPASSED)) {
                 continue;
             }
             boolean called = entrypointKeys.contains(m.key()) || !ctx.a.graph.in(m).isEmpty();
@@ -283,7 +284,7 @@ final class RetryCoverageRules {
             for (MethodInfo t : retryTargets(m, entrypointKeys)) {
                 outside.add(t.label());
             }
-            ctx.order(Rules.RETRY_BYPASSED, m, m.line(), "retry-bypassed")
+            ctx.order(RuleCatalog.RETRY_BYPASSED, m, m.line(), "retry-bypassed")
                     .data("method", m.label())
                     .title("The retry on " + m.label() + " never runs: " + whyNot(m) + ", so it runs once and its first "
                             + "failure is final")
@@ -301,14 +302,14 @@ final class RetryCoverageRules {
 
     private void nested() {
         for (MethodInfo m : ctx.methods()) {
-            if (m.decl().getBody() == null || !annotatedRetry(m) || ctx.ignored(m.file(), m.line(), Rules.NESTED_RETRY)) {
+            if (m.decl().getBody() == null || !annotatedRetry(m) || ctx.ignored(m.file(), m.line(), RuleCatalog.NESTED_RETRY)) {
                 continue;
             }
             List<String> path = innerRetry(m);
             if (path == null) {
                 continue;
             }
-            ctx.order(Rules.NESTED_RETRY, m, m.line(), "nested-retry")
+            ctx.order(RuleCatalog.NESTED_RETRY, m, m.line(), "nested-retry")
                     .data("method", m.label()).data("inner", path.getLast())
                     .title(m.label() + " retries and calls " + String.join(" → ", path.subList(1, path.size()))
                             + ", which retries again: every outer attempt runs all inner attempts, so the attempts multiply "

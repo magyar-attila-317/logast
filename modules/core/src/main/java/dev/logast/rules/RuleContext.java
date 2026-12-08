@@ -1,6 +1,7 @@
 package dev.logast.rules;
 
 import dev.logast.Analysis;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.graph.PathContext;
 import dev.logast.graph.ScopeResolver;
 import dev.logast.graph.Types;
@@ -93,7 +94,7 @@ public final class RuleContext {
      * starter when ASYNC_CONTEXT_LOSS runs (logging-support.context-propagation.enabled, #93).
      */
     boolean decoratorPlanned() {
-        return a.decoratorPresent || starterPlanned() && enabled(Rules.ASYNC_CONTEXT_LOSS) && enabled(Rules.SETUP_SUPPORT_STARTER);
+        return a.decoratorPresent || starterPlanned() && enabled(RuleCatalog.ASYNC_CONTEXT_LOSS) && enabled(RuleCatalog.SETUP_SUPPORT_STARTER);
     }
 
     /** Called after the entrypoint rules: MDC context as it will be once their orders are applied. */
@@ -279,12 +280,12 @@ public final class RuleContext {
     }
 
     public void dependOnStarter(OrderBuilder b) {
-        if (!Rules.SUPPORT_USERS.contains(b.rule)) {
+        if (!RuleCatalog.SUPPORT_USERS.contains(b.rule)) {
             // its packs would not bring the support set-up: selected alone, the fix would not compile (#87)
-            throw new IllegalStateException("rule " + b.rule + " uses the support classes but is not in Rules.SUPPORT_USERS");
+            throw new IllegalStateException("rule " + b.rule + " uses the support classes but is not in RuleCatalog.SUPPORT_USERS");
         }
         if (!a.supportStarterPresent && supportOrderId == null && noBuildFile && policy.support().vendor()
-                && enabled(Rules.SETUP_SUPPORT_STARTER)) {
+                && enabled(RuleCatalog.SETUP_SUPPORT_STARTER)) {
             VendorRules.vendorWithoutBuildFile(this);   // #123: the fix imports the classes: copy them in first
         }
         if (!a.supportStarterPresent || supportUpdateOrderId != null) {

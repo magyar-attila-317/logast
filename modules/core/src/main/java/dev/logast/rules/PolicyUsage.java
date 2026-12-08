@@ -1,6 +1,7 @@
 package dev.logast.rules;
 
 import dev.logast.Analysis;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.MethodInfo;
 import dev.logast.parse.SourceFileInfo;
@@ -68,7 +69,7 @@ public final class PolicyUsage {
             for (String hit : Suppressions.unknownIds(f.text())) {
                 String id = hit.substring(hit.indexOf(": ") + 2);
                 out.add(f.relPath() + ":" + hit.substring(0, hit.indexOf(':')) + ": logast:ignore " + id
-                        + " names no rule, so it silences nothing" + PolicyValidator.didYouMean(id, Rules.all()));
+                        + " names no rule, so it silences nothing" + PolicyValidator.didYouMean(id, RuleCatalog.all()));
             }
         }
         return out;

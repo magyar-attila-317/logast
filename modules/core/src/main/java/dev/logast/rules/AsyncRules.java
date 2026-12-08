@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.AsyncHop;
 import dev.logast.model.LogCall;
 import dev.logast.model.MethodInfo;
@@ -26,14 +27,14 @@ final class AsyncRules {
     }
 
     void run() {
-        if (ctx.enabled(Rules.SSE_BROADCAST_CONTEXT)) {
+        if (ctx.enabled(RuleCatalog.SSE_BROADCAST_CONTEXT)) {
             ctx.methods().forEach(this::broadcasts);
         }
-        boolean scheduled = ctx.enabled(Rules.SCHEDULED_TASK_UNTRACED);
-        if (!ctx.enabled(Rules.ASYNC_CONTEXT_LOSS) && !scheduled) {
+        boolean scheduled = ctx.enabled(RuleCatalog.SCHEDULED_TASK_UNTRACED);
+        if (!ctx.enabled(RuleCatalog.ASYNC_CONTEXT_LOSS) && !scheduled) {
             return;
         }
-        boolean async = ctx.enabled(Rules.ASYNC_CONTEXT_LOSS);
+        boolean async = ctx.enabled(RuleCatalog.ASYNC_CONTEXT_LOSS);
         Map<String, OrderBuilder> byField = new HashMap<>();
         for (MethodInfo m : ctx.methods()) {
             // a rejection policy re-runs a task that was wrapped (or not) when it was submitted; it adds no loss
@@ -43,12 +44,12 @@ final class AsyncRules {
             for (AsyncHop hop : m.facts().asyncHops) {
                 // periodic work has no caller context worth carrying: each run needs a trace of its own
                 if (periodic(hop)) {
-                    if (scheduled && !ctx.ignored(m.file(), hop.line(), Rules.SCHEDULED_TASK_UNTRACED)) {
+                    if (scheduled && !ctx.ignored(m.file(), hop.line(), RuleCatalog.SCHEDULED_TASK_UNTRACED)) {
                         scheduledTask(m, (J.MethodInvocation) hop.call());
                     }
                     continue;
                 }
-                if (!async || hop.springManaged() || ctx.ignored(m.file(), hop.line(), Rules.ASYNC_CONTEXT_LOSS)) {
+                if (!async || hop.springManaged() || ctx.ignored(m.file(), hop.line(), RuleCatalog.ASYNC_CONTEXT_LOSS)) {
                     continue;
                 }
                 if (hop.api().startsWith("ResponseBodyEmitter.")) {
@@ -60,7 +61,7 @@ final class AsyncRules {
                     continue;
                 }
                 if (hop.call() instanceof J.MethodInvocation mi && isParallelStream(mi)) {
-                    ctx.orderNth(Rules.ASYNC_CONTEXT_LOSS, m, hop.line(), "parallel")
+                    ctx.orderNth(RuleCatalog.ASYNC_CONTEXT_LOSS, m, hop.line(), "parallel")
                             .title("Parallel stream lambdas run in the ForkJoin common pool without MDC/trace context")
                             .suggestion("Use a sequential stream, or open an MdcScope inside the lambda for the keys its logs need.")
                             .doneWhen("the stream is sequential (no parallel() or parallelStream() in the chain)")
@@ -70,7 +71,7 @@ final class AsyncRules {
                 }
                 J.VariableDeclarations.NamedVariable field = executorField(m, hop);
                 if (field == null || field.getInitializer() == null) {
-                    ctx.orderNth(Rules.ASYNC_CONTEXT_LOSS, m, hop.line(), "hop")
+                    ctx.orderNth(RuleCatalog.ASYNC_CONTEXT_LOSS, m, hop.line(), "hop")
                             .title(hop.api() + " runs on another thread without MDC/trace context")
                             .suggestion(hop.api().startsWith("CompletableFuture")
                                     ? "Pass a context-propagating executor: ContextExecutors.wrap(executor) or a Spring TaskExecutor bean."
@@ -85,14 +86,14 @@ final class AsyncRules {
                 String fieldKey = m.owner().fqn() + "#" + field.getSimpleName();
                 OrderBuilder existing = byField.get(fieldKey);
                 if (existing != null) {
-                    existing.location(m.file().relPath(), hop.line(), Rules.ASYNC_CONTEXT_LOSS);
+                    existing.location(m.file().relPath(), hop.line(), RuleCatalog.ASYNC_CONTEXT_LOSS);
                     continue;
                 }
                 String init = m.file().slice(Pos.start(field.getInitializer()), Pos.end(field.getInitializer()));
                 if (init.contains("ContextExecutors.wrap") || init.contains("ContextExecutorService.wrap")) {
                     continue;
                 }
-                OrderBuilder b = ctx.order(Rules.ASYNC_CONTEXT_LOSS, m, hop.line(), "field" + field.getSimpleName())
+                OrderBuilder b = ctx.order(RuleCatalog.ASYNC_CONTEXT_LOSS, m, hop.line(), "field" + field.getSimpleName())
                         .title(hop.api() + " on '" + field.getSimpleName() + "' loses MDC and trace context on the worker thread");
                 b.edit(Edit.replace(m.file().relPath(), Pos.start(field.getInitializer()), Pos.end(field.getInitializer()),
                         "ContextExecutors.wrap(" + init + ")"));
@@ -116,7 +117,7 @@ final class AsyncRules {
                 .filter(a -> a instanceof J.Lambda || a instanceof J.MemberReference
                         || TypeUtils.isAssignableTo("java.lang.Runnable", a.getType()))
                 .findFirst().orElse(null);
-        OrderBuilder b = ctx.orderNth(Rules.ASYNC_CONTEXT_LOSS, m, hop.line(), "thread")
+        OrderBuilder b = ctx.orderNth(RuleCatalog.ASYNC_CONTEXT_LOSS, m, hop.line(), "thread")
                 .title(hop.api() + " starts a thread without the caller's MDC/trace context");
         b.context(ctx.context(m, Pos.start(hop.call()), Text.oneLine(hop.call().printTrimmed(), 160), null));
         if (runnable == null) {
@@ -156,7 +157,7 @@ final class AsyncRules {
         String name = Text.kebab(m.owner().simpleName()) + "." + Text.kebab(taskName);
         int line = Pos.line(call.getName());
         String src = m.file().slice(Pos.start(task), Pos.end(task));
-        OrderBuilder b = ctx.orderNth(Rules.SCHEDULED_TASK_UNTRACED, m, line, "periodic")
+        OrderBuilder b = ctx.orderNth(RuleCatalog.SCHEDULED_TASK_UNTRACED, m, line, "periodic")
                 .title(call.getSimpleName() + " runs '" + Text.oneLine(src, 60) + "' periodically outside any trace: "
                         + "its logs have no trace id")
                 .context(ctx.context(m, Pos.start(call), Text.oneLine(call.printTrimmed(), 160), null));
@@ -228,7 +229,7 @@ final class AsyncRules {
         }
         String wrapper = call.getSimpleName().equals("onError") ? "wrapConsumer" : "wrapRunnable";
         String src = m.file().slice(Pos.start(cb), Pos.end(cb));
-        OrderBuilder b = ctx.orderNth(Rules.ASYNC_CONTEXT_LOSS, m, hop.line(), "emitter")
+        OrderBuilder b = ctx.orderNth(RuleCatalog.ASYNC_CONTEXT_LOSS, m, hop.line(), "emitter")
                 .title("SseEmitter." + call.getSimpleName() + " callback runs later on a container thread without MDC/trace context")
                 .context(ctx.context(m, Pos.start(call), Text.oneLine(call.printTrimmed(), 160), null));
         b.edit(Edit.replace(m.file().relPath(), Pos.start(cb), Pos.end(cb), "ContextPropagation." + wrapper + "(" + src + ")"));
@@ -321,10 +322,10 @@ final class AsyncRules {
                 .filter(l -> !namesSubscriber(l, emitter, bound))
                 .toList();
         int line = Pos.line(send.getName());
-        if (unnamed.isEmpty() || ctx.ignored(m.file(), line, Rules.SSE_BROADCAST_CONTEXT)) {
+        if (unnamed.isEmpty() || ctx.ignored(m.file(), line, RuleCatalog.SSE_BROADCAST_CONTEXT)) {
             return;
         }
-        ctx.orderNth(Rules.SSE_BROADCAST_CONTEXT, m, line, "broadcast")
+        ctx.orderNth(RuleCatalog.SSE_BROADCAST_CONTEXT, m, line, "broadcast")
                 .title("SseEmitter.send to every subscriber in " + m.label() + ": the lines logged per subscriber carry the "
                         + "sender's MDC and trace and do not name the subscriber")
                 .suggestion("send() writes on the calling thread, so no TaskDecorator or ContextExecutors carries the subscriber's "

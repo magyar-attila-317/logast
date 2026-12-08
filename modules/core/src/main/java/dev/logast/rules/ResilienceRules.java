@@ -1,4 +1,5 @@
 package dev.logast.rules;
+import dev.logast.catalog.RuleCatalog;
 
 
 /**
@@ -30,49 +31,49 @@ final class ResilienceRules {
 
     /** #398: each part is a class of its own; they run in this order (the findings' order). */
     void run() {
-        if (ctx.enabled(Rules.DB_NO_TIMEOUT)) {
+        if (ctx.enabled(RuleCatalog.DB_NO_TIMEOUT)) {
             new DbTimeoutRules(ctx).dbTimeouts();
         }
-        if (ctx.enabled(Rules.REMOTE_CALL_IN_TRANSACTION)) {
+        if (ctx.enabled(RuleCatalog.REMOTE_CALL_IN_TRANSACTION)) {
             new RemoteInTransactionRules(ctx).remoteInTransaction();
         }
-        if (ctx.enabled(Rules.SCHEDULED_WITHOUT_LOCK) && !ctx.policy.resilience().singleInstance()) {
+        if (ctx.enabled(RuleCatalog.SCHEDULED_WITHOUT_LOCK) && !ctx.policy.resilience().singleInstance()) {
             new ScheduledLockRules(ctx).scheduledWithoutLock();
         }
-        if (ctx.enabled(Rules.RETRY_INACTIVE)) {
+        if (ctx.enabled(RuleCatalog.RETRY_INACTIVE)) {
             new RetryInactiveRules(ctx).retryInactive();
         }
         BootExecutorRules boot = new BootExecutorRules(ctx);
-        if (ctx.enabled(Rules.UNBOUNDED_EXECUTOR)) {
+        if (ctx.enabled(RuleCatalog.UNBOUNDED_EXECUTOR)) {
             boot.bootTaskExecutor();
         }
-        if (ctx.enabled(Rules.SCHEDULER_SINGLE_THREAD)) {
+        if (ctx.enabled(RuleCatalog.SCHEDULER_SINGLE_THREAD)) {
             boot.singleThreadScheduler();
         }
         RolloutRules rollout = new RolloutRules(ctx);
-        if (ctx.enabled(Rules.SHUTDOWN_NOT_GRACEFUL)) {
+        if (ctx.enabled(RuleCatalog.SHUTDOWN_NOT_GRACEFUL)) {
             rollout.shutdown();
         }
-        if (ctx.enabled(Rules.HEALTH_PROBE_MISCONFIGURED) || ctx.enabled(Rules.READINESS_WITHOUT_DATABASE)) {
+        if (ctx.enabled(RuleCatalog.HEALTH_PROBE_MISCONFIGURED) || ctx.enabled(RuleCatalog.READINESS_WITHOUT_DATABASE)) {
             rollout.probes();
         }
-        if (ctx.enabled(Rules.CACHE_UNBOUNDED)) {
+        if (ctx.enabled(RuleCatalog.CACHE_UNBOUNDED)) {
             new CacheRules(ctx).caches();
         }
-        if (ctx.enabled(Rules.RABBIT_NO_ERROR_HANDLER)) {
+        if (ctx.enabled(RuleCatalog.RABBIT_NO_ERROR_HANDLER)) {
             new RabbitRules(ctx).rabbit();
         }
-        if (ctx.enabled(Rules.RETRY_IN_TRANSACTION)) {
+        if (ctx.enabled(RuleCatalog.RETRY_IN_TRANSACTION)) {
             new RetryInTransactionRules(ctx).retryInTransaction();
         }
-        if (ctx.enabled(Rules.RETRY_SETTINGS_HARDCODED)) {
+        if (ctx.enabled(RuleCatalog.RETRY_SETTINGS_HARDCODED)) {
             new RetrySettingsRules(ctx).run();
         }
-        if (ctx.enabled(Rules.RETRY_RECOMMENDED) || ctx.enabled(Rules.NESTED_RETRY) || ctx.enabled(Rules.RETRY_BYPASSED)) {
+        if (ctx.enabled(RuleCatalog.RETRY_RECOMMENDED) || ctx.enabled(RuleCatalog.NESTED_RETRY) || ctx.enabled(RuleCatalog.RETRY_BYPASSED)) {
             new RetryCoverageRules(ctx).run();
         }
         new TimeoutScanRules(ctx).run();
-        if (ctx.enabled(Rules.KAFKA_NO_ERROR_HANDLER)) {
+        if (ctx.enabled(RuleCatalog.KAFKA_NO_ERROR_HANDLER)) {
             new KafkaRules(ctx).kafka();
         }
     }

@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.LogCall;
 import dev.logast.policy.Policy;
 import dev.logast.model.MdcOp;
@@ -48,7 +49,7 @@ public final class RepeatedValueRules {
 
     void run() {
         int min = ctx.policy.mdc().extractRepeated();
-        if (!ctx.enabled(Rules.REPEATED_LOG_VALUE) || min <= 0) {
+        if (!ctx.enabled(RuleCatalog.REPEATED_LOG_VALUE) || min <= 0) {
             return;
         }
         // phase 1: what every method would scope, under exactly the conditions that produce an order
@@ -527,7 +528,7 @@ public final class RepeatedValueRules {
         int own = (int) all.stream().flatMap(c -> c.logs().stream()).distinct().count();
         int total = all.stream().mapToInt(c -> totals.getOrDefault(c.key(), 0)).max().orElse(own);
         List<String> keys = all.stream().map(Candidate::key).toList();
-        OrderBuilder b = ctx.order(Rules.REPEATED_LOG_VALUE, m, firstLine, "repeat|" + String.join(",", keys))
+        OrderBuilder b = ctx.order(RuleCatalog.REPEATED_LOG_VALUE, m, firstLine, "repeat|" + String.join(",", keys))
                 .title(String.join(", ", keys) + " logged by " + total + " statements in " + m.label()
                         + (total > own ? " and the methods it passes them to" : "")
                         + ": put them into MDC once, here, instead of into every message");
@@ -569,7 +570,7 @@ public final class RepeatedValueRules {
         int own = (int) cs.stream().flatMap(c -> c.logs().stream()).distinct().count();
         int total = cs.stream().mapToInt(c -> totals.getOrDefault(c.key(), 0)).max().orElse(own);
         List<String> keys = cs.stream().map(Candidate::key).toList();
-        OrderBuilder b = ctx.order(Rules.REPEATED_LOG_VALUE, m, firstLine, "repeat|" + String.join(",", keys))
+        OrderBuilder b = ctx.order(RuleCatalog.REPEATED_LOG_VALUE, m, firstLine, "repeat|" + String.join(",", keys))
                 .title(String.join(", ", keys) + " logged by " + total + " statements in " + m.label()
                         + (total > own ? " and the methods it passes " + (keys.size() == 1 ? "it" : "them") + " to" : "")
                         + ": put " + (keys.size() == 1 ? "it" : "them") + " into MDC once, here, instead of into every message");

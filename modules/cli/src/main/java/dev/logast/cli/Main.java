@@ -2,9 +2,9 @@ package dev.logast.cli;
 
 import dev.logast.Analysis;
 import dev.logast.Logast;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.Ansi;
 import dev.logast.policy.Policy;
-import dev.logast.rules.Rules;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
@@ -69,7 +69,7 @@ public final class Main {
     static final class StepNames implements Iterable<String> {
         @Override
         public Iterator<String> iterator() {
-            return java.util.Arrays.stream(Rules.Step.values()).map(st -> st.name().toLowerCase(java.util.Locale.ROOT)).iterator();
+            return java.util.Arrays.stream(RuleCatalog.Step.values()).map(st -> st.name().toLowerCase(java.util.Locale.ROOT)).iterator();
         }
     }
 
@@ -77,7 +77,7 @@ public final class Main {
     static final class PackNames implements Iterable<String> {
         @Override
         public Iterator<String> iterator() {
-            return Rules.packs().iterator();
+            return RuleCatalog.packs().iterator();
         }
     }
 
@@ -126,7 +126,7 @@ public final class Main {
 
         /** Whether a rule ran in this run: every rule, or with --pack only those of the packs named (#275). */
         java.util.function.Predicate<String> ranRule() {
-            return packs.isEmpty() ? rule -> true : rule -> rule != null && Rules.packsOf(rule).stream().anyMatch(packs::contains);
+            return packs.isEmpty() ? rule -> true : rule -> rule != null && RuleCatalog.packsOf(rule).stream().anyMatch(packs::contains);
         }
 
         List<Path> classpath() {

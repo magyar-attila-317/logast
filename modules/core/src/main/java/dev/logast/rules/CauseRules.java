@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.CatchInfo;
 import dev.logast.model.MethodInfo;
 import dev.logast.orders.Edit;
@@ -25,7 +26,7 @@ final class CauseRules {
     }
 
     void run() {
-        if (!ctx.enabled(Rules.CAUSE_DROPPED)) {
+        if (!ctx.enabled(RuleCatalog.CAUSE_DROPPED)) {
             return;
         }
         for (MethodInfo m : ctx.methods()) {
@@ -58,11 +59,11 @@ final class CauseRules {
 
     private void droppedByFactory(MethodInfo m, CatchInfo c, J.MethodInvocation mi) {
         int line = Pos.line(mi);
-        if (ctx.ignored(m.file(), line, Rules.CAUSE_DROPPED)) {
+        if (ctx.ignored(m.file(), line, RuleCatalog.CAUSE_DROPPED)) {
             return;
         }
         String call = Text.oneLine(mi.printTrimmed(), 120);
-        OrderBuilder b = ctx.orderNth(Rules.CAUSE_DROPPED, m, line, "cause")
+        OrderBuilder b = ctx.orderNth(RuleCatalog.CAUSE_DROPPED, m, line, "cause")
                 .title("catch (" + c.typeNames() + " " + c.param + ") throws " + call + " without " + c.param
                         + " as its cause: the original stack trace is lost")
                 .about(m.file().relPath(), c.clause)
@@ -81,11 +82,11 @@ final class CauseRules {
     private void dropped(MethodInfo m, CatchInfo c, J.NewClass nc) {
         SourceFileInfo f = m.file();
         int line = Pos.line(nc);
-        if (ctx.ignored(f, line, Rules.CAUSE_DROPPED) || nc.getClazz() == null) {
+        if (ctx.ignored(f, line, RuleCatalog.CAUSE_DROPPED) || nc.getClazz() == null) {
             return;
         }
         String type = nc.getClazz().printTrimmed();
-        OrderBuilder b = ctx.orderNth(Rules.CAUSE_DROPPED, m, line, "cause")
+        OrderBuilder b = ctx.orderNth(RuleCatalog.CAUSE_DROPPED, m, line, "cause")
                 .title("catch (" + c.typeNames() + " " + c.param + ") throws a new " + type + " without " + c.param
                         + " as its cause: the original stack trace is lost")
                 .about(f.relPath(), c.clause)

@@ -1,4 +1,5 @@
 package dev.logast.rules;
+import dev.logast.catalog.RuleCatalog;
 
 
 /**
@@ -36,32 +37,32 @@ final class AuditRules {
         AuditSupport.State state = new AuditSupport.State(ctx);
         AuditRecordRules records = new AuditRecordRules(state);
         AuditLoggerRules loggers = new AuditLoggerRules(state);
-        if (ctx.enabled(Rules.AUDIT_MISSING) || ctx.enabled(Rules.AUDIT_FAILURES_UNRECORDED)) {
+        if (ctx.enabled(RuleCatalog.AUDIT_MISSING) || ctx.enabled(RuleCatalog.AUDIT_FAILURES_UNRECORDED)) {
             new AuditActionRules(state).missing();
         }
-        if (ctx.enabled(Rules.AUDIT_SECURITY_EVENTS)) {
+        if (ctx.enabled(RuleCatalog.AUDIT_SECURITY_EVENTS)) {
             new AuditSecurityRules(state).securityEvents();
         }
-        if (ctx.enabled(Rules.AUDIT_RECORD_INCOMPLETE)) {
+        if (ctx.enabled(RuleCatalog.AUDIT_RECORD_INCOMPLETE)) {
             records.incompleteRecords();
             records.recordFields();
         }
-        if (ctx.enabled(Rules.AUDIT_LOG_MIXED) || ctx.enabled(Rules.AUDIT_LOGGER_UNROUTED)) {
+        if (ctx.enabled(RuleCatalog.AUDIT_LOG_MIXED) || ctx.enabled(RuleCatalog.AUDIT_LOGGER_UNROUTED)) {
             loggers.auditLoggers();   // collects the audit logger's lines for unroutedLogger
         }
-        if (ctx.enabled(Rules.AUDIT_LOGGER_UNROUTED)) {
+        if (ctx.enabled(RuleCatalog.AUDIT_LOGGER_UNROUTED)) {
             loggers.unroutedLogger();
         }
-        if (ctx.enabled(Rules.DATA_CHANGES_UNAUDITED)) {
+        if (ctx.enabled(RuleCatalog.DATA_CHANGES_UNAUDITED)) {
             new AuditDataChangeRules(state).dataChanges();
         }
-        if (ctx.enabled(Rules.AUDIT_BEFORE_COMMIT)) {
+        if (ctx.enabled(RuleCatalog.AUDIT_BEFORE_COMMIT)) {
             new AuditCommitRules(state).beforeCommit();
         }
-        if (ctx.enabled(Rules.AUDIT_RECORD_SECRET)) {
+        if (ctx.enabled(RuleCatalog.AUDIT_RECORD_SECRET)) {
             records.secrets();
         }
-        if (ctx.enabled(Rules.AUDIT_ACTOR_LOST_ASYNC)) {
+        if (ctx.enabled(RuleCatalog.AUDIT_ACTOR_LOST_ASYNC)) {
             new AuditAsyncRules(state).actorLostAsync();
         }
     }

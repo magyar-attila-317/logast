@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.graph.Types;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.Entrypoint;
@@ -41,16 +42,16 @@ final class AuditActionRules extends AuditSupport {
                 continue;
             }
             if (ctx.a.paths.reachableFrom(ep).stream().anyMatch(emitting::contains)) {
-                if (ctx.enabled(Rules.AUDIT_FAILURES_UNRECORDED) && !failuresAudited(ep, emitting)) {
+                if (ctx.enabled(RuleCatalog.AUDIT_FAILURES_UNRECORDED) && !failuresAudited(ep, emitting)) {
                     failuresUnrecorded(ep, action);
                 }
                 continue;
             }
             MethodInfo m = ep.method();
-            if (!ctx.enabled(Rules.AUDIT_MISSING) || ctx.ignored(m.file(), m.line(), Rules.AUDIT_MISSING)) {
+            if (!ctx.enabled(RuleCatalog.AUDIT_MISSING) || ctx.ignored(m.file(), m.line(), RuleCatalog.AUDIT_MISSING)) {
                 continue;
             }
-            ctx.order(Rules.AUDIT_MISSING, m, m.line(), "audit")
+            ctx.order(RuleCatalog.AUDIT_MISSING, m, m.line(), "audit")
                     .title(ep.label() + " is an auditable action (" + describe(action) + ") but records no audit event: "
                             + "who did what to which record is only in the logs, if at all")
                     .suggestion("Record an audit event on the success path with actor, tenant and the affected id"
@@ -67,10 +68,10 @@ final class AuditActionRules extends AuditSupport {
      */
     private void failuresUnrecorded(Entrypoint ep, Policy.AuditAction action) {
         MethodInfo m = ep.method();
-        if (ctx.ignored(m.file(), m.line(), Rules.AUDIT_FAILURES_UNRECORDED)) {
+        if (ctx.ignored(m.file(), m.line(), RuleCatalog.AUDIT_FAILURES_UNRECORDED)) {
             return;
         }
-        ctx.order(Rules.AUDIT_FAILURES_UNRECORDED, m, m.line(), "audit-failures")
+        ctx.order(RuleCatalog.AUDIT_FAILURES_UNRECORDED, m, m.line(), "audit-failures")
                 .title(ep.label() + " records an audit event only when it succeeds: a rejected or failed attempt leaves no "
                         + "record (" + describe(action) + ")")
                 .suggestion("Record the attempt's outcome either way: an audit call in a catch (with the failure) or in a "

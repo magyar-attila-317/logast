@@ -1,10 +1,10 @@
 package dev.logast.apply;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.Edit;
 import dev.logast.orders.ScanResult;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
-import dev.logast.rules.Rules;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -28,7 +28,7 @@ class ApplierGuardTest {
     Path root;
 
     private static WorkOrder order(String id, Edit edit) {
-        return new WorkOrder(id, Rules.DB_OUTCOME_UNLOGGED, List.of(Rules.DB_OUTCOME_UNLOGGED), "low", "test " + id,
+        return new WorkOrder(id, RuleCatalog.DB_OUTCOME_UNLOGGED, List.of(RuleCatalog.DB_OUTCOME_UNLOGGED), "low", "test " + id,
                 "A.java", 1, List.of(), null, List.of(), "", List.of(edit), Map.of(), WorkOrder.Context.EMPTY, List.of(), Map.of(),
                 null, null, List.of());
     }

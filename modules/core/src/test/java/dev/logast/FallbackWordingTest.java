@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.Edit;
 import dev.logast.orders.ScanResult;
 import dev.logast.orders.WorkOrder;
@@ -111,7 +112,7 @@ class FallbackWordingTest {
                 }
                 """);
         ScanResult r = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null)));
-        List<WorkOrder> swallowed = r.orders().stream().filter(o -> o.rule().equals(Rules.SWALLOWED_EXCEPTION)).toList();
+        List<WorkOrder> swallowed = r.orders().stream().filter(o -> o.rule().equals(RuleCatalog.SWALLOWED_EXCEPTION)).toList();
         Map<String, String> generated = swallowed.stream().filter(o -> o.slots().containsKey("MSG"))
                 .collect(Collectors.toMap(WorkOrder::method, o -> String.valueOf(o.slots().get("MSG").generated())));
         assertThat(generated).containsEntry("Rates.currency", "Fell back to default currency")

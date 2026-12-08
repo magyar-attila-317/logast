@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Annotations;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.MethodInfo;
@@ -78,8 +79,8 @@ final class AuditSecurityRules extends AuditSupport {
             Object[] first = inMemory.getFirst();
             dev.logast.parse.SourceFileInfo f = (dev.logast.parse.SourceFileInfo) first[0];
             int line = (Integer) first[1];
-            if (!ctx.ignored(f, line, Rules.AUDIT_SECURITY_EVENTS)) {
-                ctx.order(Rules.AUDIT_SECURITY_EVENTS, "security-events-in-memory").at(f.relPath(), line)
+            if (!ctx.ignored(f, line, RuleCatalog.AUDIT_SECURITY_EVENTS)) {
+                ctx.order(RuleCatalog.AUDIT_SECURITY_EVENTS, "security-events-in-memory").at(f.relPath(), line)
                         .title("Logins and denied access are recorded in an InMemoryAuditEventRepository (" + first[2] + "): a "
                                 + "bounded number of events in memory, lost on every restart; Spring Boot recommends it only for "
                                 + "development")
@@ -93,7 +94,7 @@ final class AuditSecurityRules extends AuditSupport {
                 .filter(c -> c.file().text().contains("SecurityFilterChain")).findFirst().orElse(null);
         String file = config != null ? config.file().relPath() : ServiceYaml.path(ctx);
         int line = config != null ? dev.logast.parse.Pos.line(config.decl()) : 1;
-        ctx.order(Rules.AUDIT_SECURITY_EVENTS, "security-events").at(file, line)
+        ctx.order(RuleCatalog.AUDIT_SECURITY_EVENTS, "security-events").at(file, line)
                 .title("Spring Security is used but nothing records failed logins, successful logins or denied access: "
                         + "brute force and privilege probing leave no audit trail")
                 .suggestion("Listen to AbstractAuthenticationFailureEvent, AuthenticationSuccessEvent and AuthorizationDeniedEvent "
@@ -141,8 +142,8 @@ final class AuditSecurityRules extends AuditSupport {
         }
         if (authorizationListener != null && !authorizationPublisher()) {
             MethodInfo m = authorizationListener;
-            if (!ctx.ignored(m.file(), m.line(), Rules.AUDIT_SECURITY_EVENTS)) {
-                ctx.order(Rules.AUDIT_SECURITY_EVENTS, m, m.line(), "security-events-authorization")
+            if (!ctx.ignored(m.file(), m.line(), RuleCatalog.AUDIT_SECURITY_EVENTS)) {
+                ctx.order(RuleCatalog.AUDIT_SECURITY_EVENTS, m, m.line(), "security-events-authorization")
                         .title(m.label() + " listens for authorization events, but no AuthorizationEventPublisher bean publishes "
                                 + "them: denied access is never recorded")
                         .suggestion("Declare an AuthorizationEventPublisher bean (new SpringAuthorizationEventPublisher("

@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.Edit;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
@@ -56,7 +57,7 @@ class LogOutputAllowlistTest {
                     }
                 }
                 """);
-        WorkOrder o = scan(dir).stream().filter(w -> w.rule().equals(Rules.MDC_KEY_NOT_IN_LOG_OUTPUT)).findFirst().orElseThrow();
+        WorkOrder o = scan(dir).stream().filter(w -> w.rule().equals(RuleCatalog.MDC_KEY_NOT_IN_LOG_OUTPUT)).findFirst().orElseThrow();
         Edit e = o.edits().getFirst();
         String after = LOGBACK.substring(0, e.start()) + e.text() + LOGBACK.substring(e.end());
         assertThat(after).contains("<includeMdcKeyName>traceId</includeMdcKeyName>\n"
@@ -65,13 +66,13 @@ class LogOutputAllowlistTest {
 
         Files.writeString(dir.resolve("src/main/resources/logback-spring.xml"), LOGBACK.replace(
                 "<includeMdcKeyName>traceId</includeMdcKeyName>", "<includeMdcKeyName>traceId</includeMdcKeyName>\n<includeMdcKeyName>orderId</includeMdcKeyName>"));
-        assertThat(scan(dir)).as("every key listed").noneMatch(w -> w.rule().equals(Rules.MDC_KEY_NOT_IN_LOG_OUTPUT));
+        assertThat(scan(dir)).as("every key listed").noneMatch(w -> w.rule().equals(RuleCatalog.MDC_KEY_NOT_IN_LOG_OUTPUT));
         Files.writeString(dir.resolve("src/main/resources/logback-spring.xml"), LOGBACK.replace("</includeMdcKeyName>\n            </encoder>",
                 "</includeMdcKeyName>\n<excludeMdcKeyName>orderId</excludeMdcKeyName>\n            </encoder>"));
-        assertThat(scan(dir)).filteredOn(w -> w.rule().equals(Rules.MDC_KEY_NOT_IN_LOG_OUTPUT)).singleElement()
+        assertThat(scan(dir)).filteredOn(w -> w.rule().equals(RuleCatalog.MDC_KEY_NOT_IN_LOG_OUTPUT)).singleElement()
                 .satisfies(w -> assertThat(w.edits()).as("excluded on purpose: reported").isEmpty());
         Files.writeString(dir.resolve("src/main/resources/logback-spring.xml"), "<configuration>\n</configuration>\n");
-        assertThat(scan(dir)).as("no list: every key is written").noneMatch(w -> w.rule().equals(Rules.MDC_KEY_NOT_IN_LOG_OUTPUT));
+        assertThat(scan(dir)).as("no list: every key is written").noneMatch(w -> w.rule().equals(RuleCatalog.MDC_KEY_NOT_IN_LOG_OUTPUT));
     }
 
     @Test

@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.Edit;
 
 import java.io.IOException;
@@ -55,7 +56,7 @@ final class VendorRules extends SetupSupport {
         if (hasMetrics()) {
             out.addAll(VENDORED_METRICS);
         }
-        if (ctx.enabled(Rules.ERROR_RESPONSE_UNTRACED) && ErrorRules.traceableErrors(ctx)) {
+        if (ctx.enabled(RuleCatalog.ERROR_RESPONSE_UNTRACED) && ErrorRules.traceableErrors(ctx)) {
             out.addAll(ErrorRules.webfluxOnly(ctx) ? VENDORED_ERRORS_REACTIVE : VENDORED_ERRORS);
         }
         if (usesBusinessBaggage()) {
@@ -115,7 +116,7 @@ final class VendorRules extends SetupSupport {
         Path javaRoot = ctx.a.index.classes().stream().map(c -> sourceRoot(c.file().absPath())).filter(Objects::nonNull)
                 .findFirst().orElse(root.resolve("src/main/java"));
         Path dir = javaRoot.resolve(pkg.replace('.', '/'));
-        OrderBuilder b = ctx.order(Rules.SETUP_SUPPORT_STARTER, "vendor|" + pkg).at(rel(dir.resolve("ObservedContext.java")), 1)
+        OrderBuilder b = ctx.order(RuleCatalog.SETUP_SUPPORT_STARTER, "vendor|" + pkg).at(rel(dir.resolve("ObservedContext.java")), 1)
                 .title("Copy the logging support classes into " + pkg + " (vendor mode, no library dependency)")
                 .suggestion("Generated code imports " + pkg + ".{ObservedContext, MdcScope, ContextExecutors}; the TaskDecorator, "
                         + "batch trace listener and ECS defaults are registered by component scan and spring.factories, each "
@@ -208,7 +209,7 @@ final class VendorRules extends SetupSupport {
                 continue;
             }
             if (b == null) {
-                b = ctx.order(Rules.SETUP_SUPPORT_STARTER, "vendor-update|" + ctx.a.supportPackage).at(rel(target), 1);
+                b = ctx.order(RuleCatalog.SETUP_SUPPORT_STARTER, "vendor-update|" + ctx.a.supportPackage).at(rel(target), 1);
             }
             b.edit(Edit.replace(rel(target), 0, existing.length(), current));
             changed.add(cls);
@@ -220,7 +221,7 @@ final class VendorRules extends SetupSupport {
                 continue;
             }
             if (b == null) {
-                b = ctx.order(Rules.SETUP_SUPPORT_STARTER, "vendor-update|" + ctx.a.supportPackage).at(rel(target), 1);
+                b = ctx.order(RuleCatalog.SETUP_SUPPORT_STARTER, "vendor-update|" + ctx.a.supportPackage).at(rel(target), 1);
             }
             b.edit(Edit.create(rel(target), vendoredFor(cls, ctx.a.supportPackage)));
             changed.add(cls + " (new)");

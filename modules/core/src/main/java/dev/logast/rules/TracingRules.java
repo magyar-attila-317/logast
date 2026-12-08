@@ -1,6 +1,7 @@
 package dev.logast.rules;
 
 import dev.logast.SpringProperties;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.graph.Types;
 import dev.logast.model.Annotations;
 import dev.logast.model.ClassInfo;
@@ -39,10 +40,10 @@ final class TracingRules {
     }
 
     void run() {
-        if (ctx.enabled(Rules.KAFKA_OBSERVATION_DISABLED)) {
+        if (ctx.enabled(RuleCatalog.KAFKA_OBSERVATION_DISABLED)) {
             kafka();
         }
-        if (ctx.enabled(Rules.RABBIT_OBSERVATION_DISABLED)) {
+        if (ctx.enabled(RuleCatalog.RABBIT_OBSERVATION_DISABLED)) {
             rabbit();
         }
         observedAnnotations();   // always: whether @Observed / @NewSpan count as observing (EntrypointRules)
@@ -51,25 +52,25 @@ final class TracingRules {
                 continue;
             }
             scan(m);
-            if (ctx.enabled(Rules.SPAN_NOT_CLOSED) && !m.owner().fqn().startsWith(ctx.a.supportPackage + ".")) {
+            if (ctx.enabled(RuleCatalog.SPAN_NOT_CLOSED) && !m.owner().fqn().startsWith(ctx.a.supportPackage + ".")) {
                 spans(m);
             }
-            if (ctx.enabled(Rules.SPAN_NAME_DYNAMIC) && !m.owner().fqn().startsWith(ctx.a.supportPackage + ".")) {
+            if (ctx.enabled(RuleCatalog.SPAN_NAME_DYNAMIC) && !m.owner().fqn().startsWith(ctx.a.supportPackage + ".")) {
                 spanNames(m);
             }
         }
-        if (ctx.enabled(Rules.TRACING_EXPORT_UNCONFIGURED) && ctx.a.appPackage != null) {
+        if (ctx.enabled(RuleCatalog.TRACING_EXPORT_UNCONFIGURED) && ctx.a.appPackage != null) {
             export();
         }
         // with the logging pack, SETUP_LOGBACK_XML replaces the file with Spring Boot's structured logging (MDC included)
-        if (ctx.enabled(Rules.TRACE_ID_NOT_LOGGED) && !ctx.enabled(Rules.SETUP_LOGBACK_XML) && ctx.a.appPackage != null) {
+        if (ctx.enabled(RuleCatalog.TRACE_ID_NOT_LOGGED) && !ctx.enabled(RuleCatalog.SETUP_LOGBACK_XML) && ctx.a.appPackage != null) {
             logPatterns();
         }
-        if (ctx.enabled(Rules.HTTP_CLIENT_UNTRACED)) {
+        if (ctx.enabled(RuleCatalog.HTTP_CLIENT_UNTRACED)) {
             fieldInitializers();
             feign();
         }
-        if (ctx.enabled(Rules.TRACING_SAMPLING) && ctx.a.appPackage != null) {
+        if (ctx.enabled(RuleCatalog.TRACING_SAMPLING) && ctx.a.appPackage != null) {
             sampling();
         }
     }
@@ -92,7 +93,7 @@ final class TracingRules {
                 return; // a placeholder like ${TRACING_SAMPLE_RATE}: decided at deploy time
             }
             if (p < 1.0) {
-                ctx.order(Rules.TRACING_SAMPLING, "sampling|" + value).at(applicationYml()[0], 1)
+                ctx.order(RuleCatalog.TRACING_SAMPLING, "sampling|" + value).at(applicationYml()[0], 1)
                         .title(SAMPLING + "=" + value + ": only " + Math.round(p * 100) + "% of traces are exported, "
                                 + "the trace ids in the other log lines lead nowhere")
                         .suggestion("Use 1.0 and let the collector sample (tail sampling keeps errors and slow requests), "
@@ -112,7 +113,7 @@ final class TracingRules {
             }
         }
         String[] yml = applicationYml();
-        OrderBuilder b = ctx.order(Rules.TRACING_SAMPLING, "sampling|unset").at(yml[0], 1)
+        OrderBuilder b = ctx.order(RuleCatalog.TRACING_SAMPLING, "sampling|unset").at(yml[0], 1)
                 .title("No tracing sampling set: Spring Boot exports 10% of traces, so 9 in 10 trace ids in the logs lead nowhere");
         // #297: how many traces are exported is a cost the team chooses, like a timeout (#271): written only when the
         // policy names it, proposed otherwise
@@ -201,7 +202,7 @@ final class TracingRules {
             return;
         }
         ctx.entry.observedAnnotationsActive(false);
-        if (!ctx.enabled(Rules.OBSERVED_ANNOTATION_INACTIVE)) {
+        if (!ctx.enabled(RuleCatalog.OBSERVED_ANNOTATION_INACTIVE)) {
             return;
         }
         // each pack switches on the annotations of its own concern: a run without the metrics pack leaves @Timed alone
@@ -222,7 +223,7 @@ final class TracingRules {
         if (!weaver) {
             missing.add("aspectjweaver");
         }
-        OrderBuilder b = ctx.order(Rules.OBSERVED_ANNOTATION_INACTIVE, "observed-annotations").at(rel, 1)
+        OrderBuilder b = ctx.order(RuleCatalog.OBSERVED_ANNOTATION_INACTIVE, "observed-annotations").at(rel, 1)
                 .title((observations ? "@Observed / @NewSpan" : "") + (observations && meters ? " / " : "")
                         + (meters ? "@Timed / @Counted" : "") + " do nothing without " + String.join(" and ", missing)
                         + ": the annotated methods run without " + (observations && meters ? "an observation, span, timer or counter"
@@ -230,8 +231,8 @@ final class TracingRules {
                 .doneWhen(ANNOTATIONS_ENABLED + " is true in the service's configuration and aspectjweaver is on the classpath "
                         + "or a dependency (spring-boot-starter-aspectj, Boot 3: spring-boot-starter-aop)");
         for (MethodInfo m : concerned) {
-            if (!ctx.ignored(m.file(), m.line(), Rules.OBSERVED_ANNOTATION_INACTIVE)) {
-                b.location(m.file().relPath(), m.line(), Rules.OBSERVED_ANNOTATION_INACTIVE);
+            if (!ctx.ignored(m.file(), m.line(), RuleCatalog.OBSERVED_ANNOTATION_INACTIVE)) {
+                b.location(m.file().relPath(), m.line(), RuleCatalog.OBSERVED_ANNOTATION_INACTIVE);
             }
         }
         // the Boot generation on the classpath names the starter that brings aspectjweaver (renamed in Boot 4)
@@ -354,10 +355,10 @@ final class TracingRules {
             }
             J.VariableDeclarations.NamedVariable decl = decls.get(v);
             int line = Pos.line(decl);
-            if (ctx.ignored(f, line, Rules.SPAN_NOT_CLOSED)) {
+            if (ctx.ignored(f, line, RuleCatalog.SPAN_NOT_CLOSED)) {
                 continue;
             }
-            ctx.orderNth(Rules.SPAN_NOT_CLOSED, m, line, "span")
+            ctx.orderNth(RuleCatalog.SPAN_NOT_CLOSED, m, line, "span")
                     .title(k.label() + " " + v + " in " + m.label() + " is started by hand: " + String.join("; ", problems))
                     .suggestion(k.template().formatted(v))
                     .doneWhen(v + "." + k.end() + "() runs in a finally block, a catch records the failure ("
@@ -556,10 +557,10 @@ final class TracingRules {
 
             private void report(J.MethodInvocation mi, String what, String fix) {
                 int line = Pos.line(mi.getName());   // in a chain: the line of this call, not of the chain's start
-                if (ctx.ignored(f, line, Rules.SPAN_NAME_DYNAMIC)) {
+                if (ctx.ignored(f, line, RuleCatalog.SPAN_NAME_DYNAMIC)) {
                     return;
                 }
-                ctx.orderNth(Rules.SPAN_NAME_DYNAMIC, m, line, "name")
+                ctx.orderNth(RuleCatalog.SPAN_NAME_DYNAMIC, m, line, "name")
                         .title(what + " in " + m.label() + ": every value starts its own timer series and span name")
                         .suggestion("Keep names and low-cardinality key values bounded: " + fix + ".")
                         .doneWhen("the name is built from constants only and no id is a low-cardinality key value")
@@ -619,13 +620,13 @@ final class TracingRules {
                 continue;
             }
             String rel = root.relativize(xml).toString().replace('\\', '/');
-            OrderBuilder b = ctx.order(Rules.TRACE_ID_NOT_LOGGED, "logback|" + rel).at(rel, lines.getFirst())
+            OrderBuilder b = ctx.order(RuleCatalog.TRACE_ID_NOT_LOGGED, "logback|" + rel).at(rel, lines.getFirst())
                     .title(name + " logs with a pattern of its own without the trace id: its log lines cannot be matched to a trace")
                     .suggestion("Add %X{traceId:-} %X{spanId:-} (or Spring Boot's ${LOG_CORRELATION_PATTERN:-}, which follows "
                             + "logging.pattern.correlation) to each <pattern>, or switch to structured logging "
                             + "(logging.structured.format.console), which writes every MDC value.")
                     .doneWhen("every text <pattern> of " + name + " contains traceId, %correlationId or ${LOG_CORRELATION_PATTERN}");
-            lines.stream().skip(1).forEach(l -> b.location(rel, l, Rules.TRACE_ID_NOT_LOGGED));
+            lines.stream().skip(1).forEach(l -> b.location(rel, l, RuleCatalog.TRACE_ID_NOT_LOGGED));
         }
         // Spring Boot's logging.pattern.* only shape its own configuration, not a file of the service's
         for (String kind : ownFile ? List.<String>of() : List.of("console", "file")) {
@@ -634,7 +635,7 @@ final class TracingRules {
                     || CORRELATED.matcher(pattern).find()) {
                 continue;
             }
-            ctx.order(Rules.TRACE_ID_NOT_LOGGED, "pattern|" + kind).at(applicationYml()[0], 1)
+            ctx.order(RuleCatalog.TRACE_ID_NOT_LOGGED, "pattern|" + kind).at(applicationYml()[0], 1)
                     .title("logging.pattern." + kind + " replaces Spring Boot's pattern without the trace id: its log lines "
                             + "cannot be matched to a trace")
                     .suggestion("Add ${LOG_CORRELATION_PATTERN:-} (Spring Boot's correlation id, logging.pattern.correlation) or "
@@ -677,7 +678,7 @@ final class TracingRules {
         String rel = applicationYml()[0];
         for (String s : switches) {
             if ("false".equals(ctx.a.springProperties.get(s))) {
-                ctx.order(Rules.TRACING_EXPORT_UNCONFIGURED, "export-off|" + s).at(rel, 1)
+                ctx.order(RuleCatalog.TRACING_EXPORT_UNCONFIGURED, "export-off|" + s).at(rel, 1)
                         .title(s + ": false in the base configuration: no trace is exported, the trace ids in the logs lead nowhere")
                         .suggestion("Remove it, or switch it off only in the profiles of environments without a collector.")
                         .doneWhen(s + " is not false in the base configuration");
@@ -695,7 +696,7 @@ final class TracingRules {
                 && c.file().text().contains("SpanExporter"))) {
             return;   // set per profile or by the deployment, exported by the agent, or an exporter bean of its own
         }
-        ctx.order(Rules.TRACING_EXPORT_UNCONFIGURED, "export|" + endpoint).at(rel, 1)
+        ctx.order(RuleCatalog.TRACING_EXPORT_UNCONFIGURED, "export|" + endpoint).at(rel, 1)
                 .title("Traces are exported nowhere: " + endpoint + " is not set, so Spring Boot creates no OTLP exporter and "
                         + "the trace ids in the logs lead nowhere")
                 .suggestion("Set the collector's endpoint per environment: " + endpoint + " in application-<profile>.yml, or "
@@ -753,7 +754,7 @@ final class TracingRules {
                     })
                     .anyMatch(p -> {
                         String text = SetupSupport.read(p);
-                        return !text.contains(Rules.TRACING_EXPORT_UNCONFIGURED) && names.stream().anyMatch(text::contains);
+                        return !text.contains(RuleCatalog.TRACING_EXPORT_UNCONFIGURED) && names.stream().anyMatch(text::contains);
                     });
         } catch (java.io.IOException | java.io.UncheckedIOException e) {
             return false;
@@ -778,16 +779,16 @@ final class TracingRules {
                 continue;
             }
             int line = Pos.line(c.decl());
-            if (ctx.ignored(c.file(), line, Rules.HTTP_CLIENT_UNTRACED)) {
+            if (ctx.ignored(c.file(), line, RuleCatalog.HTTP_CLIENT_UNTRACED)) {
                 continue;
             }
             if (b == null) {
-                b = ctx.order(Rules.HTTP_CLIENT_UNTRACED, "feign").at(c.file().relPath(), line)
+                b = ctx.order(RuleCatalog.HTTP_CLIENT_UNTRACED, "feign").at(c.file().relPath(), line)
                         .title("OpenFeign clients without feign-micrometer: no traceparent header, the called service starts a new trace")
                         .suggestion("Add implementation(\"io.github.openfeign:feign-micrometer\") (version from the Spring Cloud BOM); "
                                 + "Spring Cloud OpenFeign then instruments every client.");
             } else {
-                b.location(c.file().relPath(), line, Rules.HTTP_CLIENT_UNTRACED);
+                b.location(c.file().relPath(), line, RuleCatalog.HTTP_CLIENT_UNTRACED);
             }
         }
     }
@@ -844,7 +845,7 @@ final class TracingRules {
     private void httpClient(MethodInfo m, J tree, String[] hit, int ordinal) {
         SourceFileInfo f = m.file();
         int line = Pos.line(tree);
-        if (ctx.ignored(f, line, Rules.HTTP_CLIENT_UNTRACED)) {
+        if (ctx.ignored(f, line, RuleCatalog.HTTP_CLIENT_UNTRACED)) {
             return;
         }
         String other = switch (hit[0]) {
@@ -858,7 +859,7 @@ final class TracingRules {
             default -> null;
         };
         if (other != null) {
-            ctx.order(Rules.HTTP_CLIENT_UNTRACED, m, line, "client" + ordinal)
+            ctx.order(RuleCatalog.HTTP_CLIENT_UNTRACED, m, line, "client" + ordinal)
                     .title(hit[0] + " sends no traceparent header: the called service starts a new trace")
                     .suggestion(other)
                     .context(ctx.context(m, Pos.start(tree), Text.oneLine(f.slice(Pos.start(tree), Pos.end(tree)), 160), null));
@@ -869,7 +870,7 @@ final class TracingRules {
             case "WebClient" -> WEB_CLIENT;
             default -> REST_TEMPLATE;
         };
-        OrderBuilder b = ctx.order(Rules.HTTP_CLIENT_UNTRACED, m, line, "client" + ordinal)
+        OrderBuilder b = ctx.order(RuleCatalog.HTTP_CLIENT_UNTRACED, m, line, "client" + ordinal)
                 .title(hit[0] + " built by hand: no traceparent header, the called service starts a new trace")
                 .context(ctx.context(m, Pos.start(tree), Text.oneLine(f.slice(Pos.start(tree), Pos.end(tree)), 160), null));
         boolean constructorOfBean = m.decl().isConstructor() && isBean(m.owner());
@@ -1089,8 +1090,8 @@ final class TracingRules {
                         continue;
                     }
                     int line = Pos.line(init);
-                    if (!ctx.ignored(c.file(), line, Rules.HTTP_CLIENT_UNTRACED)) {
-                        ctx.order(Rules.HTTP_CLIENT_UNTRACED, c.fqn() + "|field|" + v.getSimpleName())
+                    if (!ctx.ignored(c.file(), line, RuleCatalog.HTTP_CLIENT_UNTRACED)) {
+                        ctx.order(RuleCatalog.HTTP_CLIENT_UNTRACED, c.fqn() + "|field|" + v.getSimpleName())
                                 .at(c.file().relPath(), line)
                                 .title(hit[0] + " in a field initializer: no traceparent header on outgoing calls")
                                 .suggestion("Build it in the constructor from an injected, instrumented builder ("
@@ -1116,14 +1117,14 @@ final class TracingRules {
 
             @Override
             public J.MethodInvocation visitMethodInvocation(J.MethodInvocation mi, Integer p) {
-                if (ctx.enabled(Rules.HTTP_CLIENT_UNTRACED)) {
+                if (ctx.enabled(RuleCatalog.HTTP_CLIENT_UNTRACED)) {
                     String[] hit = untracedClient(mi, f);
                     if (hit != null) {
                         httpClient(m, mi, hit, ordinal[0]++);
                         return mi; // the builder chain below is replaced as a whole
                     }
                 }
-                if (ctx.enabled(Rules.JOB_LAUNCH_UNTRACED) && !propagates && mi.getMethodType() != null) {
+                if (ctx.enabled(RuleCatalog.JOB_LAUNCH_UNTRACED) && !propagates && mi.getMethodType() != null) {
                     String owner = Types.owner(mi);
                     if (mi.getSimpleName().equals("triggerJob") && owner.equals("org.quartz.Scheduler")) {
                         quartzTrigger(m, mi, getCursor(), ordinal[0]++);
@@ -1140,13 +1141,13 @@ final class TracingRules {
 
             @Override
             public J.NewClass visitNewClass(J.NewClass nc, Integer p) {
-                if (ctx.enabled(Rules.HTTP_CLIENT_UNTRACED)) {
+                if (ctx.enabled(RuleCatalog.HTTP_CLIENT_UNTRACED)) {
                     String[] hit = untracedClient(nc, f);
                     if (hit != null) {
                         httpClient(m, nc, hit, ordinal[0]++);
                     }
                 }
-                if (ctx.enabled(Rules.JOB_LAUNCH_UNTRACED) && !propagates
+                if (ctx.enabled(RuleCatalog.JOB_LAUNCH_UNTRACED) && !propagates
                         && TypeUtils.isOfClassType(nc.getType(), "java.lang.ProcessBuilder")) {
                     processBuilder(m, nc, getCursor(), ordinal[0]++);
                 }
@@ -1158,7 +1159,7 @@ final class TracingRules {
     private OrderBuilder jobOrder(MethodInfo m, J tree, int ordinal, String what) {
         // in a builder chain the invocation starts at the chain's first line: anchor on the method name instead
         int line = tree instanceof J.MethodInvocation mi ? Pos.line(mi.getName()) : Pos.line(tree);
-        OrderBuilder b = ctx.order(Rules.JOB_LAUNCH_UNTRACED, m, line, "job" + ordinal)
+        OrderBuilder b = ctx.order(RuleCatalog.JOB_LAUNCH_UNTRACED, m, line, "job" + ordinal)
                 .title(what + " started without TRACEPARENT: the job runs as a new, unrelated trace")
                 .context(ctx.context(m, Pos.start(tree), Text.oneLine(tree.printTrimmed(), 160), null));
         ctx.dependOnStarter(b);
@@ -1179,7 +1180,7 @@ final class TracingRules {
      */
     private void quartzTrigger(MethodInfo m, J.MethodInvocation mi, Cursor cursor, int ordinal) {
         SourceFileInfo f = m.file();
-        if (ctx.ignored(f, Pos.line(mi.getName()), Rules.JOB_LAUNCH_UNTRACED)) {
+        if (ctx.ignored(f, Pos.line(mi.getName()), RuleCatalog.JOB_LAUNCH_UNTRACED)) {
             return;
         }
         String listenerContext = jobListener(m.owner()) ? EntrypointRules.quartzContext(m) : null;
@@ -1210,7 +1211,7 @@ final class TracingRules {
 
     /** {@code .withImage(x)} → {@code .withImage(x).addAllToEnv(<trace env vars>)}. */
     private void fabric8(MethodInfo m, J.MethodInvocation withImage, int ordinal) {
-        if (ctx.ignored(m.file(), Pos.line(withImage.getName()), Rules.JOB_LAUNCH_UNTRACED)) {
+        if (ctx.ignored(m.file(), Pos.line(withImage.getName()), RuleCatalog.JOB_LAUNCH_UNTRACED)) {
             return;
         }
         SourceFileInfo f = m.file();
@@ -1225,7 +1226,7 @@ final class TracingRules {
     /** {@code ProcessBuilder pb = new ProcessBuilder(..);} → next line {@code pb.environment().putAll(TraceContextEnv.current());}. */
     private void processBuilder(MethodInfo m, J.NewClass nc, Cursor cursor, int ordinal) {
         SourceFileInfo f = m.file();
-        if (ctx.ignored(f, Pos.line(nc), Rules.JOB_LAUNCH_UNTRACED)) {
+        if (ctx.ignored(f, Pos.line(nc), RuleCatalog.JOB_LAUNCH_UNTRACED)) {
             return;
         }
         OrderBuilder b = jobOrder(m, nc, ordinal, "Process");
@@ -1267,7 +1268,7 @@ final class TracingRules {
         }
         String rel = applicationYml()[0];
         Path yml = ctx.a.project.root().resolve(rel);
-        OrderBuilder b = ctx.order(Rules.KAFKA_OBSERVATION_DISABLED, "kafka|" + String.join(",", missing.keySet()))
+        OrderBuilder b = ctx.order(RuleCatalog.KAFKA_OBSERVATION_DISABLED, "kafka|" + String.join(",", missing.keySet()))
                 .at(rel, 1)
                 .title("Kafka " + String.join(" and ", missing.keySet()) + " without observation: the trace stops at the topic");
         StringBuilder snippet = new StringBuilder("spring:\n  kafka:\n");
@@ -1275,8 +1276,8 @@ final class TracingRules {
         {
             ServiceYaml.merge(ctx, b, snippet.toString());
         }
-        templateUses.forEach(t -> b.location(t[0], Integer.parseInt(t[1]), Rules.KAFKA_OBSERVATION_DISABLED));
-        listeners.forEach(ep -> b.location(ep.method().file().relPath(), ep.method().line(), Rules.KAFKA_OBSERVATION_DISABLED));
+        templateUses.forEach(t -> b.location(t[0], Integer.parseInt(t[1]), RuleCatalog.KAFKA_OBSERVATION_DISABLED));
+        listeners.forEach(ep -> b.location(ep.method().file().relPath(), ep.method().line(), RuleCatalog.KAFKA_OBSERVATION_DISABLED));
         if (missing.containsKey("listener")) {
             ctx.entry.kafkaObservation(true);
         }
@@ -1295,10 +1296,10 @@ final class TracingRules {
             return;
         }
         String rel = applicationYml()[0];
-        OrderBuilder b = ctx.order(Rules.RABBIT_OBSERVATION_DISABLED, "rabbit|" + type).at(rel, 1)
+        OrderBuilder b = ctx.order(RuleCatalog.RABBIT_OBSERVATION_DISABLED, "rabbit|" + type).at(rel, 1)
                 .title("RabbitMQ listeners without observation: the trace stops at the queue");
         ServiceYaml.merge(ctx, b, "spring:\n  rabbitmq:\n    listener:\n      " + type + ":\n        observation-enabled: true\n");
-        listeners.forEach(ep -> b.location(ep.method().file().relPath(), ep.method().line(), Rules.RABBIT_OBSERVATION_DISABLED));
+        listeners.forEach(ep -> b.location(ep.method().file().relPath(), ep.method().line(), RuleCatalog.RABBIT_OBSERVATION_DISABLED));
         ctx.entry.rabbitObservation(true);
     }
 }

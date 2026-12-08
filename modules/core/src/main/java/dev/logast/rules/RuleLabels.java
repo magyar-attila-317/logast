@@ -1,12 +1,13 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import java.util.Map;
 
-import static dev.logast.rules.Rules.*;
+import static dev.logast.catalog.RuleCatalog.*;
 
 /**
  * A few plain words per rule, for the human summary (#101): what the finding is about, without the rule id's jargon.
- * Every rule of {@link Rules#all()} has one (RuleLabelsTest).
+ * Every rule of {@link RuleCatalog#all()} has one (RuleLabelsTest).
  */
 public final class RuleLabels {
     private RuleLabels() {

@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.Slot;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
@@ -55,7 +56,7 @@ class SwallowedPhrasingTest {
     }
 
     private static Slot slot(List<WorkOrder> orders, String method) {
-        return orders.stream().filter(o -> o.rule().equals(Rules.SWALLOWED_EXCEPTION) && method.equals(o.method()))
+        return orders.stream().filter(o -> o.rule().equals(RuleCatalog.SWALLOWED_EXCEPTION) && method.equals(o.method()))
                 .findFirst().orElseThrow().slots().get("MSG");
     }
 }

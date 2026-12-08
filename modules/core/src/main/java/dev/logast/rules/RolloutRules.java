@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Annotations;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.Entrypoint;
@@ -76,7 +77,7 @@ final class RolloutRules extends ResilienceSupport {
         boolean web = ctx.a.entrypoints.stream().anyMatch(ep -> ep.kind() == Entrypoint.Kind.HTTP);
         if (web && "immediate".equalsIgnoreCase(value("server.shutdown"))) {
             String[] at = configLine("server.shutdown");
-            ctx.order(Rules.SHUTDOWN_NOT_GRACEFUL, "shutdown-immediate").at(at[0], Integer.parseInt(at[1]))
+            ctx.order(RuleCatalog.SHUTDOWN_NOT_GRACEFUL, "shutdown-immediate").at(at[0], Integer.parseInt(at[1]))
                     .title("server.shutdown: immediate turns graceful shutdown off: every rollout, restart or scale-down cuts "
                             + "off the requests still running (Spring Boot shuts down gracefully by default)")
                     .suggestion("Remove server.shutdown: immediate (graceful is the default for Tomcat, Jetty and Reactor "
@@ -112,7 +113,7 @@ final class RolloutRules extends ResilienceSupport {
             return;
         }
         String[] at = phaseValue == null ? new String[]{ServiceYaml.path(ctx), "1"} : configLine("spring.lifecycle.timeout-per-shutdown-phase");
-        ctx.order(Rules.SHUTDOWN_NOT_GRACEFUL, "shutdown-phase").at(at[0], Integer.parseInt(at[1]))
+        ctx.order(RuleCatalog.SHUTDOWN_NOT_GRACEFUL, "shutdown-phase").at(at[0], Integer.parseInt(at[1]))
                 .title("Shutdown waits " + (phaseValue == null ? "30s (spring.lifecycle.timeout-per-shutdown-phase, the default)"
                         : phaseValue + " (spring.lifecycle.timeout-per-shutdown-phase)") + ", less than the service lets work "
                         + "run (" + longest + "): work still running when a rollout stops the instance is cut off")
@@ -153,9 +154,9 @@ final class RolloutRules extends ResilienceSupport {
         String enabledKey = value("management.endpoint.health.probes.enabled") != null ? "management.endpoint.health.probes.enabled"
                 : value("management.health.probes.enabled") != null ? "management.health.probes.enabled" : null;
         boolean disabled = enabledKey != null && "false".equalsIgnoreCase(value(enabledKey));
-        if (ctx.enabled(Rules.HEALTH_PROBE_MISCONFIGURED) && disabled) {
+        if (ctx.enabled(RuleCatalog.HEALTH_PROBE_MISCONFIGURED) && disabled) {
             String[] at = configLine(enabledKey);
-            ctx.order(Rules.HEALTH_PROBE_MISCONFIGURED, "probes-disabled").at(at[0], Integer.parseInt(at[1]))
+            ctx.order(RuleCatalog.HEALTH_PROBE_MISCONFIGURED, "probes-disabled").at(at[0], Integer.parseInt(at[1]))
                     .title(enabledKey + ": false switches the liveness and readiness groups off, on Kubernetes too: "
                             + "/actuator/health/liveness and /readiness disappear, and probes pointed at /actuator/health "
                             + "restart or unroute the instance whenever any dependency is down")
@@ -167,9 +168,9 @@ final class RolloutRules extends ResilienceSupport {
         }
         List<String> liveness = values("management.endpoint.health.group.liveness.include");
         List<String> external = liveness.stream().filter(i -> EXTERNAL_INDICATORS.contains(i.toLowerCase(Locale.ROOT))).toList();
-        if (ctx.enabled(Rules.HEALTH_PROBE_MISCONFIGURED) && !external.isEmpty()) {
+        if (ctx.enabled(RuleCatalog.HEALTH_PROBE_MISCONFIGURED) && !external.isEmpty()) {
             String[] at = configLine("management.endpoint.health.group.liveness.include");
-            ctx.order(Rules.HEALTH_PROBE_MISCONFIGURED, "liveness-external").at(at[0], Integer.parseInt(at[1]))
+            ctx.order(RuleCatalog.HEALTH_PROBE_MISCONFIGURED, "liveness-external").at(at[0], Integer.parseInt(at[1]))
                     .title("The liveness group includes " + String.join(", ", external) + ": when that system is down, every "
                             + "instance fails liveness and is restarted, which does not bring it back (liveness should not "
                             + "depend on external systems)")
@@ -181,9 +182,9 @@ final class RolloutRules extends ResilienceSupport {
                             + String.join(", ", new TreeSet<>(EXTERNAL_INDICATORS)));
         }
         List<String> readiness = values("management.endpoint.health.group.readiness.include");
-        if (ctx.enabled(Rules.READINESS_WITHOUT_DATABASE) && !disabled && actuator() && usesDatabase()
+        if (ctx.enabled(RuleCatalog.READINESS_WITHOUT_DATABASE) && !disabled && actuator() && usesDatabase()
                 && readiness.stream().noneMatch(i -> i.equalsIgnoreCase("db") || i.equals("*"))) {
-            ctx.order(Rules.READINESS_WITHOUT_DATABASE, "readiness-db").at(ServiceYaml.path(ctx), 1)
+            ctx.order(RuleCatalog.READINESS_WITHOUT_DATABASE, "readiness-db").at(ServiceYaml.path(ctx), 1)
                     .title("The readiness group does not include the database (db): an instance that lost its database keeps "
                             + "receiving traffic and fails it (Spring Boot adds no other checks to readiness by default)")
                     .suggestion("Decide, as the Spring Boot reference puts it a judgement call: include it "

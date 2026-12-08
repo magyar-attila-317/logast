@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.LogCall;
 import dev.logast.model.MdcOp;
 import dev.logast.model.MethodInfo;
@@ -30,7 +31,7 @@ final class KeyConflictRules {
     }
 
     void run() {
-        if (!ctx.enabled(Rules.LOG_KEY_NESTING_CONFLICT)) {
+        if (!ctx.enabled(RuleCatalog.LOG_KEY_NESTING_CONFLICT)) {
             return;
         }
         Map<String, List<Use>> uses = new TreeMap<>();
@@ -76,13 +77,13 @@ final class KeyConflictRules {
             Use anchor = plain.stream().filter(u -> u.method() != null).findFirst()
                     .or(() -> nested.stream().flatMap(n -> uses.get(n).stream()).filter(u -> u.method() != null).findFirst())
                     .orElse(null);
-            if (anchor == null || ctx.ignored(anchor.method().file(), anchor.line(), Rules.LOG_KEY_NESTING_CONFLICT)) {
+            if (anchor == null || ctx.ignored(anchor.method().file(), anchor.line(), RuleCatalog.LOG_KEY_NESTING_CONFLICT)) {
                 continue;   // only in logast.yaml: the vocabulary check is the policy's (and has no line to point at)
             }
             String where = String.join(", ", plain.stream().map(Use::where).distinct().limit(3).toList());
             String nestedWhere = String.join("; ", nested.stream().map(n -> n + " at "
                     + String.join(", ", uses.get(n).stream().map(Use::where).distinct().limit(2).toList())).toList());
-            OrderBuilder b = ctx.order(Rules.LOG_KEY_NESTING_CONFLICT, anchor.method(), anchor.line(), "keynest|" + parent)
+            OrderBuilder b = ctx.order(RuleCatalog.LOG_KEY_NESTING_CONFLICT, anchor.method(), anchor.line(), "keynest|" + parent)
                     .title("Log field '" + parent + "' and '" + nested.getFirst() + "'" + (nested.size() > 1 ? " (and "
                             + (nested.size() - 1) + " more)" : "") + " in one service: the search index maps " + parent
                             + " as an object for the dotted ones, so a line with a plain " + parent + " value is rejected "
@@ -95,7 +96,7 @@ final class KeyConflictRules {
                     .doneWhen("no key " + parent + " is logged next to " + parent + ".…");
             for (String n : nested) {
                 uses.get(n).stream().filter(u -> u.method() != null).findFirst()
-                        .ifPresent(u -> b.location(u.method().file().relPath(), u.line(), Rules.LOG_KEY_NESTING_CONFLICT));
+                        .ifPresent(u -> b.location(u.method().file().relPath(), u.line(), RuleCatalog.LOG_KEY_NESTING_CONFLICT));
             }
         }
     }

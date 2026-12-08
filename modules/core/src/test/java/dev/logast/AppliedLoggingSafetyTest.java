@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.Edit;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
@@ -79,7 +80,7 @@ class AppliedLoggingSafetyTest {
                 }
                 """);
         assertThat(scan(dir)).as("plain values and a capped stream are the information")
-                .noneMatch(o -> o.rule().equals(Rules.LOG_COLLECTION_ARGUMENT));
+                .noneMatch(o -> o.rule().equals(RuleCatalog.LOG_COLLECTION_ARGUMENT));
     }
 
     @Test
@@ -136,9 +137,9 @@ class AppliedLoggingSafetyTest {
                 """);
         List<WorkOrder> orders = scan(dir);
         assertThat(orders).as("the caller logs the exception: the rule has a case").anyMatch(o -> "Lookup.load".equals(o.method())
-                && (o.rule().equals(Rules.LOG_AND_RETHROW) || o.rule().equals(Rules.EXCEPTION_LOGGED_TWICE)));
+                && (o.rule().equals(RuleCatalog.LOG_AND_RETHROW) || o.rule().equals(RuleCatalog.EXCEPTION_LOGGED_TWICE)));
         assertThat(orders).filteredOn(o -> "Lookup.load".equals(o.method())
-                        && (o.rule().equals(Rules.LOG_AND_RETHROW) || o.rule().equals(Rules.EXCEPTION_LOGGED_TWICE)))
+                        && (o.rule().equals(RuleCatalog.LOG_AND_RETHROW) || o.rule().equals(RuleCatalog.EXCEPTION_LOGGED_TWICE)))
                 .allSatisfy(o -> assertThat(o.edits()).as("the tenant goes with the line: not deleted").isEmpty());
     }
 
@@ -269,7 +270,7 @@ class AppliedLoggingSafetyTest {
                     }
                 }
                 """);
-        assertThat(scan(dir)).filteredOn(o -> "Importer.load".equals(o.method()) && o.rule().equals(Rules.SWALLOWED_EXCEPTION))
+        assertThat(scan(dir)).filteredOn(o -> "Importer.load".equals(o.method()) && o.rule().equals(RuleCatalog.SWALLOWED_EXCEPTION))
                 .allSatisfy(o -> assertThat(o.edits()).as("recorded and skipped: no line").isEmpty());
     }
 
@@ -321,7 +322,7 @@ class AppliedLoggingSafetyTest {
                     }
                 }
                 """);
-        assertThat(scan(dir)).filteredOn(o -> o.rule().equals(Rules.SWALLOWED_EXCEPTION) && o.method().startsWith("Readiness."))
+        assertThat(scan(dir)).filteredOn(o -> o.rule().equals(RuleCatalog.SWALLOWED_EXCEPTION) && o.method().startsWith("Readiness."))
                 .hasSize(2).allSatisfy(o -> assertThat(o.edits()).as(o.method() + ": recorded and moved on: no line").isEmpty());
     }
 
@@ -375,7 +376,7 @@ class AppliedLoggingSafetyTest {
                     }
                 }
                 """);
-        var orders = scan(dir).stream().filter(o -> o.rule().equals(Rules.SWALLOWED_EXCEPTION)).toList();
+        var orders = scan(dir).stream().filter(o -> o.rule().equals(RuleCatalog.SWALLOWED_EXCEPTION)).toList();
         assertThat(orders).filteredOn(o -> o.method().equals("RecipeImport.lines") || o.method().equals("RecipeImport.assignments"))
                 .hasSize(2).allSatisfy(o -> assertThat(o.edits()).as(o.method() + ": recorded and skipped: no line").isEmpty());
         assertThat(orders).filteredOn(o -> o.method().equals("RecipeImport.once")).singleElement()

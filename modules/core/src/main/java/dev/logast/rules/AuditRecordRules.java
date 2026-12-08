@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Annotations;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.MethodInfo;
@@ -240,7 +241,7 @@ final class AuditRecordRules extends AuditSupport {
             return;
         }
         int line = Pos.line(mi);
-        if (ctx.ignored(m.file(), line, Rules.AUDIT_RECORD_INCOMPLETE)) {
+        if (ctx.ignored(m.file(), line, RuleCatalog.AUDIT_RECORD_INCOMPLETE)) {
             return;
         }
         String record = "The audit record " + mi.getSimpleName() + "(…) in " + m.label();
@@ -251,7 +252,7 @@ final class AuditRecordRules extends AuditSupport {
                 target ? null : "an argument is the record's id (a domain key, or named id, …Id, …Key, …Code, …Number)")
                 .filter(Objects::nonNull).toList());
         if (!actor && client != null) {
-            ctx.orderNth(Rules.AUDIT_RECORD_INCOMPLETE, m, line, "audit-record")
+            ctx.orderNth(RuleCatalog.AUDIT_RECORD_INCOMPLETE, m, line, "audit-record")
                     .title(record + " takes the acting user from the request (" + client.printTrimmed()
                             + "): the client can name anyone" + (target ? "" : ", and it does not say to which record"))
                     .suggestion("Record the authenticated user instead (SecurityContextHolder, a Principal / Authentication "
@@ -261,7 +262,7 @@ final class AuditRecordRules extends AuditSupport {
             return;
         }
         String missing = !actor && !target ? "who did it and to which record" : !actor ? "who did it" : "to which record";
-        ctx.orderNth(Rules.AUDIT_RECORD_INCOMPLETE, m, line, "audit-record")
+        ctx.orderNth(RuleCatalog.AUDIT_RECORD_INCOMPLETE, m, line, "audit-record")
                 .title(record + " does not say " + missing)
                 .suggestion((!actor ? "Pass the acting user (from the security context: SecurityContextHolder / the "
                         + "authenticated principal), or let the audit method read it itself. " : "")
@@ -368,12 +369,12 @@ final class AuditRecordRules extends AuditSupport {
             boolean outcome = statesOutcome(t) || calls.stream().allMatch(c -> args(c).stream().anyMatch(this::outcomeValue));
             boolean correlation = carriesCorrelation(t, 1) || calls.stream().allMatch(c -> args(c).stream()
                     .anyMatch(a -> correlationValue(a, c.m())));
-            if (outcome && correlation || ctx.ignored(t.file(), t.line(), Rules.AUDIT_RECORD_INCOMPLETE)) {
+            if (outcome && correlation || ctx.ignored(t.file(), t.line(), RuleCatalog.AUDIT_RECORD_INCOMPLETE)) {
                 continue;
             }
             String missing = !outcome && !correlation ? "whether the action succeeded, nor which request they belong to"
                     : !outcome ? "whether the action succeeded" : "which request they belong to (no trace or correlation id)";
-            ctx.orderNth(Rules.AUDIT_RECORD_INCOMPLETE, t, t.line(), "audit-record-fields")
+            ctx.orderNth(RuleCatalog.AUDIT_RECORD_INCOMPLETE, t, t.line(), "audit-record-fields")
                     .title("The audit records " + t.label() + " writes (" + calls.size() + " call" + (calls.size() == 1 ? "" : "s")
                             + ") do not say " + missing)
                     .suggestion((!outcome ? "Record the outcome (succeeded, failed, denied; with the failure's reason): an "
@@ -515,10 +516,10 @@ final class AuditRecordRules extends AuditSupport {
                     }
                 }
             }
-            if (found.isEmpty() || ctx.ignored(c.m().file(), c.line(), Rules.AUDIT_RECORD_SECRET)) {
+            if (found.isEmpty() || ctx.ignored(c.m().file(), c.line(), RuleCatalog.AUDIT_RECORD_SECRET)) {
                 continue;
             }
-            ctx.orderNth(Rules.AUDIT_RECORD_SECRET, c.m(), c.line(), "audit-record-secret")
+            ctx.orderNth(RuleCatalog.AUDIT_RECORD_SECRET, c.m(), c.line(), "audit-record-secret")
                     .title("The audit record " + c.mi().getSimpleName() + "(…) in " + c.m().label() + " holds a secret: "
                             + Text.oneLine(String.join(", ", found), 160))
                     .suggestion("Leave the secret out of the record (record that it changed, not its value), or mask it "

@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Annotations;
 import dev.logast.model.Entrypoint;
 import dev.logast.model.MethodInfo;
@@ -27,7 +28,7 @@ final class JobOutcomeRules extends CoverageSupport {
         count("jobs", (!run || flow.started()) && flow.outcome());
         boolean addStart = flow.missing().contains("started");
         boolean addOutcome = flow.missing().contains("completed");
-        if (!addStart && !addOutcome || !ctx.enabled(Rules.JOB_OUTCOME_MISSING) || ctx.ignored(m.file(), m.line(), Rules.JOB_OUTCOME_MISSING)) {
+        if (!addStart && !addOutcome || !ctx.enabled(RuleCatalog.JOB_OUTCOME_MISSING) || ctx.ignored(m.file(), m.line(), RuleCatalog.JOB_OUTCOME_MISSING)) {
             return;
         }
         SourceFileInfo f = m.file();
@@ -39,7 +40,7 @@ final class JobOutcomeRules extends CoverageSupport {
             return;
         }
         String indent = Text.indentAt(text, Pos.start(block.getStatements().getFirst()));
-        OrderBuilder b = ctx.order(Rules.JOB_OUTCOME_MISSING, m, m.line(), "outcome")
+        OrderBuilder b = ctx.order(RuleCatalog.JOB_OUTCOME_MISSING, m, m.line(), "outcome")
                 .title(ep.label() + " has no " + (addStart && addOutcome ? "'started' and no outcome log: " : addStart ? "'started' log: "
                         : "outcome log: ")
                         + (run ? "a run that did nothing looks the same as a run that never happened"

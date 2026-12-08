@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Entrypoint;
 import dev.logast.model.MethodInfo;
 import dev.logast.orders.Edit;
@@ -97,12 +98,12 @@ final class MetricRules {
                                 || (name.equals("tags") && owner.startsWith("io.micrometer.core.instrument.") && args.size() > 1)) {
                             tags(m, mi, args, n[0]++);
                         }
-                        if (timedEntrypoint && ctx.enabled(Rules.METRIC_DIRECT_REGISTRY)
+                        if (timedEntrypoint && ctx.enabled(RuleCatalog.METRIC_DIRECT_REGISTRY)
                                 && (owner.equals("io.micrometer.core.instrument.Timer") && name.equals("start")
                                 || registry && name.equals("timer"))) {
                             int line = Pos.line(mi.getName());
-                            if (!ctx.ignored(f, line, Rules.METRIC_DIRECT_REGISTRY)) {
-                                ctx.order(Rules.METRIC_DIRECT_REGISTRY, m, line, "timer" + n[0]++)
+                            if (!ctx.ignored(f, line, RuleCatalog.METRIC_DIRECT_REGISTRY)) {
+                                ctx.order(RuleCatalog.METRIC_DIRECT_REGISTRY, m, line, "timer" + n[0]++)
                                         .title("Hand-made timer in an entrypoint the framework already times (Observation → timer + span)")
                                         .suggestion("Drop it and use the observation's timer (e.g. http.server.requests), or add a "
                                                 + "low-cardinality tag to that observation instead of a second meter.")
@@ -138,7 +139,7 @@ final class MetricRules {
      * name; Micrometer's Prometheus registry refuses the later registration, so those values never reach Prometheus.
      */
     static void tagKeyMismatch(RuleContext ctx) {
-        if (!ctx.enabled(Rules.METRIC_TAG_KEYS_MISMATCH)) {
+        if (!ctx.enabled(RuleCatalog.METRIC_TAG_KEYS_MISMATCH)) {
             return;
         }
         Map<String, List<dev.logast.metrics.MeterCatalog.Meter>> byName = new TreeMap<>();
@@ -157,12 +158,12 @@ final class MetricRules {
                 return;
             }
             var first = defs.getFirst();
-            OrderBuilder b = ctx.order(Rules.METRIC_TAG_KEYS_MISMATCH, "tagkeys|" + name).at(first.file(), first.line())
+            OrderBuilder b = ctx.order(RuleCatalog.METRIC_TAG_KEYS_MISMATCH, "tagkeys|" + name).at(first.file(), first.line())
                     .title("Meter '" + name + "' is registered with different tag keys " + keySets
                             + ": Prometheus accepts one set per name, the other registrations are dropped")
                     .suggestion("Use the same tag keys everywhere (e.g. add reason=\"none\" to the success counter), or give the "
                             + "variants different names.");
-            defs.stream().skip(1).forEach(d -> b.location(d.file(), d.line(), Rules.METRIC_TAG_KEYS_MISMATCH));
+            defs.stream().skip(1).forEach(d -> b.location(d.file(), d.line(), RuleCatalog.METRIC_TAG_KEYS_MISMATCH));
         });
     }
 
@@ -249,10 +250,10 @@ final class MetricRules {
 
     private void perCall(MethodInfo m, J.MethodInvocation mi, int ordinal) {
         int line = Pos.line(mi.getName());
-        if (!ctx.enabled(Rules.METRIC_REGISTERED_PER_CALL) || ctx.ignored(m.file(), line, Rules.METRIC_REGISTERED_PER_CALL)) {
+        if (!ctx.enabled(RuleCatalog.METRIC_REGISTERED_PER_CALL) || ctx.ignored(m.file(), line, RuleCatalog.METRIC_REGISTERED_PER_CALL)) {
             return;
         }
-        ctx.order(Rules.METRIC_REGISTERED_PER_CALL, m, line, "percall" + ordinal)
+        ctx.order(RuleCatalog.METRIC_REGISTERED_PER_CALL, m, line, "percall" + ordinal)
                 .title("Meter looked up / built for every item of a loop in " + m.label() + " (registry lookup and allocation per item)")
                 .suggestion("Create it once (constructor or MeterBinder) and keep it in a field; for per-value tags cache the "
                         + "meters (Map.computeIfAbsent) or use Meter.MeterProvider (Counter.builder(..).withRegistry(registry)).")
@@ -261,10 +262,10 @@ final class MetricRules {
 
     private void weakGauge(MethodInfo m, J.MethodInvocation mi, Expression obj, int ordinal) {
         int line = Pos.line(mi.getName());
-        if (!ctx.enabled(Rules.METRIC_GAUGE_WEAK_REF) || ctx.ignored(m.file(), line, Rules.METRIC_GAUGE_WEAK_REF)) {
+        if (!ctx.enabled(RuleCatalog.METRIC_GAUGE_WEAK_REF) || ctx.ignored(m.file(), line, RuleCatalog.METRIC_GAUGE_WEAK_REF)) {
             return;
         }
-        ctx.order(Rules.METRIC_GAUGE_WEAK_REF, m, line, "gauge" + ordinal)
+        ctx.order(RuleCatalog.METRIC_GAUGE_WEAK_REF, m, line, "gauge" + ordinal)
                 .title("Gauge on '" + Text.oneLine(obj.printTrimmed(), 60) + "', which nothing else references: "
                         + "Micrometer holds it weakly, the gauge reads NaN after the next garbage collection")
                 .suggestion("Keep the measured object in a field (this.active = registry.gauge(\"…\", new AtomicInteger())), "
@@ -273,15 +274,15 @@ final class MetricRules {
     }
 
     private void naming(MethodInfo m, J.Literal lit, String name, int ordinal) {
-        if (!ctx.enabled(Rules.METRIC_NAMING)) {
+        if (!ctx.enabled(RuleCatalog.METRIC_NAMING)) {
             return;
         }
         String fixed = canonicalName(name, ctx.area(m));
         int line = Pos.line(lit);
-        if (fixed.equals(name) || ctx.ignored(m.file(), line, Rules.METRIC_NAMING)) {
+        if (fixed.equals(name) || ctx.ignored(m.file(), line, RuleCatalog.METRIC_NAMING)) {
             return;
         }
-        ctx.order(Rules.METRIC_NAMING, m, line, "name" + ordinal)
+        ctx.order(RuleCatalog.METRIC_NAMING, m, line, "name" + ordinal)
                 .title("Meter name '" + name + "' → '" + fixed + "' (lowercase, dot-separated, vocabulary terms)")
                 .suggestion("Renaming a meter starts a new time series: update dashboards and alerts that query '" + name
                         + "' in the same change (or keep the old name with // logast:ignore METRIC_NAMING).")
@@ -329,8 +330,8 @@ final class MetricRules {
             int line = Pos.line(l);
             Expression value = kv.get(i + 1);
             String tagKey = tagAliases.getOrDefault(key, key);
-            if (!tagKey.equals(key) && ctx.enabled(Rules.METRIC_TAG_KEY) && !ctx.ignored(m.file(), line, Rules.METRIC_TAG_KEY)) {
-                ctx.order(Rules.METRIC_TAG_KEY, m, line, "tagkey" + ordinal + "|" + key)
+            if (!tagKey.equals(key) && ctx.enabled(RuleCatalog.METRIC_TAG_KEY) && !ctx.ignored(m.file(), line, RuleCatalog.METRIC_TAG_KEY)) {
+                ctx.order(RuleCatalog.METRIC_TAG_KEY, m, line, "tagkey" + ordinal + "|" + key)
                         .title("Metric tag '" + key + "' → '" + tagKey + "' (tag vocabulary)")
                         .suggestion("Renaming a tag changes the series: update dashboards and alerts that filter on '" + key + "'.")
                         .edit(Edit.replace(m.file().relPath(), Pos.start(l), Pos.end(l), "\"" + tagKey + "\""))
@@ -338,23 +339,23 @@ final class MetricRules {
             }
             Policy.MetricTag def = ctx.policy.metrics().tags().get(tagKey);
             if (def != null && !def.values().isEmpty() && value instanceof J.Literal vl && vl.getValue() instanceof String v
-                    && !def.values().contains(v) && ctx.enabled(Rules.METRIC_TAG_VALUE)
-                    && !ctx.ignored(m.file(), Pos.line(vl), Rules.METRIC_TAG_VALUE)) {
-                ctx.order(Rules.METRIC_TAG_VALUE, m, Pos.line(vl), "tagvalue" + ordinal + "|" + key)
+                    && !def.values().contains(v) && ctx.enabled(RuleCatalog.METRIC_TAG_VALUE)
+                    && !ctx.ignored(m.file(), Pos.line(vl), RuleCatalog.METRIC_TAG_VALUE)) {
+                ctx.order(RuleCatalog.METRIC_TAG_VALUE, m, Pos.line(vl), "tagvalue" + ordinal + "|" + key)
                         .title("Metric tag " + tagKey + "=\"" + v + "\" is not one of " + def.values())
                         .suggestion("Use one of " + def.values() + " so dashboards can compare services; extend the list in the "
                                 + "policy (metrics.tags." + tagKey + ".values) if this is a real new value.")
                         .context(ctx.context(m, Pos.start(mi), Text.oneLine(mi.printTrimmed(), 160), null));
             }
-            if (DomainValues.isConstant(value) || !ctx.enabled(Rules.METRIC_HIGH_CARDINALITY_TAG)) {
+            if (DomainValues.isConstant(value) || !ctx.enabled(RuleCatalog.METRIC_HIGH_CARDINALITY_TAG)) {
                 continue; // constant value: one series, whatever the key is called
             }
             String canonical = aliases.getOrDefault(key, key);
             Optional<String> valueKey = ctx.domain.keyOf(value);
             boolean high = ctx.policy.highCardinality(canonical) || valueKey.map(ctx.policy::highCardinality).orElse(false);
             boolean pii = ctx.domain.isPii(value);
-            if ((high || pii) && !ctx.ignored(m.file(), line, Rules.METRIC_HIGH_CARDINALITY_TAG)) {
-                ctx.order(Rules.METRIC_HIGH_CARDINALITY_TAG, m, line, "tag" + ordinal + "|" + key)
+            if ((high || pii) && !ctx.ignored(m.file(), line, RuleCatalog.METRIC_HIGH_CARDINALITY_TAG)) {
+                ctx.order(RuleCatalog.METRIC_HIGH_CARDINALITY_TAG, m, line, "tag" + ordinal + "|" + key)
                         .title("Metric tag '" + key + "' " + (pii ? "carries PII" : "is an id (unbounded values)")
                                 + ": every distinct value creates a new time series")
                         .suggestion("Remove the tag; put the id on the span/MDC instead (ObservedContext.mdc(\"" + canonical

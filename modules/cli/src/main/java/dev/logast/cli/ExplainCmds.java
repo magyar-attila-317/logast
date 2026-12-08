@@ -3,6 +3,7 @@ package dev.logast.cli;
 import dev.logast.Analysis;
 import dev.logast.Explainer;
 import dev.logast.Logast;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.Ansi;
 import dev.logast.orders.ScanResult;
 import dev.logast.orders.WorkOrder;
@@ -215,7 +216,7 @@ final class ExplainCmds {
     static class ExplainRules implements Callable<Integer> {
         @Override
         public Integer call() {
-            Rules.all().forEach(r -> System.out.printf("%-26s %s%n", r, String.join(",", new TreeSet<>(Rules.packsOf(r)))));
+            RuleCatalog.all().forEach(r -> System.out.printf("%-26s %s%n", r, String.join(",", new TreeSet<>(RuleCatalog.packsOf(r)))));
             return 0;
         }
     }

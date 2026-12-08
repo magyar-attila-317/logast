@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Level;
 import dev.logast.model.MethodInfo;
 import dev.logast.orders.Edit;
@@ -108,7 +109,7 @@ final class StateChangeRules extends CoverageSupport {
         count("stateChanges", logged);
         J.MethodInvocation mi = write[0];
         int line = Pos.line(mi.getName());
-        if (logged || !ctx.enabled(Rules.STATE_CHANGE_UNLOGGED) || ctx.ignored(m.file(), line, Rules.STATE_CHANGE_UNLOGGED)) {
+        if (logged || !ctx.enabled(RuleCatalog.STATE_CHANGE_UNLOGGED) || ctx.ignored(m.file(), line, RuleCatalog.STATE_CHANGE_UNLOGGED)) {
             return;
         }
         JavaEdits.LoggerPlan logger = ctx.logger(m);
@@ -120,7 +121,7 @@ final class StateChangeRules extends CoverageSupport {
         String text = f.text();
         List<String[]> values = new ArrayList<>();
         Expression arg = mi.getArguments().isEmpty() || mi.getArguments().getFirst() instanceof J.Empty ? null : mi.getArguments().getFirst();
-        OrderBuilder b = ctx.order(Rules.STATE_CHANGE_UNLOGGED, m, line, "state")
+        OrderBuilder b = ctx.order(RuleCatalog.STATE_CHANGE_UNLOGGED, m, line, "state")
                 .title(m.label() + " " + mi.getSimpleName() + "s data but logs nothing: the change leaves no trace in the logs")
                 .context(ctx.context(m, Pos.start(stmt), Text.oneLine(stmt.printTrimmed(), 160), "MSG"));
         b.edits(logger.edits());

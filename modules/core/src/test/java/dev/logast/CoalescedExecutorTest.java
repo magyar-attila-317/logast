@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
 import dev.logast.rules.Rules;
@@ -48,7 +49,7 @@ class CoalescedExecutorTest {
                 }
                 """);
         List<WorkOrder> orders = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null))).orders().stream()
-                .filter(o -> o.rule().equals(Rules.UNBOUNDED_EXECUTOR)).toList();
+                .filter(o -> o.rule().equals(RuleCatalog.UNBOUNDED_EXECUTOR)).toList();
         assertThat(orders).as("only the executor fed without a guard").hasSize(1)
                 .allSatisfy(o -> assertThat(o.line()).as("the open one").isEqualTo(9));
     }

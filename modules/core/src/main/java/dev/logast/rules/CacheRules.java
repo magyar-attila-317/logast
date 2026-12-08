@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Annotations;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.MethodInfo;
@@ -43,10 +44,10 @@ final class CacheRules extends ResilienceSupport {
         }
         int line = Pos.line(enabling.decl().getName());
         String why = unboundedCache(enabling);
-        if (why == null || ctx.ignored(enabling.file(), line, Rules.CACHE_UNBOUNDED)) {
+        if (why == null || ctx.ignored(enabling.file(), line, RuleCatalog.CACHE_UNBOUNDED)) {
             return;
         }
-        ctx.order(Rules.CACHE_UNBOUNDED, "cache-unbounded").at(enabling.file().relPath(), line)
+        ctx.order(RuleCatalog.CACHE_UNBOUNDED, "cache-unbounded").at(enabling.file().relPath(), line)
                 .title("Caches without a size bound (" + why + "): every distinct key stays in memory until the heap runs out")
                 .suggestion("Bound the caches: Caffeine (com.github.ben-manes.caffeine:caffeine) with spring.cache.caffeine.spec: "
                         + "maximumSize=..,expireAfterWrite=.., or a CacheManager bean whose caches have a maximum size; "

@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.ScanResult;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
@@ -41,6 +42,6 @@ class KeySpellingTest {
                 """);
         Policy policy = Policy.resolve(dir, null);
         ScanResult r = Rules.scan(Analysis.run(dir, Fixtures.classpath(), policy));
-        assertThat(r.orders()).extracting(WorkOrder::rule).doesNotContain(Rules.MISSING_DOMAIN_MDC).contains(Rules.MDC_KEY_ALIAS);
+        assertThat(r.orders()).extracting(WorkOrder::rule).doesNotContain(RuleCatalog.MISSING_DOMAIN_MDC).contains(RuleCatalog.MDC_KEY_ALIAS);
     }
 }

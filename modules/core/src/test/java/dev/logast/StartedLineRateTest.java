@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
 import dev.logast.rules.Rules;
@@ -107,7 +108,7 @@ class StartedLineRateTest {
                 """);
         List<WorkOrder> orders = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null))
                 .withTraffic(Traffic.load(dir, null))).orders();
-        List<String> entry = orders.stream().filter(o -> o.rule().equals(Rules.ENTRYPOINT_SILENT) && "ThingController.create".equals(o.method()))
+        List<String> entry = orders.stream().filter(o -> o.rule().equals(RuleCatalog.ENTRYPOINT_SILENT) && "ThingController.create".equals(o.method()))
                 .flatMap(o -> o.edits().stream()).map(e -> e.text()).filter(t -> t != null && t.contains("{{MSG}}")).toList();
         assertThat(entry).as("a started line, at DEBUG").singleElement().satisfies(t -> assertThat(t).contains(".debug(\"{{MSG}}\")"));
         Files.writeString(src.resolve("ThingController.java"), Files.readString(src.resolve("ThingController.java"))
@@ -115,6 +116,6 @@ class StartedLineRateTest {
                 .replace("public class ThingController {", "public class ThingController {\n    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ThingController.class);"));
         List<WorkOrder> again = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null))
                 .withTraffic(Traffic.load(dir, null))).orders();
-        assertThat(again).as("the DEBUG line ends its silence").noneMatch(o -> o.rule().equals(Rules.ENTRYPOINT_SILENT));
+        assertThat(again).as("the DEBUG line ends its silence").noneMatch(o -> o.rule().equals(RuleCatalog.ENTRYPOINT_SILENT));
     }
 }

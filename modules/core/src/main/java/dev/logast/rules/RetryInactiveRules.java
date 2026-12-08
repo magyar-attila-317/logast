@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Annotations;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.MethodInfo;
@@ -60,14 +61,14 @@ final class RetryInactiveRules extends ResilienceSupport {
             sites.addAll(springRetry);
             what.add("Spring Retry's @Retryable");
         }
-        sites.removeIf(s -> ctx.ignored(s.file(), s.line(), Rules.RETRY_INACTIVE));
+        sites.removeIf(s -> ctx.ignored(s.file(), s.line(), RuleCatalog.RETRY_INACTIVE));
         if (sites.isEmpty()) {
             return;
         }
         sites.sort(Comparator.comparing((RetrySite s) -> s.file().relPath()).thenComparingInt(RetrySite::line));
         String enablers = String.join(" and ", missing.stream().map(f -> "@" + simpleName(f)).toList());
         RetrySite first = sites.getFirst();
-        OrderBuilder b = ctx.order(Rules.RETRY_INACTIVE, "retry-inactive").at(first.file().relPath(), first.line())
+        OrderBuilder b = ctx.order(RuleCatalog.RETRY_INACTIVE, "retry-inactive").at(first.file().relPath(), first.line())
                 .title(String.join(" / ", what) + " without " + enablers + ": the annotation is metadata only, so "
                         + String.join(", ", sites.stream().map(RetrySite::label).distinct().toList())
                         + " run once and the first failure is final")
@@ -75,7 +76,7 @@ final class RetryInactiveRules extends ResilienceSupport {
                         ? " and no source declares a RetryAnnotationBeanPostProcessor / ConcurrencyLimitBeanPostProcessor bean" : ""))
                 .doneWhen("a class is annotated with " + enablers + (missing.contains(ENABLE_RESILIENT)
                         ? " (or the post-processor beans are declared)" : ""));
-        sites.stream().skip(1).forEach(s -> b.location(s.file().relPath(), s.line(), Rules.RETRY_INACTIVE));
+        sites.stream().skip(1).forEach(s -> b.location(s.file().relPath(), s.line(), RuleCatalog.RETRY_INACTIVE));
         ClassInfo app = ctx.a.index.classes().stream()
                 .filter(c -> c.decl().getLeadingAnnotations().stream().anyMatch(a -> Annotations.is(a, SPRING_BOOT_APPLICATION)))
                 .min(Comparator.comparing(c -> c.file().relPath())).orElse(null);

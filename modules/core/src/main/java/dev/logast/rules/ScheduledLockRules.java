@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Entrypoint;
 import dev.logast.model.MethodInfo;
 import org.openrewrite.java.JavaIsoVisitor;
@@ -58,18 +59,18 @@ final class ScheduledLockRules extends ResilienceSupport {
                 .map(Entrypoint::method)
                 .filter(m -> SCHEDULER_LOCKS.stream().noneMatch(m::hasAnnotation))
                 .filter(m -> !runsThroughALock(m))
-                .filter(m -> !ctx.ignored(m.file(), m.line(), Rules.SCHEDULED_WITHOUT_LOCK))
+                .filter(m -> !ctx.ignored(m.file(), m.line(), RuleCatalog.SCHEDULED_WITHOUT_LOCK))
                 .sorted(Comparator.comparing((MethodInfo m) -> m.file().relPath()).thenComparingInt(MethodInfo::line)).toList();
         if (unlocked.isEmpty()) {
             return;
         }
         MethodInfo first = unlocked.getFirst();
-        OrderBuilder b = ctx.order(Rules.SCHEDULED_WITHOUT_LOCK, "scheduled-lock").at(first.file().relPath(), first.line())
+        OrderBuilder b = ctx.order(RuleCatalog.SCHEDULED_WITHOUT_LOCK, "scheduled-lock").at(first.file().relPath(), first.line())
                 .title(unlocked.size() + " @Scheduled job(s) without a lock: with more than one instance each runs on every "
                         + "instance at the same time (" + String.join(", ", unlocked.stream().map(MethodInfo::label).toList()) + ")")
                 .suggestion("Add a lock that keeps a run to one instance (ShedLock: @SchedulerLock(name = …) with a LockProvider), "
                         + "or set resilience.singleInstance: true in logast.yaml if the service never runs more than once.")
                 .doneWhen("every @Scheduled method has @SchedulerLock, or logast.yaml sets resilience.singleInstance: true");
-        unlocked.stream().skip(1).forEach(m -> b.location(m.file().relPath(), m.line(), Rules.SCHEDULED_WITHOUT_LOCK));
+        unlocked.stream().skip(1).forEach(m -> b.location(m.file().relPath(), m.line(), RuleCatalog.SCHEDULED_WITHOUT_LOCK));
     }
 }

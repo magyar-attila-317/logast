@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.Entrypoint;
 
@@ -25,10 +26,10 @@ final class KafkaRules extends ResilienceSupport {
             }
         }
         Entrypoint first = listeners.getFirst();
-        if (ctx.ignored(first.method().file(), first.method().line(), Rules.KAFKA_NO_ERROR_HANDLER)) {
+        if (ctx.ignored(first.method().file(), first.method().line(), RuleCatalog.KAFKA_NO_ERROR_HANDLER)) {
             return;
         }
-        OrderBuilder b = ctx.order(Rules.KAFKA_NO_ERROR_HANDLER, "kafka-errors").at(first.method().file().relPath(), first.method().line())
+        OrderBuilder b = ctx.order(RuleCatalog.KAFKA_NO_ERROR_HANDLER, "kafka-errors").at(first.method().file().relPath(), first.method().line())
                 .title("Kafka listeners on the default error handling: a failing record is retried 9 times without delay, "
                         + "then logged and skipped (lost)")
                 .suggestion("Declare a CommonErrorHandler bean (Spring Boot wires it into the listener containers): "
@@ -37,6 +38,6 @@ final class KafkaRules extends ResilienceSupport {
                 .basis("no source file mentions DefaultErrorHandler, CommonErrorHandler, DeadLetterPublishingRecoverer, "
                         + "@RetryableTopic or setCommonErrorHandler")
                 .doneWhen("a source file uses one of them (e.g. declares a DefaultErrorHandler bean)");
-        listeners.stream().skip(1).forEach(ep -> b.location(ep.method().file().relPath(), ep.method().line(), Rules.KAFKA_NO_ERROR_HANDLER));
+        listeners.stream().skip(1).forEach(ep -> b.location(ep.method().file().relPath(), ep.method().line(), RuleCatalog.KAFKA_NO_ERROR_HANDLER));
     }
 }

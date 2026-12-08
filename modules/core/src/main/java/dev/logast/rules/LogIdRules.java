@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Level;
 import dev.logast.model.LogCall;
 import dev.logast.model.MethodInfo;
@@ -31,7 +32,7 @@ final class LogIdRules {
     }
 
     void run() {
-        if (!ctx.enabled(Rules.LOG_ID_MISSING)) {
+        if (!ctx.enabled(RuleCatalog.LOG_ID_MISSING)) {
             return;
         }
         for (MethodInfo m : ctx.methods()) {
@@ -78,10 +79,10 @@ final class LogIdRules {
                     }
                 }
                 int line = Pos.line(lc.call());
-                if (missing.isEmpty() || ctx.ignored(m.file(), line, Rules.LOG_ID_MISSING)) {
+                if (missing.isEmpty() || ctx.ignored(m.file(), line, RuleCatalog.LOG_ID_MISSING)) {
                     continue;
                 }
-                OrderBuilder b = ctx.order(Rules.LOG_ID_MISSING, m, line, "logid" + ordinal);
+                OrderBuilder b = ctx.order(RuleCatalog.LOG_ID_MISSING, m, line, "logid" + ordinal);
                 List<String> names = missing.stream().map(v -> ctx.policy.logKey(v.key()) + " (" + v.expr() + ")").toList();
                 if (missing.size() > 1) {
                     b.title(lc.level() + " line \"" + MessageTemplate.compliantBase(raw) + "\" leaves out the business ids "

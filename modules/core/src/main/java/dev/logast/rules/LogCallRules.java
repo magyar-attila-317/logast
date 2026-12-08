@@ -1,6 +1,7 @@
 package dev.logast.rules;
 
 import dev.logast.LogLedger;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.graph.CallGraph;
 import dev.logast.model.CatchInfo;
 import dev.logast.model.Level;
@@ -54,8 +55,8 @@ final class LogCallRules {
                 boolean deleted = false;
                 CatchInfo c = lc.inCatch();
                 if (c != null && c.rethrowsCause && lc.level().compareTo(Level.WARN) >= 0
-                        && (ctx.enabled(Rules.LOG_AND_RETHROW) || ctx.enabled(Rules.EXCEPTION_LOGGED_TWICE))
-                        && !ctx.ignored(m.file(), Pos.line(lc.call()), Rules.LOG_AND_RETHROW)) {
+                        && (ctx.enabled(RuleCatalog.LOG_AND_RETHROW) || ctx.enabled(RuleCatalog.EXCEPTION_LOGGED_TWICE))
+                        && !ctx.ignored(m.file(), Pos.line(lc.call()), RuleCatalog.LOG_AND_RETHROW)) {
                     deleted = logAndRethrow(m, lc, i);
                 }
                 if (!deleted) {
@@ -101,11 +102,11 @@ final class LogCallRules {
             return false;
         }
         List<String> handlers = loggingHandlers(m, thrownTypes(lc.inCatch()));
-        boolean twice = !handlers.isEmpty() && ctx.enabled(Rules.EXCEPTION_LOGGED_TWICE);
-        if (!twice && !ctx.enabled(Rules.LOG_AND_RETHROW)) {
+        boolean twice = !handlers.isEmpty() && ctx.enabled(RuleCatalog.EXCEPTION_LOGGED_TWICE);
+        if (!twice && !ctx.enabled(RuleCatalog.LOG_AND_RETHROW)) {
             return false;
         }
-        OrderBuilder b = ctx.order(twice ? Rules.EXCEPTION_LOGGED_TWICE : Rules.LOG_AND_RETHROW, m, line, "log" + ordinal)
+        OrderBuilder b = ctx.order(twice ? RuleCatalog.EXCEPTION_LOGGED_TWICE : RuleCatalog.LOG_AND_RETHROW, m, line, "log" + ordinal)
                 .title(twice ? "Exception is logged here and again by " + String.join(", ", handlers) + " (log once, where it is handled)"
                         : "Exception is logged here and rethrown: it will be logged again by whoever handles it");
         b.about(m.file().relPath(), lc.inCatch().clause)
@@ -359,7 +360,7 @@ final class LogCallRules {
 
     /** Client errors are never ERROR; INFO per loop iteration becomes DEBUG. Edits only the method name. */
     private void level(MethodInfo m, LogCall lc, int ordinal) {
-        if (lc.fluent() || !ctx.enabled(Rules.LOG_LEVEL)) {
+        if (lc.fluent() || !ctx.enabled(RuleCatalog.LOG_LEVEL)) {
             return;
         }
         String target = null;
@@ -385,13 +386,13 @@ final class LogCallRules {
                     : "INFO once per loop iteration floods the logs; log a summary after the loop at INFO instead";
         }
         int line = Pos.line(lc.call());
-        if (target == null || target.equals(lc.level().method()) || ctx.ignored(m.file(), line, Rules.LOG_LEVEL)) {
+        if (target == null || target.equals(lc.level().method()) || ctx.ignored(m.file(), line, RuleCatalog.LOG_LEVEL)) {
             return;
         }
         if (target.equals("debug") && (reportsASignal(lc) || reportsAnOutcome(lc))) {
             // #286: a state change (a device going OFFLINE) or a mismatch (a price discrepancy) is what support looks
             // for, even once per item: a person decides, the line keeps its level
-            ctx.order(Rules.LOG_LEVEL, m, line, "level" + ordinal)
+            ctx.order(RuleCatalog.LOG_LEVEL, m, line, "level" + ordinal)
                     .title("INFO in a loop, kept: it reports a state change, a mismatch or an item's outcome, which support needs to see")
                     .suggestion("Keep it at INFO if each occurrence matters; else log a summary after the loop at INFO and "
                             + "this line at DEBUG.")
@@ -399,7 +400,7 @@ final class LogCallRules {
             return;
         }
         J.Identifier name = lc.call().getName();
-        ctx.order(Rules.LOG_LEVEL, m, line, "level" + ordinal)
+        ctx.order(RuleCatalog.LOG_LEVEL, m, line, "level" + ordinal)
                 .title(lc.level() + " → " + target.toUpperCase(Locale.ROOT) + ": " + why)
                 .edit(Edit.replace(m.file().relPath(), Pos.start(name), Pos.end(name), target))
                 .context(ctx.context(m, Pos.start(lc.call()), Text.oneLine(lc.call().printTrimmed(), 160), null));
@@ -461,7 +462,7 @@ final class LogCallRules {
         }
         List<String> issues = new ArrayList<>();
         if (parsed.converted()) {
-            issues.add(Rules.STRING_CONCAT_LOG);
+            issues.add(RuleCatalog.STRING_CONCAT_LOG);
         }
 
         // arguments: inline (from concat/format) first, then explicit ones; split off the throwable
@@ -482,7 +483,7 @@ final class LogCallRules {
                 && (!ctx.policy.logging().attachExceptions() || namesClass && answersClientError(c))) {
             detached = throwable;
             throwableSrc = null;
-            issues.add(Rules.LOG_FORMAT);
+            issues.add(RuleCatalog.LOG_FORMAT);
         }
         // #253: a line that logs the exception's class and not its message withholds the message on purpose (a driver's
         // raw text, personal data): attaching the exception would log it after all
@@ -495,7 +496,7 @@ final class LogCallRules {
                 && !ExceptionRules.recordedInLoop(m, c)   // #329: an item recorded and skipped: a stack per item is noise
                 && rawArgs.stream().noneMatch(a -> a instanceof J.Identifier id && id.getSimpleName().equals(c.param))) {
             throwableSrc = c.param;
-            issues.add(Rules.LOST_THROWABLE);
+            issues.add(RuleCatalog.LOST_THROWABLE);
         }
 
         String raw = parsed.raw();
@@ -614,7 +615,7 @@ final class LogCallRules {
                 sb.append(raw.substring(from));
                 raw = sb.toString().replaceAll(" {2,}", " ").replaceAll(" ([,.;:!?])", "$1");
                 args = keptArgs;
-                issues.add(Rules.LOG_FORMAT);
+                issues.add(RuleCatalog.LOG_FORMAT);
             }
         }
 
@@ -622,7 +623,7 @@ final class LogCallRules {
         List<String> existingKeys = MessageTemplate.compliantKeys(raw);
         boolean compliant = existingKeys != null && existingKeys.size() == args.size() && !mismatch;
         if (compliant && !existingKeys.equals(args.stream().map(a -> logKey(a.key())).toList())) {
-            issues.add(Rules.LOG_KEY_STYLE);
+            issues.add(RuleCatalog.LOG_KEY_STYLE);
         }
         String unnamed = MessageTemplate.removeNamedPlaceholders(raw);
         boolean namedPlaceholderInProse = !compliant
@@ -634,7 +635,7 @@ final class LogCallRules {
             raw = unnamed;
         }
         if (!compliant) {
-            issues.add(Rules.LOG_FORMAT);
+            issues.add(RuleCatalog.LOG_FORMAT);
         }
 
         // drop values already in MDC, PII and e.getMessage() when the exception itself is logged; a line that runs on
@@ -653,17 +654,17 @@ final class LogCallRules {
                 }
                 idsOut++;
                 droppedStems.add(MessageTemplate.stem(a.key()));
-                issues.add(Rules.LOG_FORMAT);
+                issues.add(RuleCatalog.LOG_FORMAT);
             } else if (ctx.domain.isPii(a.expr())) {
                 droppedStems.add(MessageTemplate.stem(a.key()));
-                issues.add(Rules.PII_IN_LOG);
+                issues.add(RuleCatalog.PII_IN_LOG);
             } else if (throwableSrc != null && a.src().equals(throwableSrc + ".getMessage()")) {
-                issues.add(Rules.LOG_FORMAT);
+                issues.add(RuleCatalog.LOG_FORMAT);
             } else if (c != null && !ctx.policy.logging().exceptionMessages()
                     && a.src().matches("(?s)(?:.*\\W)?" + java.util.regex.Pattern.quote(c.param) + "\\.get(Localized)?Message\\(\\).*")) {
                 // #335: also inside a ternary (e instanceof X ? e.getMessage() : "…")
                 // #278: the raw message may carry personal data or a response body: the class instead, once
-                issues.add(Rules.LOG_FORMAT);
+                issues.add(RuleCatalog.LOG_FORMAT);
                 String cls = c.param + ".getClass().getSimpleName()";
                 if (args.stream().noneMatch(x -> x.src().equals(cls)) && kept.stream().noneMatch(x -> x.src().equals(cls))) {
                     kept.add(new Arg(a.expr(), cls, ctx.policy.logKey("errorType"), false));
@@ -702,13 +703,13 @@ final class LogCallRules {
         }
         String normalized = ctx.glossary.normalize(base, ctx.area(m));
         if (!normalized.equals(base)) {
-            issues.add(Rules.GLOSSARY_VIOLATION);
+            issues.add(RuleCatalog.GLOSSARY_VIOLATION);
         }
-        if (mechanical && ctx.enabled(Rules.MESSAGE_PHRASING)) {
+        if (mechanical && ctx.enabled(RuleCatalog.MESSAGE_PHRASING)) {
             Optional<String> phrased = ctx.phrasing.rewrite(normalized);
             if (phrased.isPresent()) {
                 normalized = phrased.get();
-                issues.add(Rules.MESSAGE_PHRASING);
+                issues.add(RuleCatalog.MESSAGE_PHRASING);
             }
         }
         LinkedHashSet<String> unique = new LinkedHashSet<>(issues);
@@ -717,7 +718,7 @@ final class LogCallRules {
             return;
         }
 
-        String rule = unique.stream().max(Comparator.comparingInt(r -> Rules.rank(Rules.severity(ctx.policy, r)))).orElseThrow();
+        String rule = unique.stream().max(Comparator.comparingInt(r -> RuleCatalog.rank(Rules.severity(ctx.policy, r)))).orElseThrow();
         OrderBuilder b = ctx.order(rule, m, line, "log" + ordinal);
         if (idsOut > 0) {
             b.data("idsOutOfText", idsOut);   // #315: counted in the apply summary
@@ -767,24 +768,24 @@ final class LogCallRules {
         List<Expression> pii = rawArgs.stream().filter(ctx.domain::isPii).toList();
         String normalized = ctx.glossary.normalize(raw, ctx.area(m));
         if (!normalized.equals(raw)) {
-            issues.add(Rules.GLOSSARY_VIOLATION);
+            issues.add(RuleCatalog.GLOSSARY_VIOLATION);
         }
-        if (ctx.enabled(Rules.MESSAGE_PHRASING)) {
+        if (ctx.enabled(RuleCatalog.MESSAGE_PHRASING)) {
             Optional<String> phrased = ctx.phrasing.rewrite(normalized);
             if (phrased.isPresent()) {
                 normalized = phrased.get();
-                issues.add(Rules.MESSAGE_PHRASING);
+                issues.add(RuleCatalog.MESSAGE_PHRASING);
             }
         }
         LinkedHashSet<String> unique = new LinkedHashSet<>(issues);
         if (!pii.isEmpty()) {
-            unique.add(Rules.PII_IN_LOG);
+            unique.add(RuleCatalog.PII_IN_LOG);
         }
         unique.removeIf(r -> !ctx.enabled(r));
         if (unique.isEmpty() || ctx.ignored(f, line, unique.iterator().next())) {
             return;
         }
-        String rule = unique.stream().max(Comparator.comparingInt(r -> Rules.rank(Rules.severity(ctx.policy, r)))).orElseThrow();
+        String rule = unique.stream().max(Comparator.comparingInt(r -> RuleCatalog.rank(Rules.severity(ctx.policy, r)))).orElseThrow();
         OrderBuilder b = ctx.order(rule, m, line, "log" + ordinal);
         unique.forEach(b::fix);
         b.title(title(unique, lc));
@@ -848,20 +849,20 @@ final class LogCallRules {
     }
 
     private static boolean droppedPiiMidSentence(Set<String> issues, String raw) {
-        return issues.contains(Rules.PII_IN_LOG) && !MessageTemplate.placeholdersTrailing(raw);
+        return issues.contains(RuleCatalog.PII_IN_LOG) && !MessageTemplate.placeholdersTrailing(raw);
     }
 
     private static String title(Set<String> issues, LogCall lc) {
         List<String> parts = new ArrayList<>();
         for (String r : issues) {
             parts.add(switch (r) {
-                case Rules.STRING_CONCAT_LOG -> "message built by concatenation";
-                case Rules.GLOSSARY_VIOLATION -> "non-glossary wording";
-                case Rules.LOST_THROWABLE -> "exception not passed to the logger";
-                case Rules.PII_IN_LOG -> "logs PII";
-                case Rules.LOG_FORMAT -> "not in 'Text [k=v]' format or repeats MDC values";
-                case Rules.MESSAGE_PHRASING -> "lifecycle phrasing differs from the house form";
-                case Rules.LOG_KEY_STYLE -> "[k=v] keys differ from the vocabulary/key style";
+                case RuleCatalog.STRING_CONCAT_LOG -> "message built by concatenation";
+                case RuleCatalog.GLOSSARY_VIOLATION -> "non-glossary wording";
+                case RuleCatalog.LOST_THROWABLE -> "exception not passed to the logger";
+                case RuleCatalog.PII_IN_LOG -> "logs PII";
+                case RuleCatalog.LOG_FORMAT -> "not in 'Text [k=v]' format or repeats MDC values";
+                case RuleCatalog.MESSAGE_PHRASING -> "lifecycle phrasing differs from the house form";
+                case RuleCatalog.LOG_KEY_STYLE -> "[k=v] keys differ from the vocabulary/key style";
                 default -> r;
             });
         }

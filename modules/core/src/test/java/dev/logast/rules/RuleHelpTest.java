@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -10,10 +11,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RuleHelpTest {
     @Test
     void everyRuleHasWhatItFindsAndItsFixFromThePackPages() {
-        List<String> missing = Rules.all().stream().filter(r -> !r.startsWith("RUNTIME_"))
+        List<String> missing = RuleCatalog.all().stream().filter(r -> !r.startsWith("RUNTIME_"))
                 .filter(r -> RuleHelp.all().get(r) == null || RuleHelp.all().get(r).fix() == null).toList();
         assertThat(missing).as("rules without a row on a pack page").isEmpty();
-        RuleHelp.Help db = RuleHelp.of(Rules.DB_NO_TIMEOUT);
+        RuleHelp.Help db = RuleHelp.of(RuleCatalog.DB_NO_TIMEOUT);
         assertThat(db.label()).isEqualTo("transactions without a timeout");
         assertThat(db.severity()).isEqualTo("high");
         assertThat(db.fix()).startsWith("AUTO: spring.jdbc.template.query-timeout").doesNotContain("`");

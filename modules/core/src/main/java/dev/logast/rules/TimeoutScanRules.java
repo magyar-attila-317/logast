@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.graph.Types;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.Entrypoint;
@@ -19,10 +20,10 @@ import java.util.*;
 final class TimeoutScanRules extends ResilienceSupport {
     TimeoutScanRules(RuleContext ctx) {
         super(ctx);
-        this.clients = ctx.enabled(Rules.HTTP_CLIENT_NO_TIMEOUT);
-        this.executors = ctx.enabled(Rules.UNBOUNDED_EXECUTOR);
-        this.waits = ctx.enabled(Rules.BLOCKING_WAIT_UNBOUNDED);
-        this.jdbc = ctx.enabled(Rules.DB_NO_TIMEOUT);
+        this.clients = ctx.enabled(RuleCatalog.HTTP_CLIENT_NO_TIMEOUT);
+        this.executors = ctx.enabled(RuleCatalog.UNBOUNDED_EXECUTOR);
+        this.waits = ctx.enabled(RuleCatalog.BLOCKING_WAIT_UNBOUNDED);
+        this.jdbc = ctx.enabled(RuleCatalog.DB_NO_TIMEOUT);
     }
 
     /** Where a construct sits: a method body, or a field initializer of {@code owner}. */
@@ -337,10 +338,10 @@ final class TimeoutScanRules extends ResilienceSupport {
             }
             return;
         }
-        if (ctx.ignored(site.file(), line, Rules.HTTP_CLIENT_NO_TIMEOUT)) {
+        if (ctx.ignored(site.file(), line, RuleCatalog.HTTP_CLIENT_NO_TIMEOUT)) {
             return;
         }
-        OrderBuilder b = site.orderNth(ctx, Rules.HTTP_CLIENT_NO_TIMEOUT, line, "jdk")
+        OrderBuilder b = site.orderNth(ctx, RuleCatalog.HTTP_CLIENT_NO_TIMEOUT, line, "jdk")
                 .title("java.net.http.HttpClient without connectTimeout: a dependency that never answers the TCP handshake "
                         + "blocks the caller until the OS gives up (minutes)")
                 .suggestion("HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(), and HttpRequest...timeout(...) per "
@@ -386,10 +387,10 @@ final class TimeoutScanRules extends ResilienceSupport {
      * property, set or not, does not silence it.
      */
     private void unconfiguredClient(Site site, J tree, int line, String from, String statement, boolean reactive, String remedy) {
-        if (ctx.ignored(site.file(), line, Rules.HTTP_CLIENT_NO_TIMEOUT)) {
+        if (ctx.ignored(site.file(), line, RuleCatalog.HTTP_CLIENT_NO_TIMEOUT)) {
             return;
         }
-        OrderBuilder b = site.orderNth(ctx, Rules.HTTP_CLIENT_NO_TIMEOUT, line, "unconfigured")
+        OrderBuilder b = site.orderNth(ctx, RuleCatalog.HTTP_CLIENT_NO_TIMEOUT, line, "unconfigured")
                 .title("HTTP client built from " + from + " without timeouts: " + httpClientProperties(reactive) + " does not reach it "
                         + "(Spring Boot configures only the builders it injects), so a slow dependency holds the calling thread")
                 .suggestion(remedy);
@@ -469,11 +470,11 @@ final class TimeoutScanRules extends ResilienceSupport {
             return;
         }
         int line = stmt != null ? Pos.line(stmt) : Pos.line(mi.getName());
-        if (ctx.ignored(site.file(), line, Rules.HTTP_CLIENT_NO_TIMEOUT)) {
+        if (ctx.ignored(site.file(), line, RuleCatalog.HTTP_CLIENT_NO_TIMEOUT)) {
             return;
         }
         String from = ((J.Identifier) mi.getSelect()).getSimpleName() + "." + mi.getSimpleName() + "()";
-        OrderBuilder b = site.orderNth(ctx, Rules.HTTP_CLIENT_NO_TIMEOUT, line, "apache")
+        OrderBuilder b = site.orderNth(ctx, RuleCatalog.HTTP_CLIENT_NO_TIMEOUT, line, "apache")
                 .title("Apache HttpClient built with " + from + " without timeouts: its response (socket) timeout is "
                         + "undefined by default and its connect timeout 3 minutes, and no Spring Boot setting reaches it, so "
                         + "a dependency that stops answering holds the calling thread")
@@ -556,10 +557,10 @@ final class TimeoutScanRules extends ResilienceSupport {
         var cfg = ctx.policy.resilience();
         String[] first = clients.getFirst();
         String missing = noProperty != null || !read && !connect ? "connect/read" : read ? "connect" : "read";
-        OrderBuilder b = ctx.order(Rules.HTTP_CLIENT_NO_TIMEOUT, anchor).at(first[0], Integer.parseInt(first[1]))
+        OrderBuilder b = ctx.order(RuleCatalog.HTTP_CLIENT_NO_TIMEOUT, anchor).at(first[0], Integer.parseInt(first[1]))
                 .title(what + " without " + missing + " timeout: Spring Boot sets none, so a slow dependency holds "
                         + "request threads until they run out");
-        clients.stream().skip(1).forEach(c -> b.location(c[0], Integer.parseInt(c[1]), Rules.HTTP_CLIENT_NO_TIMEOUT));
+        clients.stream().skip(1).forEach(c -> b.location(c[0], Integer.parseInt(c[1]), RuleCatalog.HTTP_CLIENT_NO_TIMEOUT));
         if (noProperty != null) {
             b.suggestion(noProperty);
             return;
@@ -606,10 +607,10 @@ final class TimeoutScanRules extends ResilienceSupport {
     private void handMadeJdbc(Site site, J tree, String what) {
         int line = tree instanceof J.MethodInvocation mi ? Pos.line(mi.getName()) : Pos.line(tree);
         String scope = site.method() != null ? site.text() : site.file().text();
-        if (scope.contains("setQueryTimeout") || ctx.ignored(site.file(), line, Rules.DB_NO_TIMEOUT)) {
+        if (scope.contains("setQueryTimeout") || ctx.ignored(site.file(), line, RuleCatalog.DB_NO_TIMEOUT)) {
             return;
         }
-        OrderBuilder b = site.orderNth(ctx, Rules.DB_NO_TIMEOUT, line, "hand-made-jdbc")
+        OrderBuilder b = site.orderNth(ctx, RuleCatalog.DB_NO_TIMEOUT, line, "hand-made-jdbc")
                 .title(what + " creates a JdbcTemplate of its own: spring.jdbc.template.query-timeout does not reach it "
                         + "(Spring Boot configures only the template it provides), so a hanging query holds its connection "
                         + "and thread forever")
@@ -666,10 +667,10 @@ final class TimeoutScanRules extends ResilienceSupport {
 
     private void executor(Site site, J tree, String why) {
         int line = tree instanceof J.MethodInvocation mi ? Pos.line(mi.getName()) : Pos.line(tree);
-        if (ctx.ignored(site.file(), line, Rules.UNBOUNDED_EXECUTOR)) {
+        if (ctx.ignored(site.file(), line, RuleCatalog.UNBOUNDED_EXECUTOR)) {
             return;
         }
-        OrderBuilder b = site.orderNth(ctx, Rules.UNBOUNDED_EXECUTOR, line, "executor")
+        OrderBuilder b = site.orderNth(ctx, RuleCatalog.UNBOUNDED_EXECUTOR, line, "executor")
                 .title(Text.oneLine(tree.printTrimmed(), 60) + " " + why)
                 .suggestion("Bound it: new ThreadPoolExecutor(core, max, 60s, new ArrayBlockingQueue<>(capacity), rejection policy), "
                         + "or ThreadPoolTaskExecutor with setQueueCapacity(..); decide what happens when it is full "
@@ -680,10 +681,10 @@ final class TimeoutScanRules extends ResilienceSupport {
 
     private void unboundedWaitOrder(Site site, J.MethodInvocation mi, String what) {
         int line = Pos.line(mi.getName());
-        if (ctx.ignored(site.file(), line, Rules.BLOCKING_WAIT_UNBOUNDED)) {
+        if (ctx.ignored(site.file(), line, RuleCatalog.BLOCKING_WAIT_UNBOUNDED)) {
             return;
         }
-        OrderBuilder b = site.orderNth(ctx, Rules.BLOCKING_WAIT_UNBOUNDED, line, "wait")
+        OrderBuilder b = site.orderNth(ctx, RuleCatalog.BLOCKING_WAIT_UNBOUNDED, line, "wait")
                 .title(what + " without a timeout on a request path: if the work never finishes, the request thread waits forever")
                 .suggestion("Wait with a bound: get(5, TimeUnit.SECONDS) / orTimeout(..) / await(5, SECONDS), and handle the "
                         + "TimeoutException (fail the request, or return a partial answer).")

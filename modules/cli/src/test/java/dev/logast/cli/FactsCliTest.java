@@ -60,7 +60,7 @@ class FactsCliTest {
         LogastDocs d = new LogastDocs(docs);
         assertThat(d.get("configuration")).contains("logast.yaml");
         assertThat(d.get("docs/fleet.md")).contains("What a repo deploys");
-        String rule = dev.logast.rules.Rules.all().iterator().next();
+        String rule = dev.logast.catalog.RuleCatalog.all().iterator().next();
         assertThat(d.get(rule.toLowerCase(java.util.Locale.ROOT))).startsWith("Rule " + rule + " (packs: ");
         assertThat(d.get("metrics.amounts")).startsWith("Setting metrics.amounts (logast.yaml)").contains("default: ");
         assertThat(d.get("mappings")).contains("### How a rule works", "## A stub to start from", "mappings:\n  - name: example");

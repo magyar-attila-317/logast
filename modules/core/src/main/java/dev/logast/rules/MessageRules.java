@@ -1,6 +1,7 @@
 package dev.logast.rules;
 
 import dev.logast.LogLedger;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.graph.Types;
 import dev.logast.model.LogCall;
 import dev.logast.model.MethodInfo;
@@ -76,13 +77,13 @@ final class MessageRules {
                     ctx.skip(lc, lc.template() == null ? LogLedger.NO_MESSAGE : LogLedger.NOT_LITERAL);
                     continue;
                 }
-                if (ctx.enabled(Rules.BUSINESS_EVENT_TIMESTAMP) && removeBusinessEventTimestamp(m, lc, raw)) {
+                if (ctx.enabled(RuleCatalog.BUSINESS_EVENT_TIMESTAMP) && removeBusinessEventTimestamp(m, lc, raw)) {
                     continue;
                 }
-                if (ctx.enabled(Rules.MESSAGE_VAGUE)) {
+                if (ctx.enabled(RuleCatalog.MESSAGE_VAGUE)) {
                     wording(m, lc, l, raw, n++);
                 }
-                if ((ctx.enabled(Rules.LOG_KEY_VALUE_IN_MDC) || ctx.enabled(Rules.LOG_KEY_STYLE)) && lc.fluent()) {
+                if ((ctx.enabled(RuleCatalog.LOG_KEY_VALUE_IN_MDC) || ctx.enabled(RuleCatalog.LOG_KEY_STYLE)) && lc.fluent()) {
                     keyValues(m, lc, n++);
                 }
             }
@@ -95,7 +96,7 @@ final class MessageRules {
         String subject = event == null ? null : ctx.phrasing.subjectOf(message);
         if (subject == null || subject.isBlank() || !LIFECYCLE_EVENTS.contains(event)
                 || !businessEvent(m, lc, subject)
-                || ctx.ignored(m.file(), Pos.line(lc.call()), Rules.BUSINESS_EVENT_TIMESTAMP)) {
+                || ctx.ignored(m.file(), Pos.line(lc.call()), RuleCatalog.BUSINESS_EVENT_TIMESTAMP)) {
             return false;
         }
         Matcher timestamp = REDUNDANT_NOW.matcher(raw);
@@ -118,7 +119,7 @@ final class MessageRules {
                 }
             }
             String replacement = Text.javaString(fixed) + String.join("", remaining.stream().map(a -> ", " + a).toList());
-            OrderBuilder b = ctx.orderNth(Rules.BUSINESS_EVENT_TIMESTAMP, m, Pos.line(lc.call()), "timestamp")
+            OrderBuilder b = ctx.orderNth(RuleCatalog.BUSINESS_EVENT_TIMESTAMP, m, Pos.line(lc.call()), "timestamp")
                     .title("Business event message repeats the log timestamp")
                     .suggestion("The logging event already records when this happened; keep only timestamps that carry business meaning.")
                     .context(ctx.context(m, start, Text.oneLine(lc.call().printTrimmed(), 160), null));
@@ -164,12 +165,12 @@ final class MessageRules {
     private void wording(MethodInfo m, LogCall lc, J.Literal lit, String raw, int ordinal) {
         String text = MessageTemplate.compliantKeys(raw) != null ? MessageTemplate.compliantBase(raw) : MessageTemplate.stripPlaceholders(raw);
         int line = Pos.line(lit);
-        if (ctx.ignored(m.file(), line, Rules.MESSAGE_VAGUE)) {
+        if (ctx.ignored(m.file(), line, RuleCatalog.MESSAGE_VAGUE)) {
             return;
         }
         String fixed = capitalisedTerms(expandContractions(raw));
         if (!fixed.equals(raw)) {
-            ctx.order(Rules.MESSAGE_VAGUE, m, line, "wording" + ordinal)
+            ctx.order(RuleCatalog.MESSAGE_VAGUE, m, line, "wording" + ordinal)
                     .title("Message wording: " + (CONTRACTION.matcher(raw).find() ? "contraction" : "business noun capitalised mid-sentence")
                             + " in \"" + Text.oneLine(raw, 60) + "\"")
                     .edit(Edit.replace(m.file().relPath(), Pos.start(lit), Pos.end(lit), Text.javaString(fixed)))
@@ -179,7 +180,7 @@ final class MessageRules {
         String plain = text.strip();
         Pattern matched = vague.stream().filter(p -> p.matcher(plain).find()).findFirst().orElse(null);
         if (matched != null) {
-            ctx.order(Rules.MESSAGE_VAGUE, m, line, "wording" + ordinal)
+            ctx.order(RuleCatalog.MESSAGE_VAGUE, m, line, "wording" + ordinal)
                     .basis("the text matches '" + matched.pattern() + "' (policy logging.vagueMessages)")
                     .doneWhen("the message matches no logging.vagueMessages pattern")
                     .title("Vague message \"" + Text.oneLine(raw, 60) + "\": it does not say what started, completed or failed")
@@ -233,8 +234,8 @@ final class MessageRules {
                 // #22 (LOG-CTX-04): a property key gets the same name as in a [k=v] suffix: the vocabulary's (an alias
                 // renamed), else the key style
                 String named = ctx.policy.logKey(canonical);
-                if (ctx.enabled(Rules.LOG_KEY_STYLE) && !named.equals(key) && !ctx.ignored(m.file(), line, Rules.LOG_KEY_STYLE)) {
-                    ctx.order(Rules.LOG_KEY_STYLE, m, line, "kvstyle" + ordinal + "|" + key)
+                if (ctx.enabled(RuleCatalog.LOG_KEY_STYLE) && !named.equals(key) && !ctx.ignored(m.file(), line, RuleCatalog.LOG_KEY_STYLE)) {
+                    ctx.order(RuleCatalog.LOG_KEY_STYLE, m, line, "kvstyle" + ordinal + "|" + key)
                             .title("Structured property '" + key + "' is named '" + named + "' in this service (vocabulary / "
                                     + "logging.keyStyle): one name per field, or the log backend sees two fields")
                             .edit(Edit.replace(m.file().relPath(), Pos.start(k), Pos.end(k), "\"" + named + "\""))
@@ -242,10 +243,10 @@ final class MessageRules {
                 }
                 continue;
             }
-            if (!ctx.enabled(Rules.LOG_KEY_VALUE_IN_MDC) || ctx.ignored(m.file(), line, Rules.LOG_KEY_VALUE_IN_MDC) || mi.getSelect() == null) {
+            if (!ctx.enabled(RuleCatalog.LOG_KEY_VALUE_IN_MDC) || ctx.ignored(m.file(), line, RuleCatalog.LOG_KEY_VALUE_IN_MDC) || mi.getSelect() == null) {
                 continue;
             }
-            OrderBuilder b = ctx.order(Rules.LOG_KEY_VALUE_IN_MDC, m, line, "kv" + ordinal + "|" + key)
+            OrderBuilder b = ctx.order(RuleCatalog.LOG_KEY_VALUE_IN_MDC, m, line, "kv" + ordinal + "|" + key)
                     .title("Structured property '" + key + "' repeats the MDC key " + canonical + ": every log line in this scope "
                             + "already carries it")
                     .edit(Edit.replace(m.file().relPath(), Pos.end(mi.getSelect()), Pos.end(mi), ""))

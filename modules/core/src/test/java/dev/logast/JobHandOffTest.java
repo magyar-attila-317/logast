@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
 import dev.logast.rules.Rules;
@@ -62,7 +63,7 @@ class JobHandOffTest {
         assertThat(edits(orders, "StatusJobs.retrySweep")).as("handed off: no line saying it completed").doesNotContain("completed");
         String cleanup = edits(orders, "StatusJobs.cleanup");
         assertThat(cleanup).as("named after its method, not the class's other job").contains("Status jobs (cleanup) started");
-        WorkOrder o = orders.stream().filter(w -> "StatusJobs.cleanup".equals(w.method()) && w.rule().equals(Rules.JOB_OUTCOME_MISSING))
+        WorkOrder o = orders.stream().filter(w -> "StatusJobs.cleanup".equals(w.method()) && w.rule().equals(RuleCatalog.JOB_OUTCOME_MISSING))
                 .findFirst().orElseThrow();
         String text = Files.readString(src.resolve("StatusJobs.java"));
         int guardEnd = text.indexOf("        refresh();\n    }\n\n    void refresh");

@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
 import dev.logast.rules.Rules;
@@ -42,7 +43,7 @@ class VarargsArrayTest {
                 }
                 """);
         List<WorkOrder> sized = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null))).orders().stream()
-                .filter(o -> o.rule().equals(Rules.LOG_COLLECTION_ARGUMENT)).toList();
+                .filter(o -> o.rule().equals(RuleCatalog.LOG_COLLECTION_ARGUMENT)).toList();
         assertThat(sized).as("the byte[] value is still sized").anyMatch(o -> o.method().equals("Sweep.received"));
         assertThat(sized).as("the varargs array is not a value").noneMatch(o -> o.method().equals("Sweep.summary"));
     }

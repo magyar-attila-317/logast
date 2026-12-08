@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.graph.CallGraph;
 import dev.logast.model.Annotations;
 import dev.logast.model.ClassInfo;
@@ -58,8 +59,8 @@ final class LogArgumentRules {
     }
 
     void run() {
-        boolean collections = ctx.enabled(Rules.LOG_COLLECTION_ARGUMENT);
-        boolean objects = ctx.enabled(Rules.LOG_OBJECT_ARGUMENT);
+        boolean collections = ctx.enabled(RuleCatalog.LOG_COLLECTION_ARGUMENT);
+        boolean objects = ctx.enabled(RuleCatalog.LOG_OBJECT_ARGUMENT);
         if (collections || objects) {
             for (MethodInfo m : ctx.methods()) {
                 if (ctx.logHelper(m)) {
@@ -85,7 +86,7 @@ final class LogArgumentRules {
                 }
             }
         }
-        if (ctx.enabled(Rules.LOG_HELPER)) {
+        if (ctx.enabled(RuleCatalog.LOG_HELPER)) {
             helpers();
         }
     }
@@ -145,11 +146,11 @@ final class LogArgumentRules {
                 : payload ? "is a request/response payload: headers, bodies and records do not belong in logs"
                 : "is logged whole: its toString dumps every field (personal data, large values) and may navigate lazy associations";
         int line = Pos.line(arg);
-        if (ctx.ignored(m.file(), line, Rules.LOG_OBJECT_ARGUMENT)) {
+        if (ctx.ignored(m.file(), line, RuleCatalog.LOG_OBJECT_ARGUMENT)) {
             return;
         }
         String src = m.file().slice(Pos.start(arg), Pos.end(arg));
-        OrderBuilder b = ctx.order(Rules.LOG_OBJECT_ARGUMENT, m, line, "obj" + ordinal)
+        OrderBuilder b = ctx.order(RuleCatalog.LOG_OBJECT_ARGUMENT, m, line, "obj" + ordinal)
                 .title("'" + Text.oneLine(src, 40) + "' (" + fq.getClassName() + ") " + why)
                 .context(ctx.context(m, Pos.start(lc.call()), Text.oneLine(lc.call().printTrimmed(), 160), null));
         if (accessor != null && (arg instanceof J.Identifier || arg instanceof J.FieldAccess)) {
@@ -162,10 +163,10 @@ final class LogArgumentRules {
 
     private void report(MethodInfo m, LogCall lc, Expression arg, int ordinal, String why, String fix) {
         int line = Pos.line(arg);
-        if (ctx.ignored(m.file(), line, Rules.LOG_OBJECT_ARGUMENT)) {
+        if (ctx.ignored(m.file(), line, RuleCatalog.LOG_OBJECT_ARGUMENT)) {
             return;
         }
-        ctx.order(Rules.LOG_OBJECT_ARGUMENT, m, line, "obj" + ordinal)
+        ctx.order(RuleCatalog.LOG_OBJECT_ARGUMENT, m, line, "obj" + ordinal)
                 .title("'" + Text.oneLine(arg.printTrimmed(), 50) + "' " + why)
                 .suggestion(fix)
                 .context(ctx.context(m, Pos.start(lc.call()), Text.oneLine(lc.call().printTrimmed(), 160), null));
@@ -301,11 +302,11 @@ final class LogArgumentRules {
 
     private void collection(MethodInfo m, LogCall lc, Expression arg, String size, int ordinal) {
         int line = Pos.line(arg);
-        if (ctx.ignored(m.file(), line, Rules.LOG_COLLECTION_ARGUMENT)) {
+        if (ctx.ignored(m.file(), line, RuleCatalog.LOG_COLLECTION_ARGUMENT)) {
             return;
         }
         String src = m.file().slice(Pos.start(arg), Pos.end(arg));
-        OrderBuilder b = ctx.order(Rules.LOG_COLLECTION_ARGUMENT, m, line, "coll" + ordinal)
+        OrderBuilder b = ctx.order(RuleCatalog.LOG_COLLECTION_ARGUMENT, m, line, "coll" + ordinal)
                 .title("'" + Text.oneLine(src, 40) + "' is logged whole: unbounded output, and each element's toString runs "
                         + "(lazy loading, personal data)")
                 .context(ctx.context(m, Pos.start(lc.call()), Text.oneLine(lc.call().printTrimmed(), 160), null));
@@ -397,10 +398,10 @@ final class LogArgumentRules {
                 continue;   // redaction / masking is a real cross-cutting reason
             }
             List<CallGraph.Edge> callers = ctx.a.graph.in(h).stream().filter(e -> !e.from().owner().fqn().equals(h.owner().fqn())).toList();
-            if (callers.isEmpty() || ctx.ignored(h.file(), h.line(), Rules.LOG_HELPER)) {
+            if (callers.isEmpty() || ctx.ignored(h.file(), h.line(), RuleCatalog.LOG_HELPER)) {
                 continue;
             }
-            OrderBuilder b = ctx.order(Rules.LOG_HELPER, h, h.line(), "helper")
+            OrderBuilder b = ctx.order(RuleCatalog.LOG_HELPER, h, h.line(), "helper")
                     .title("Log helper " + h.label() + " writes log lines for " + callers.size() + " call site(s): the message, "
                             + "level and logger are invisible where the event happens")
                     .suggestion("Inline it: an explicit log statement at each call site with domain wording, e.g. "
@@ -408,7 +409,7 @@ final class LogArgumentRules {
                             + "for verified cross-cutting behaviour (redaction, alert contract, sink adaptation).")
                     .basis(loggerParam ? "it takes a Logger parameter" : "a static method that logs, in a class named like a log helper")
                     .doneWhen("no other class calls it, or it masks or redacts (its name or body says mask, redact, sanitize, …)");
-            callers.stream().limit(10).forEach(e -> b.location(e.from().file().relPath(), e.site().line(), Rules.LOG_HELPER));
+            callers.stream().limit(10).forEach(e -> b.location(e.from().file().relPath(), e.site().line(), RuleCatalog.LOG_HELPER));
         }
     }
 }

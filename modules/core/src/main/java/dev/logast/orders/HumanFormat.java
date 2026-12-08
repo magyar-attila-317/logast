@@ -1,8 +1,8 @@
 package dev.logast.orders;
 
 import dev.logast.Analysis;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.rules.RuleLabels;
-import dev.logast.rules.Rules;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -48,11 +48,11 @@ public final class HumanFormat {
         List<WorkOrder> auto = orders.stream().filter(WorkOrder::mechanical).toList();
         List<WorkOrder> text = orders.stream().filter(o -> !o.reportOnly() && !o.mechanical()).toList();
         // an uncounted outcome is an entry of metrics.yaml (count, tag or skip), not a decision to read about
-        List<WorkOrder> outcomes = orders.stream().filter(o -> o.reportOnly() && o.rule().equals(Rules.METRIC_OUTCOME_UNMEASURED)).toList();
+        List<WorkOrder> outcomes = orders.stream().filter(o -> o.reportOnly() && o.rule().equals(RuleCatalog.METRIC_OUTCOME_UNMEASURED)).toList();
         // and a recommended retry is an entry of retry.yaml (#109)
-        List<WorkOrder> retries = orders.stream().filter(o -> o.reportOnly() && o.rule().equals(Rules.RETRY_RECOMMENDED)).toList();
-        List<WorkOrder> decisions = orders.stream().filter(o -> o.reportOnly() && !o.rule().equals(Rules.METRIC_OUTCOME_UNMEASURED)
-                && !o.rule().equals(Rules.RETRY_RECOMMENDED)).toList();
+        List<WorkOrder> retries = orders.stream().filter(o -> o.reportOnly() && o.rule().equals(RuleCatalog.RETRY_RECOMMENDED)).toList();
+        List<WorkOrder> decisions = orders.stream().filter(o -> o.reportOnly() && !o.rule().equals(RuleCatalog.METRIC_OUTCOME_UNMEASURED)
+                && !o.rule().equals(RuleCatalog.RETRY_RECOMMENDED)).toList();
         sb.append('\n').append(Ansi.bold(orders.size() + " findings")).append(": ")
                 .append(Ansi.green(auto.size() + " logast fixes")).append(", ")
                 .append(Ansi.cyan(text.size() + " need a message")).append(", ")
@@ -80,7 +80,7 @@ public final class HumanFormat {
         if (!decisions.isEmpty()) {
             sb.append('\n').append(Ansi.bold("Your decisions")).append(Ansi.dim(" (most important first; → what to do)")).append('\n');
             Map<String, Map<String, List<WorkOrder>>> bySeverity = new TreeMap<>(
-                    Comparator.comparingInt((String sev) -> -Rules.rank(sev)));
+                    Comparator.comparingInt((String sev) -> -RuleCatalog.rank(sev)));
             for (WorkOrder o : decisions) {
                 bySeverity.computeIfAbsent(o.severity(), k -> new LinkedHashMap<>())
                         .computeIfAbsent(o.rule(), k -> new ArrayList<>()).add(o);
@@ -123,7 +123,7 @@ public final class HumanFormat {
                     }
                 }
             }
-            String example = decisions.stream().filter(o -> Rules.rank(o.severity()) == Rules.rank(bySeverity.keySet().iterator().next()))
+            String example = decisions.stream().filter(o -> RuleCatalog.rank(o.severity()) == RuleCatalog.rank(bySeverity.keySet().iterator().next()))
                     .map(WorkOrder::rule).findFirst().orElse(decisions.getFirst().rule());
             sb.append('\n').append(Ansi.dim("what to decide, and when it is done: logast scan . --rule " + example
                     + "   ·   everything in full (for an LLM): --format compact")).append('\n');

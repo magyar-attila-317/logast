@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.ScanResult;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
@@ -20,13 +21,13 @@ class VolumeTest {
     @Test
     void volumeNeedsProvidedTrafficAndUsesTheBudget() {
         Analysis a = Analysis.run(Fixtures.root(), Fixtures.classpath(), Fixtures.policy());
-        assertThat(Rules.scan(a).orders()).noneMatch(o -> o.rule().equals(Rules.LOG_VOLUME)); // no data: no guess
+        assertThat(Rules.scan(a).orders()).noneMatch(o -> o.rule().equals(RuleCatalog.LOG_VOLUME)); // no data: no guess
         a.withTraffic(Traffic.of(Map.of("POST /orders", 500_000d, "@Scheduled ReconciliationJob.reconcile", 1_440d), "test"));
         ScanResult r = Rules.scan(a);
-        assertThat(r.orders()).filteredOn(o -> o.rule().equals(Rules.LOG_VOLUME)).extracting(WorkOrder::method)
+        assertThat(r.orders()).filteredOn(o -> o.rule().equals(RuleCatalog.LOG_VOLUME)).extracting(WorkOrder::method)
                 .contains("OrderController.create", "DefaultOrderService.place")
                 .doesNotContain("ReconciliationJob.reconcile", "OrderController.get");   // below budget / no data
-        assertThat(r.orders()).filteredOn(o -> o.rule().equals(Rules.LOG_VOLUME))
+        assertThat(r.orders()).filteredOn(o -> o.rule().equals(RuleCatalog.LOG_VOLUME))
                 .noneMatch(o -> o.method().equals("PaymentClient.charge")); // the only log there is in a catch block
     }
 
@@ -34,7 +35,7 @@ class VolumeTest {
     void logInLoopIsFlaggedWithoutTraffic() {
         Policy noDowngrade = Fixtures.policy().withLevels(new Policy.Levels(null, null, false, null, null));
         ScanResult r = Rules.scan(Analysis.run(Fixtures.root(), Fixtures.classpath(), noDowngrade));
-        assertThat(r.orders()).filteredOn(o -> o.rule().equals(Rules.LOG_IN_LOOP)).extracting(WorkOrder::method)
+        assertThat(r.orders()).filteredOn(o -> o.rule().equals(RuleCatalog.LOG_IN_LOOP)).extracting(WorkOrder::method)
                 .containsExactly("ReportExporter.export");
     }
 

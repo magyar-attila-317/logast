@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.MethodInfo;
 import dev.logast.orders.Edit;
 import dev.logast.parse.Pos;
@@ -32,7 +33,7 @@ final class AsyncErrorRules {
     }
 
     void run() {
-        if (!ctx.enabled(Rules.ASYNC_ERROR_LOST)) {
+        if (!ctx.enabled(RuleCatalog.ASYNC_ERROR_LOST)) {
             return;
         }
         for (MethodInfo m : ctx.methods()) {
@@ -78,11 +79,11 @@ final class AsyncErrorRules {
     private void discarded(MethodInfo m, J.MethodInvocation mi) {
         SourceFileInfo f = m.file();
         int line = Pos.line(mi);
-        if (ctx.ignored(f, line, Rules.ASYNC_ERROR_LOST)) {
+        if (ctx.ignored(f, line, RuleCatalog.ASYNC_ERROR_LOST)) {
             return;
         }
         boolean completable = TypeUtils.isAssignableTo("java.util.concurrent.CompletionStage", mi.getType());
-        OrderBuilder b = ctx.orderNth(Rules.ASYNC_ERROR_LOST, m, line, "async-error")
+        OrderBuilder b = ctx.orderNth(RuleCatalog.ASYNC_ERROR_LOST, m, line, "async-error")
                 .title("The result of " + mi.getSimpleName() + "(…) is thrown away: if the work fails, its exception stays in "
                         + "the future and is never logged")
                 .about(f.relPath(), mi)

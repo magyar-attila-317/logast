@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
 import dev.logast.rules.Rules;
@@ -126,10 +127,10 @@ class StateChangeLineTest {
                 """);
         List<WorkOrder> withContext = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null))).orders();
         assertThat(withContext).as("every path to purge logs at INFO already")
-                .noneMatch(o -> "MenuCleanup.purge".equals(o.method()) && o.rule().equals(Rules.STATE_CHANGE_UNLOGGED));
+                .noneMatch(o -> "MenuCleanup.purge".equals(o.method()) && o.rule().equals(RuleCatalog.STATE_CHANGE_UNLOGGED));
         assertThat(withContext).as("clear's caller logs nothing: its line stays")
-                .anyMatch(o -> "MenuCleanup.clear".equals(o.method()) && o.rule().equals(Rules.STATE_CHANGE_UNLOGGED));
+                .anyMatch(o -> "MenuCleanup.clear".equals(o.method()) && o.rule().equals(RuleCatalog.STATE_CHANGE_UNLOGGED));
         // E1: a save per loop item gets no line per item (the loop's summary counts them)
-        assertThat(orders).noneMatch(o -> "MenuCleanup.copy".equals(o.method()) && o.rule().equals(Rules.STATE_CHANGE_UNLOGGED));
+        assertThat(orders).noneMatch(o -> "MenuCleanup.copy".equals(o.method()) && o.rule().equals(RuleCatalog.STATE_CHANGE_UNLOGGED));
     }
 }

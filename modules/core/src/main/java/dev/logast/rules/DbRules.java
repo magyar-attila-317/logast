@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.graph.CallGraph;
 import dev.logast.graph.Constants;
 import dev.logast.model.Entrypoint;
@@ -53,10 +54,10 @@ final class DbRules {
 
     void run() {
         for (MethodInfo m : ctx.methods()) {
-            if (ctx.enabled(Rules.MESSAGE_SUGGESTED)) {
+            if (ctx.enabled(RuleCatalog.MESSAGE_SUGGESTED)) {
                 suggestedWording(m);
             }
-            if (ctx.enabled(Rules.DB_OUTCOME_UNLOGGED) && m.decl().getBody() != null && m.facts().logs.isEmpty() && !ctx.logHelper(m)) {
+            if (ctx.enabled(RuleCatalog.DB_OUTCOME_UNLOGGED) && m.decl().getBody() != null && m.facts().logs.isEmpty() && !ctx.logHelper(m)) {
                 outcome(m);
             }
         }
@@ -89,7 +90,7 @@ final class DbRules {
         }
         Call call = calls.getFirst();
         int line = Pos.line(call.mi().getName());
-        if (ctx.ignored(m.file(), line, Rules.DB_OUTCOME_UNLOGGED)) {
+        if (ctx.ignored(m.file(), line, RuleCatalog.DB_OUTCOME_UNLOGGED)) {
             return;
         }
         String sql = call.sqlArg() == null ? null : Constants.string(ctx.a.index, call.sqlArg());
@@ -181,7 +182,7 @@ final class DbRules {
             edits.add(new Edit(first.file(), first.kind(), first.start(), first.end(), first.text() + add + tail));
         }
 
-        OrderBuilder b = ctx.order(Rules.DB_OUTCOME_UNLOGGED, m, line, "db")
+        OrderBuilder b = ctx.order(RuleCatalog.DB_OUTCOME_UNLOGGED, m, line, "db")
                 .title(m.label() + " " + (write ? "changes" : "reads") + " data (" + (sql == null ? name : firstWords(sql)) + ") and logs nothing: "
                         + level.toUpperCase(Locale.ROOT) + " line added (" + why + ")")
                 .suggestion("Generated wording \"" + message + "\" is marked " + WORDING_MARKER + "; write a better one in "
@@ -420,7 +421,7 @@ final class DbRules {
                 continue;
             }
             int line = Pos.line(lc.call());
-            if (ctx.ignored(f, line, Rules.MESSAGE_SUGGESTED)) {
+            if (ctx.ignored(f, line, RuleCatalog.MESSAGE_SUGGESTED)) {
                 continue;
             }
             List<String> keys = MessageTemplate.compliantKeys(raw);
@@ -433,7 +434,7 @@ final class DbRules {
             while (from > end && text.charAt(from - 1) == ' ') {
                 from--;
             }
-            ctx.order(Rules.MESSAGE_SUGGESTED, m, line, "suggested" + n++)
+            ctx.order(RuleCatalog.MESSAGE_SUGGESTED, m, line, "suggested" + n++)
                     .title("Generated wording \"" + Text.oneLine(raw, 70) + "\": say it in domain terms")
                     .edit(Edit.replace(f.relPath(), Pos.start(lit), Pos.end(lit), "\"{{MSG}}\""))
                     .edit(Edit.replace(f.relPath(), from, end + marker + WORDING_MARKER.length(), ""))

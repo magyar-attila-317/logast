@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.Edit;
 
 import java.nio.file.Files;
@@ -17,7 +18,7 @@ final class StructuredLoggingRules extends SetupSupport {
     // ---- structured logging properties ------------------------------------------------------
 
     void structuredLogging(Path resources) {
-        if (!ctx.enabled(Rules.SETUP_STRUCTURED_LOGGING)) {
+        if (!ctx.enabled(RuleCatalog.SETUP_STRUCTURED_LOGGING)) {
             return;
         }
         explicitJsonFormat(resources);
@@ -30,7 +31,7 @@ final class StructuredLoggingRules extends SetupSupport {
             Matcher m = Pattern.compile("(?m)(console:\\s*|logging\\.structured\\.format\\.console\\s*[=:]\\s*)([\\w.\\-]+)\\s*$").matcher(text);
             while (m.find()) {
                 if (!JSON_FORMATS.contains(m.group(2)) && (name.endsWith(".properties") || text.contains("structured"))) {
-                    ctx.order(Rules.SETUP_STRUCTURED_LOGGING, rel(p) + "|" + m.start()).at(rel(p), lineOf(text, m.start()))
+                    ctx.order(RuleCatalog.SETUP_STRUCTURED_LOGGING, rel(p) + "|" + m.start()).at(rel(p), lineOf(text, m.start()))
                             .title("Console log format '" + m.group(2) + "' is not a JSON format")
                             .suggestion("Use ecs (default from logging-support), logstash or gelf, or remove the property.");
                 }
@@ -58,7 +59,7 @@ final class StructuredLoggingRules extends SetupSupport {
         if (configured != null && JSON_FORMATS.contains(configured) && !configured.equals(format) && !format.equals("ecs")) {
             // logast.yaml asks for another JSON format than the service has (e.g. ecs written by an earlier run)
             String where = ServiceYaml.path(ctx);
-            OrderBuilder b = ctx.order(Rules.SETUP_STRUCTURED_LOGGING, "structured-format-change|" + where).at(where, 1)
+            OrderBuilder b = ctx.order(RuleCatalog.SETUP_STRUCTURED_LOGGING, "structured-format-change|" + where).at(where, 1)
                     .title("Console log format is " + configured + ", logast.yaml says " + format + ": switch it")
                     .suggestion("logging.structuredFormat in logast.yaml decides; set it to " + configured + " to keep the current one.");
             ServiceYaml.merge(ctx, b, "logging:\n  structured:\n    format:\n      console: " + format + "\n", true);
@@ -77,7 +78,7 @@ final class StructuredLoggingRules extends SetupSupport {
         boolean yml = Files.exists(resources.resolve("application.yml")) || Files.exists(resources.resolve("application.yaml"))
                 || !Files.exists(props);
         String where = yml ? ServiceYaml.path(ctx) : rel(props);
-        OrderBuilder b = ctx.order(Rules.SETUP_STRUCTURED_LOGGING, "structured-format|" + where).at(where, 1)
+        OrderBuilder b = ctx.order(RuleCatalog.SETUP_STRUCTURED_LOGGING, "structured-format|" + where).at(where, 1)
                 .title("No structured log format in the service's config: logs are JSON only while the logging-support "
                         + "starter's default applies; make it explicit (" + format + why + ")")
                 .suggestion("Sets logging.structured.format.console=" + format + ". Service name and version come from "

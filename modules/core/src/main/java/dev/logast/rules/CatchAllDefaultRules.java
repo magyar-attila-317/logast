@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.graph.Types;
 import dev.logast.model.CatchInfo;
 import dev.logast.model.MethodInfo;
@@ -36,7 +37,7 @@ final class CatchAllDefaultRules {
     }
 
     void run() {
-        if (!ctx.enabled(Rules.CATCH_ALL_DEFAULT)) {
+        if (!ctx.enabled(RuleCatalog.CATCH_ALL_DEFAULT)) {
             return;
         }
         for (MethodInfo m : ctx.methods()) {
@@ -45,10 +46,10 @@ final class CatchAllDefaultRules {
                     continue;
                 }
                 J.Return r = defaultReturn(c.clause.getBody());
-                if (r == null || ctx.ignored(m.file(), Pos.line(r), Rules.CATCH_ALL_DEFAULT)) {
+                if (r == null || ctx.ignored(m.file(), Pos.line(r), RuleCatalog.CATCH_ALL_DEFAULT)) {
                     continue;
                 }
-                ctx.orderNth(Rules.CATCH_ALL_DEFAULT, m, Pos.line(r), "catch-all-default")
+                ctx.orderNth(RuleCatalog.CATCH_ALL_DEFAULT, m, Pos.line(r), "catch-all-default")
                         .title("catch (" + c.typeNames() + ") returns " + r.getExpression().printTrimmed() + ": the caller cannot "
                                 + "tell a failure from an empty result")
                         .suggestion("Let the exception through (or wrap it), catch only the exceptions that really mean "
@@ -77,8 +78,8 @@ final class CatchAllDefaultRules {
             @Override
             public J.MethodInvocation visitMethodInvocation(J.MethodInvocation mi, Integer p) {
                 String fallback = swallowed(mi);
-                if (fallback != null && !ctx.ignored(m.file(), Pos.line(mi), Rules.CATCH_ALL_DEFAULT)) {
-                    ctx.orderNth(Rules.CATCH_ALL_DEFAULT, m, Pos.line(mi), "catch-all-default")
+                if (fallback != null && !ctx.ignored(m.file(), Pos.line(mi), RuleCatalog.CATCH_ALL_DEFAULT)) {
+                    ctx.orderNth(RuleCatalog.CATCH_ALL_DEFAULT, m, Pos.line(mi), "catch-all-default")
                             .title(mi.getSimpleName() + "(" + fallback + ") turns every error of the pipeline into "
                                     + (mi.getSimpleName().equals("onErrorComplete") ? "an empty result" : "a default value")
                                     + ": the subscriber cannot tell a failure from a result, and a WebFlux request ends as a success")

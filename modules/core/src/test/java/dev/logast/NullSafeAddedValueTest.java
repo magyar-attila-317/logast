@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.Edit;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
@@ -76,7 +77,7 @@ class NullSafeAddedValueTest {
     }
 
     private static String edits(List<WorkOrder> orders, String method) {
-        return String.join("\n", orders.stream().filter(o -> method.equals(o.method()) && o.rule().equals(Rules.LOG_ID_MISSING))
+        return String.join("\n", orders.stream().filter(o -> method.equals(o.method()) && o.rule().equals(RuleCatalog.LOG_ID_MISSING))
                 .flatMap(o -> o.edits().stream()).map(Edit::text).filter(t -> t != null).toList());
     }
 }

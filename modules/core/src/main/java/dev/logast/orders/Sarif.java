@@ -1,6 +1,6 @@
 package dev.logast.orders;
 
-import dev.logast.rules.Rules;
+import dev.logast.catalog.RuleCatalog;
 
 import java.util.*;
 
@@ -23,7 +23,7 @@ public final class Sarif {
         List<Map<String, Object>> rules = ruleIds.stream().map(r -> Map.of(
                 "id", r,
                 "shortDescription", Map.of("text", r.replace('_', ' ').toLowerCase(Locale.ROOT)),
-                "properties", Map.of("tags", List.copyOf(new TreeSet<>(Rules.packsOf(r)))))).toList();
+                "properties", Map.of("tags", List.copyOf(new TreeSet<>(RuleCatalog.packsOf(r)))))).toList();
         List<Map<String, Object>> results = new ArrayList<>();
         for (WorkOrder o : orders) {
             String text = (o.title() == null ? o.rule() : o.title())

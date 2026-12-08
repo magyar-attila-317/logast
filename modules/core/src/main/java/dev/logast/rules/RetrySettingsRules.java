@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import dev.logast.Analysis;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Annotations;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.MethodInfo;
@@ -413,14 +414,14 @@ public final class RetrySettingsRules {
             if (method == null) {
                 continue;
             }
-            if (o.rule().equals(Rules.RETRY_RECOMMENDED)) {
+            if (o.rule().equals(RuleCatalog.RETRY_RECOMMENDED)) {
                 Object via = o.data().get("via");
                 candidates.add(new Candidate(method.toString(), String.valueOf(o.data().get("caller")),
                         String.valueOf(o.data().get("from")), o.file(), o.line(), via == null ? null : via.toString(),
                         !"no".equals(o.data().get("annotatable"))));
-            } else if (o.rule().equals(Rules.NESTED_RETRY)) {
+            } else if (o.rule().equals(RuleCatalog.NESTED_RETRY)) {
                 nested.put(method.toString(), String.valueOf(o.data().get("inner")));
-            } else if (o.rule().equals(Rules.RETRY_BYPASSED)) {
+            } else if (o.rule().equals(RuleCatalog.RETRY_BYPASSED)) {
                 bypassed.add(method.toString());
             }
         }
@@ -545,7 +546,7 @@ public final class RetrySettingsRules {
 
     void run() {
         List<Site> sites = new ArrayList<>(sites(ctx.a, ctx.methods()));
-        sites.removeIf(s -> ctx.ignored(s.m().file(), s.m().line(), Rules.RETRY_SETTINGS_HARDCODED));
+        sites.removeIf(s -> ctx.ignored(s.m().file(), s.m().line(), RuleCatalog.RETRY_SETTINGS_HARDCODED));
         if (sites.isEmpty()) {
             return;
         }
@@ -682,12 +683,12 @@ public final class RetrySettingsRules {
             return;
         }
         Site first = changed.isEmpty() ? sites.getFirst() : changed.getFirst();
-        OrderBuilder b = ctx.order(Rules.RETRY_SETTINGS_HARDCODED, "retry-settings").at(first.m().file().relPath(), first.m().line())
+        OrderBuilder b = ctx.order(RuleCatalog.RETRY_SETTINGS_HARDCODED, "retry-settings").at(first.m().file().relPath(), first.m().line())
                 .title("Retry settings written into @Retryable (" + String.join(", ", changed.stream().map(Site::label).toList())
                         + "): changing attempts or delays needs a rebuild and a release")
                 .doneWhen("every @Retryable reads its settings from " + PREFIX + "* (the String / expression attributes), "
                         + "as " + WORK_FILE + " marks it");
-        changed.stream().skip(1).forEach(s -> b.location(s.m().file().relPath(), s.m().line(), Rules.RETRY_SETTINGS_HARDCODED));
+        changed.stream().skip(1).forEach(s -> b.location(s.m().file().relPath(), s.m().line(), RuleCatalog.RETRY_SETTINGS_HARDCODED));
         int[] boot = BootVersions.springBootVersion(ctx);
         if (app == null || setup == null || boot[0] > 0 && boot[0] < 3) {
             b.suggestion("Move the settings into application.yml (" + PREFIX + "*) and reference them from the annotation "

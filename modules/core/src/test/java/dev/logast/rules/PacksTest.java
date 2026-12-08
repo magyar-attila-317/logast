@@ -1,6 +1,7 @@
 package dev.logast.rules;
 
 import dev.logast.Fixtures;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.ScanResult;
 import dev.logast.orders.WorkOrder;
 import org.junit.jupiter.api.Test;
@@ -22,18 +23,18 @@ class PacksTest {
         ScanResult r = scan();
         // RestClient.builder() is not the builder Spring Boot configures: spring.http.clients.* would not reach it (#48),
         // so it is reported where it is built and no property is set for it (the YAML fix is in e2e/expected)
-        WorkOrder timeouts = only(r, Rules.HTTP_CLIENT_NO_TIMEOUT, "ShippingClient.java");
+        WorkOrder timeouts = only(r, RuleCatalog.HTTP_CLIENT_NO_TIMEOUT, "ShippingClient.java");
         assertThat(timeouts.reportOnly()).isTrue();
         assertThat(timeouts.title()).contains("built from RestClient.builder()");
-        assertThat(r.orders()).noneMatch(o -> o.rule().equals(Rules.HTTP_CLIENT_NO_TIMEOUT) && !o.edits().isEmpty());
+        assertThat(r.orders()).noneMatch(o -> o.rule().equals(RuleCatalog.HTTP_CLIENT_NO_TIMEOUT) && !o.edits().isEmpty());
 
-        WorkOrder leak = only(r, Rules.ERROR_DETAILS_EXPOSED, "application.yml");
+        WorkOrder leak = only(r, RuleCatalog.ERROR_DETAILS_EXPOSED, "application.yml");
         // include-message changes the error body clients may read: a decision, not an automatic fix (#47)
         assertThat(leak.edits()).isEmpty();
         assertThat(leak.reportOnly()).isTrue();
         assertThat(leak.suggestion()).contains("Decide on include-message");
 
-        WorkOrder problem = only(r, Rules.PROBLEM_DETAILS_DISABLED, "application.yml");
+        WorkOrder problem = only(r, RuleCatalog.PROBLEM_DETAILS_DISABLED, "application.yml");
         assertThat(problem.reportOnly()).isTrue();   // changes the API's error body: a decision, not a mechanical fix
     }
 

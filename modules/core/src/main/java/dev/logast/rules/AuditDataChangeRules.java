@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Annotations;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.MethodInfo;
@@ -53,10 +54,10 @@ final class AuditDataChangeRules extends AuditSupport {
         for (ClassInfo e : entities.values()) {
             boolean lastModifiedBy = hasFieldAnnotation(e, LAST_MODIFIED_BY);
             anyAudited |= lastModifiedBy || hasFieldAnnotation(e, CREATED_BY);
-            if (lastModifiedBy || ctx.ignored(e.file(), Pos.line(e.decl()), Rules.DATA_CHANGES_UNAUDITED)) {
+            if (lastModifiedBy || ctx.ignored(e.file(), Pos.line(e.decl()), RuleCatalog.DATA_CHANGES_UNAUDITED)) {
                 continue;
             }
-            ctx.order(Rules.DATA_CHANGES_UNAUDITED, "data-audit|" + e.fqn()).at(e.file().relPath(), Pos.line(e.decl()))
+            ctx.order(RuleCatalog.DATA_CHANGES_UNAUDITED, "data-audit|" + e.fqn()).at(e.file().relPath(), Pos.line(e.decl()))
                     .title(e.simpleName() + " is changed through a Spring Data repository, but nothing records who last changed it")
                     .suggestion("Add @LastModifiedBy (and @CreatedBy, @LastModifiedDate) fields and enable auditing "
                             + "(@EnableJpaAuditing / @EnableJdbcAuditing with an AuditorAware bean that reads the current user).")
@@ -68,7 +69,7 @@ final class AuditDataChangeRules extends AuditSupport {
         if (anyAudited && !auditorAware) {
             ClassInfo first = entities.values().stream().filter(e -> hasFieldAnnotation(e, LAST_MODIFIED_BY) || hasFieldAnnotation(e, CREATED_BY))
                     .findFirst().orElseThrow();
-            ctx.order(Rules.DATA_CHANGES_UNAUDITED, "data-audit-auditor").at(first.file().relPath(), Pos.line(first.decl()))
+            ctx.order(RuleCatalog.DATA_CHANGES_UNAUDITED, "data-audit-auditor").at(first.file().relPath(), Pos.line(first.decl()))
                     .title("Entities have @CreatedBy / @LastModifiedBy, but no AuditorAware bean fills them: they stay empty")
                     .suggestion("Add an AuditorAware bean that returns the current user (from the security context), and enable "
                             + "auditing (@EnableJpaAuditing / @EnableJdbcAuditing).")
@@ -105,7 +106,7 @@ final class AuditDataChangeRules extends AuditSupport {
                     if (a.getSimpleName().equals("Query")) {
                         String sql = Annotations.attribute(a, "value").map(v -> dev.logast.graph.Constants.concatenated(ctx.a.index, v)).orElse(null);
                         int line = Pos.line(md);
-                        bulkWrite(audited, sql, c.file(), line, () -> ctx.orderNth(Rules.DATA_CHANGES_UNAUDITED,
+                        bulkWrite(audited, sql, c.file(), line, () -> ctx.orderNth(RuleCatalog.DATA_CHANGES_UNAUDITED,
                                 c.fqn() + "#" + md.getSimpleName(), c.file().relPath(), line, "data-audit-bulk"),
                                 c.simpleName() + "." + md.getSimpleName() + " (@Modifying @Query)");
                     }
@@ -124,7 +125,7 @@ final class AuditDataChangeRules extends AuditSupport {
                         String what = TypeUtils.asFullyQualified(mi.getMethodType().getDeclaringType()).getClassName() + "." + mi.getSimpleName();
                         int line = Pos.line(mi);
                         bulkWrite(audited, dev.logast.graph.Constants.concatenated(ctx.a.index, statement), m.file(), line,
-                                () -> ctx.orderNth(Rules.DATA_CHANGES_UNAUDITED, m, line, "data-audit-bulk"), what + " in " + m.label());
+                                () -> ctx.orderNth(RuleCatalog.DATA_CHANGES_UNAUDITED, m, line, "data-audit-bulk"), what + " in " + m.label());
                     }
                     return super.visitMethodInvocation(mi, p);
                 }
@@ -158,7 +159,7 @@ final class AuditDataChangeRules extends AuditSupport {
         String table = target.substring(target.lastIndexOf('.') + 1);
         ClassInfo entity = audited.stream().filter(e -> e.simpleName().equalsIgnoreCase(table) || tableName(e).equalsIgnoreCase(table))
                 .findFirst().orElse(null);
-        if (entity == null || setsLastModifiedBy(entity, sql) || ctx.ignored(file, line, Rules.DATA_CHANGES_UNAUDITED)) {
+        if (entity == null || setsLastModifiedBy(entity, sql) || ctx.ignored(file, line, RuleCatalog.DATA_CHANGES_UNAUDITED)) {
             return;
         }
         String statement = Text.oneLine(sql.strip(), 120);

@@ -46,7 +46,7 @@ public final class FindingComments {
                 continue;
             }
             String text = file.text();
-            if (order.rule().equals(dev.logast.rules.Rules.MESSAGE_SUGGESTED)
+            if (order.rule().equals(dev.logast.catalog.RuleCatalog.MESSAGE_SUGGESTED)
                     && file.lineText(order.line()) != null && file.lineText(order.line()).contains("// logast:wording")) {
                 continue; // this generated text already has a source marker that the fill removes when resolved
             }

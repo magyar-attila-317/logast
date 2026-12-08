@@ -1,5 +1,6 @@
 package dev.logast.fleet;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.OrderJson;
 import dev.logast.rules.RuleHelp;
 import dev.logast.rules.Rules;
@@ -430,7 +431,7 @@ final class FleetPage {
         fleetRules.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).forEach(e -> {
             long affected = members.stream().filter(m -> m.s().rules().containsKey(e.getKey())).count();
             out.append("<tr data-search='").append(esc(e.getKey().toLowerCase(Locale.ROOT))).append("'><td>").append(FleetReport.rule(e.getKey()))
-                    .append("</td><td class=muted>").append(String.join(", ", new TreeSet<>(Rules.packsOf(e.getKey())))).append("</td><td class=num>")
+                    .append("</td><td class=muted>").append(String.join(", ", new TreeSet<>(RuleCatalog.packsOf(e.getKey())))).append("</td><td class=num>")
                     .append(e.getValue()).append("</td><td class=num>").append(affected).append(" / ").append(members.size()).append("</td></tr>\n");
         });
         if (fleetRules.isEmpty()) {
@@ -638,7 +639,7 @@ final class FleetPage {
             svc.add(m);
             s.rules().keySet().forEach(r -> {
                 help.put(r, RuleHelp.of(r));
-                rulePacks.put(r, new ArrayList<>(new TreeSet<>(Rules.packsOf(r))));
+                rulePacks.put(r, new ArrayList<>(new TreeSet<>(RuleCatalog.packsOf(r))));
             });
         }
         List<Map<String, Object>> srv = new ArrayList<>();

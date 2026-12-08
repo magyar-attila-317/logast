@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.ScanResult;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
@@ -98,7 +99,7 @@ class DbOutcomeTest {
                 }
                 """);
         ScanResult r = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null)));
-        Map<String, String> titles = r.orders().stream().filter(o -> o.rule().equals(Rules.DB_OUTCOME_UNLOGGED))
+        Map<String, String> titles = r.orders().stream().filter(o -> o.rule().equals(RuleCatalog.DB_OUTCOME_UNLOGGED))
                 .collect(Collectors.toMap(WorkOrder::method, WorkOrder::title));
         assertThat(titles.get("OrderItemRepository.close")).contains("changes data", "INFO");
         assertThat(titles.get("OrderItemRepository.increment")).contains("changes data", "INFO");   // upsert via queryForObject

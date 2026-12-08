@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Annotations;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.Entrypoint;
@@ -45,7 +46,7 @@ final class ReactiveRules {
     }
 
     void run() {
-        if (!ctx.enabled(Rules.REACTIVE_CONTEXT_LOSS) || ctx.a.appPackage == null) {
+        if (!ctx.enabled(RuleCatalog.REACTIVE_CONTEXT_LOSS) || ctx.a.appPackage == null) {
             return;
         }
         List<Entrypoint> reactive = ctx.a.entrypoints.stream()
@@ -67,7 +68,7 @@ final class ReactiveRules {
         }
         MethodInfo main = bootProperty ? null : main();
         String at = bootProperty || main == null ? ServiceYaml.path(ctx) : main.file().relPath();
-        OrderBuilder b = ctx.order(Rules.REACTIVE_CONTEXT_LOSS, "reactor-context").at(at, bootProperty || main == null ? 1 : main.line())
+        OrderBuilder b = ctx.order(RuleCatalog.REACTIVE_CONTEXT_LOSS, "reactor-context").at(at, bootProperty || main == null ? 1 : main.line())
                 .title(reactive.size() + " entrypoint" + (reactive.size() == 1 ? " returns" : "s return") + " a Mono/Flux, but "
                         + (on ? "io.micrometer:context-propagation is not on the classpath"
                         : "Reactor does not restore the trace in its operators" + (library ? "" : " (and io.micrometer:context-propagation "
@@ -82,8 +83,8 @@ final class ReactiveRules {
                         + "; io.micrometer:context-propagation " + (library ? "is" : "is not") + " on the classpath");
         for (Entrypoint ep : reactive) {
             MethodInfo m = ep.method();
-            if (!ctx.ignored(m.file(), m.line(), Rules.REACTIVE_CONTEXT_LOSS)) {
-                b.location(m.file().relPath(), m.line(), Rules.REACTIVE_CONTEXT_LOSS);
+            if (!ctx.ignored(m.file(), m.line(), RuleCatalog.REACTIVE_CONTEXT_LOSS)) {
+                b.location(m.file().relPath(), m.line(), RuleCatalog.REACTIVE_CONTEXT_LOSS);
             }
         }
         String libraryNote = library ? "" : " Add io.micrometer:context-propagation (it comes with micrometer-tracing; the "

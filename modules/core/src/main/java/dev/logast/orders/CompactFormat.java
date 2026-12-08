@@ -1,7 +1,7 @@
 package dev.logast.orders;
 
 import dev.logast.Analysis;
-import dev.logast.rules.Rules;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.rules.Text;
 
 import java.io.IOException;
@@ -187,6 +187,6 @@ public final class CompactFormat {
     }
 
     public static boolean atLeast(WorkOrder o, String severity) {
-        return Rules.rank(o.severity()) >= Rules.rank(severity);
+        return RuleCatalog.rank(o.severity()) >= RuleCatalog.rank(severity);
     }
 }

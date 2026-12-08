@@ -1,8 +1,8 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.ScanResult;
 import dev.logast.orders.WorkOrder;
-import dev.logast.rules.Rules;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -58,7 +58,7 @@ class StarterFeaturesTest {
     }
 
     private static WorkOrder starterOrder(ScanResult r) {
-        List<WorkOrder> setup = r.orders().stream().filter(o -> o.rule().equals(Rules.SETUP_SUPPORT_STARTER)).toList();
+        List<WorkOrder> setup = r.orders().stream().filter(o -> o.rule().equals(RuleCatalog.SETUP_SUPPORT_STARTER)).toList();
         assertThat(setup).hasSize(1);
         return setup.getFirst();
     }
@@ -71,7 +71,7 @@ class StarterFeaturesTest {
         assertThat(o.edits().getFirst().text()).isEqualTo("logging-support:\n  log-defaults:\n    enabled: true\n"
                 + "  mdc-hygiene:\n    enabled: true\n  context-propagation:\n    enabled: true\n  batch-trace:\n    enabled: true\n");
         // without its property the starter's TaskDecorator is off: @Async loses MDC until this order applies
-        assertThat(o.locations()).extracting(WorkOrder.Location::rule).contains(Rules.ASYNC_CONTEXT_LOSS);
+        assertThat(o.locations()).extracting(WorkOrder.Location::rule).contains(RuleCatalog.ASYNC_CONTEXT_LOSS);
     }
 
     @Test
@@ -83,9 +83,9 @@ class StarterFeaturesTest {
         WorkOrder o = starterOrder(scanWithStarter(root));
         assertThat(o.edits().getFirst().text()).isEqualTo("logging-support:\n  log-defaults:\n    enabled: true\n"
                 + "  batch-trace:\n    enabled: true\n");
-        assertThat(o.locations()).as("the decorator is on").extracting(WorkOrder.Location::rule).doesNotContain(Rules.ASYNC_CONTEXT_LOSS);
+        assertThat(o.locations()).as("the decorator is on").extracting(WorkOrder.Location::rule).doesNotContain(RuleCatalog.ASYNC_CONTEXT_LOSS);
         Files.writeString(yml, Files.readString(yml) + "  log-defaults:\n    enabled: true\n  batch-trace:\n    enabled: false\n");
         assertThat(scanWithStarter(root).orders()).as("all set: nothing to do")
-                .noneMatch(w -> w.rule().equals(Rules.SETUP_SUPPORT_STARTER));
+                .noneMatch(w -> w.rule().equals(RuleCatalog.SETUP_SUPPORT_STARTER));
     }
 }

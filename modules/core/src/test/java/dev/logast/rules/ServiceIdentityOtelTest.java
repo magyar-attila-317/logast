@@ -1,6 +1,7 @@
 package dev.logast.rules;
 
 import dev.logast.Analysis;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
 import org.junit.jupiter.api.Test;
@@ -38,7 +39,7 @@ class ServiceIdentityOtelTest {
         Files.writeString(root.resolve("logast.yaml"), "packs: [logging, tracing]\n");
         // no classpath: OpenTelemetry is not on it, only (maybe) declared in the build
         List<WorkOrder> orders = Rules.scan(Analysis.run(root, List.of(), Policy.resolve(root, null))).orders();
-        return orders.stream().filter(o -> o.rule().equals(Rules.SETUP_SERVICE_IDENTITY))
+        return orders.stream().filter(o -> o.rule().equals(RuleCatalog.SETUP_SERVICE_IDENTITY))
                 .flatMap(o -> o.edits().stream()).map(e -> e.text()).toList();
     }
 

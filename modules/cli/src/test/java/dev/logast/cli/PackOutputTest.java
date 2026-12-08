@@ -1,6 +1,6 @@
 package dev.logast.cli;
 
-import dev.logast.rules.Rules;
+import dev.logast.catalog.RuleCatalog;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
@@ -119,7 +119,7 @@ class PackOutputTest {
             String option = help.substring(help.lastIndexOf("--pack="));   // the option list, not the synopsis
             int next = option.indexOf(" -", 1);
             String described = next < 0 ? option : option.substring(0, next);
-            for (String pack : Rules.packs()) {
+            for (String pack : RuleCatalog.packs()) {
                 assertThat(described).as(command + " --help, the --pack option").contains(pack);
             }
         }

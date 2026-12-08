@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Annotations;
 import dev.logast.model.MethodInfo;
 import org.openrewrite.java.tree.J;
@@ -28,14 +29,14 @@ final class RetryInTransactionRules extends ResilienceSupport {
     void retryInTransaction() {
         for (MethodInfo m : ctx.methods()) {
             if (m.decl().getBody() == null || !retryable(m) || !joinsTransaction(m)
-                    || ctx.ignored(m.file(), m.line(), Rules.RETRY_IN_TRANSACTION)) {
+                    || ctx.ignored(m.file(), m.line(), RuleCatalog.RETRY_IN_TRANSACTION)) {
                 continue;
             }
             List<String> path = outerTransaction(m);
             if (path == null) {
                 continue;
             }
-            ctx.order(Rules.RETRY_IN_TRANSACTION, m, m.line(), "retry-in-tx")
+            ctx.order(RuleCatalog.RETRY_IN_TRANSACTION, m, m.line(), "retry-in-tx")
                     .title(m.label() + " is @Retryable and @Transactional, but runs inside the transaction of "
                             + String.join(" → ", path) + ": its attempts join that transaction, so after the first failure "
                             + "they retry in a transaction already marked rollback-only, and the caller's commit fails with "

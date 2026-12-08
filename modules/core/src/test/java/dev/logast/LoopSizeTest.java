@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.ScanResult;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
@@ -89,8 +90,8 @@ class LoopSizeTest {
         Files.writeString(dir.resolve("logast.yaml"), "levels: { infoInLoops: size }\n");
         ScanResult r = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null)));
         Map<String, String> byMethod = r.orders().stream()
-                .filter(o -> o.fixes().contains(Rules.LOG_LEVEL) || o.fixes().contains(Rules.LOG_IN_LOOP))
-                .collect(Collectors.toMap(WorkOrder::method, o -> o.fixes().contains(Rules.LOG_LEVEL) ? "debug" : "report", (a, b) -> a));
+                .filter(o -> o.fixes().contains(RuleCatalog.LOG_LEVEL) || o.fixes().contains(RuleCatalog.LOG_IN_LOOP))
+                .collect(Collectors.toMap(WorkOrder::method, o -> o.fixes().contains(RuleCatalog.LOG_LEVEL) ? "debug" : "report", (a, b) -> a));
         assertThat(byMethod).containsEntry("Items.fromQuery", "debug")            // database rows: lowered to DEBUG
                 .containsEntry("Items.fromQueryVariable", "debug")                  // ... also through a local variable
                 .containsEntry("Items.unknown", "report")                           // unknown size: a person decides
@@ -98,7 +99,7 @@ class LoopSizeTest {
                 .doesNotContainKey("Items.hinted")                                  // declared small: INFO stays
                 .doesNotContainKey("Items.fixed");                                  // two fixed items: INFO stays
         // #309: an outcome per item over query data is kept at INFO and reported, not lowered
-        assertThat(r.orders()).filteredOn(o -> "Items.completeAll".equals(o.method()) && o.fixes().contains(Rules.LOG_LEVEL))
+        assertThat(r.orders()).filteredOn(o -> "Items.completeAll".equals(o.method()) && o.fixes().contains(RuleCatalog.LOG_LEVEL))
                 .allSatisfy(o -> assertThat(o.edits()).as("not lowered").isEmpty());
     }
 
@@ -152,7 +153,7 @@ class LoopSizeTest {
                 """);
         Files.writeString(dir.resolve("logast.yaml"), "levels: { infoInLoops: size }\n");
         ScanResult r = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null)));
-        Map<String, WorkOrder> byMethod = r.orders().stream().filter(o -> o.fixes().contains(Rules.LOG_LEVEL))
+        Map<String, WorkOrder> byMethod = r.orders().stream().filter(o -> o.fixes().contains(RuleCatalog.LOG_LEVEL))
                 .collect(Collectors.toMap(WorkOrder::method, o -> o, (a, b) -> a));
         assertThat(byMethod.get("Devices.poll").edits()).as("a state change: reported, not lowered").isEmpty();
         assertThat(byMethod.get("Devices.compare").edits()).as("a mismatch: reported, not lowered").isEmpty();

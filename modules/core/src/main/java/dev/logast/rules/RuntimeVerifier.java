@@ -3,6 +3,7 @@ package dev.logast.rules;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.logast.Analysis;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.LogCall;
 import dev.logast.model.MethodInfo;
 import dev.logast.orders.WorkOrder;
@@ -104,14 +105,14 @@ public final class RuntimeVerifier {
             if (e.test() != null) {
                 String traceThread = seen.get(traceKey);
                 if (blank(e.mdc().get(traceKey)) && traceThread != null && !traceThread.equals(e.thread())) {
-                    add(ctx, orders, counts, site, Rules.RUNTIME_TRACE_LOST, traceKey,
+                    add(ctx, orders, counts, site, RuleCatalog.RUNTIME_TRACE_LOST, traceKey,
                             "No " + traceKey + " here, although the same test had one on thread '" + traceThread
                                     + "': the work moved to thread '" + e.thread() + "' without its trace", e);
                 }
                 for (String key : registry) {
                     String keyThread = seen.get(key);
                     if (!e.mdc().containsKey(key) && keyThread != null && !keyThread.equals(e.thread())) {
-                        add(ctx, orders, counts, site, Rules.RUNTIME_MDC_LOST, key,
+                        add(ctx, orders, counts, site, RuleCatalog.RUNTIME_MDC_LOST, key,
                                 "MDC '" + key + "' missing here, although the same test had it on thread '" + keyThread
                                         + "': context did not follow the work to '" + e.thread() + "'", e);
                     }
@@ -119,12 +120,12 @@ public final class RuntimeVerifier {
             }
             for (String key : registry) {
                 if (e.mdc().containsKey(key) && blank(e.mdc().get(key))) {
-                    add(ctx, orders, counts, site, Rules.RUNTIME_NULL_VALUE, "mdc:" + key, "MDC '" + key + "' is set but null/blank", e);
+                    add(ctx, orders, counts, site, RuleCatalog.RUNTIME_NULL_VALUE, "mdc:" + key, "MDC '" + key + "' is set but null/blank", e);
                 }
             }
             for (String value : renderedArgs(e.pattern(), e.message())) {
                 if (value.equals("null") || value.isBlank()) {
-                    add(ctx, orders, counts, site, Rules.RUNTIME_NULL_VALUE, "arg", "A logged value rendered as '" + value + "'", e);
+                    add(ctx, orders, counts, site, RuleCatalog.RUNTIME_NULL_VALUE, "arg", "A logged value rendered as '" + value + "'", e);
                     break;
                 }
             }

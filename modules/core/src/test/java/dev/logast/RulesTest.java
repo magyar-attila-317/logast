@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.OrderJson;
 import dev.logast.orders.ScanResult;
 import dev.logast.orders.WorkOrder;
@@ -78,7 +79,7 @@ class RulesTest {
     @Test
     void projectSetupFindings() {
         ScanResult r = scan();
-        assertThat(r.orders()).filteredOn(o -> o.rule().equals(Rules.SETUP_SUPPORT_STARTER)).singleElement()
+        assertThat(r.orders()).filteredOn(o -> o.rule().equals(RuleCatalog.SETUP_SUPPORT_STARTER)).singleElement()
                 .satisfies(o -> {
                     assertThat(o.file()).isEqualTo("build.gradle.kts");
                     assertThat(o.edits()).extracting(e -> e.kind() + " " + e.file())
@@ -89,8 +90,8 @@ class RulesTest {
                             + "  mdc-hygiene:\n    enabled: true\n  context-propagation:\n    enabled: true\n"
                             + "  batch-trace:\n    enabled: true\n");
                 });
-        assertThat(r.orders()).filteredOn(o -> o.rule().equals(Rules.SETUP_OTEL_STARTER)).isEmpty();
-        assertThat(r.orders()).filteredOn(o -> o.rule().equals(Rules.SETUP_LOGBACK_XML)).singleElement()
+        assertThat(r.orders()).filteredOn(o -> o.rule().equals(RuleCatalog.SETUP_OTEL_STARTER)).isEmpty();
+        assertThat(r.orders()).filteredOn(o -> o.rule().equals(RuleCatalog.SETUP_LOGBACK_XML)).singleElement()
                 .satisfies(o -> {
                     assertThat(o.edits()).extracting(e -> e.kind() + " " + e.file())
                             .containsExactly("delete src/main/resources/logback-spring.xml",
@@ -102,7 +103,7 @@ class RulesTest {
     @Test
     void ordersDependOnStarter() {
         ScanResult r = scan();
-        String sup = r.orders().stream().filter(o -> o.rule().equals(Rules.SETUP_SUPPORT_STARTER)).findFirst().orElseThrow().id();
+        String sup = r.orders().stream().filter(o -> o.rule().equals(RuleCatalog.SETUP_SUPPORT_STARTER)).findFirst().orElseThrow().id();
         assertThat(r.orders()).filteredOn(o -> o.edits().stream().anyMatch(e -> e.text().contains("MdcScope")
                         || e.text().contains("ObservedContext") || e.text().contains("ContextExecutors")))
                 .isNotEmpty().allSatisfy(o -> assertThat(o.dependsOn()).contains(sup));
@@ -115,14 +116,14 @@ class RulesTest {
 
     @Test
     void namedPlaceholderBecomesSuffixKey() {
-        WorkOrder o = at(scan(), "FakeGateway.java", Rules.LOG_FORMAT);
+        WorkOrder o = at(scan(), "FakeGateway.java", RuleCatalog.LOG_FORMAT);
         assertThat(o.slots()).isEmpty();
         assertThat(o.edits().getFirst().text()).isEqualTo("\"Fake charge accepted [amount={}]\", amountCents");
     }
 
     @Test
     void commentedSwallowIsLowSeverity() {
-        assertThat(at(scan(), "DefaultOrderService.java", Rules.SWALLOWED_EXCEPTION).severity()).isEqualTo("low");
+        assertThat(at(scan(), "DefaultOrderService.java", RuleCatalog.SWALLOWED_EXCEPTION).severity()).isEqualTo("low");
     }
 
     @Test
@@ -130,27 +131,27 @@ class RulesTest {
         Policy p = Fixtures.policy();
         Policy keep = p.withLogging(new Policy.Logging(null, null, null, null, false, null));
         ScanResult r = Rules.scan(Analysis.run(Fixtures.root(), Fixtures.classpath(), keep));
-        assertThat(r.orders()).noneMatch(o -> o.fixes().contains(Rules.LOG_FORMAT));
-        assertThat(at(r, "DefaultOrderService.java", Rules.STRING_CONCAT_LOG).edits().getFirst().text())
+        assertThat(r.orders()).noneMatch(o -> o.fixes().contains(RuleCatalog.LOG_FORMAT));
+        assertThat(at(r, "DefaultOrderService.java", RuleCatalog.STRING_CONCAT_LOG).edits().getFirst().text())
                 .isEqualTo("\"Placed order {}\", order.id()");
-        assertThat(at(r, "PaymentClient.java", Rules.LOST_THROWABLE).edits().getFirst().text())
+        assertThat(at(r, "PaymentClient.java", RuleCatalog.LOST_THROWABLE).edits().getFirst().text())
                 .isEqualTo("\"Refund failed for order {}\", orderId, e");
-        assertThat(at(r, "Mailer.java", Rules.PII_IN_LOG).reportOnly()).isTrue();
-        assertThat(r.orders()).noneMatch(o -> !o.slots().isEmpty() && o.fixes().contains(Rules.LOG_FORMAT));
+        assertThat(at(r, "Mailer.java", RuleCatalog.PII_IN_LOG).reportOnly()).isTrue();
+        assertThat(r.orders()).noneMatch(o -> !o.slots().isEmpty() && o.fixes().contains(RuleCatalog.LOG_FORMAT));
     }
 
     @Test
     void tracingAcrossProcessBoundaries() {
         ScanResult r = scan();
-        assertThat(at(r, "ShippingClient.java", Rules.HTTP_CLIENT_UNTRACED).edits()).extracting(e -> e.text())
+        assertThat(at(r, "ShippingClient.java", RuleCatalog.HTTP_CLIENT_UNTRACED).edits()).extracting(e -> e.text())
                 .contains("restClientBuilder", "RestClient.Builder restClientBuilder");
-        assertThat(at(r, "ClientConfig.java", Rules.HTTP_CLIENT_UNTRACED).edits()).extracting(e -> e.text())
+        assertThat(at(r, "ClientConfig.java", RuleCatalog.HTTP_CLIENT_UNTRACED).edits()).extracting(e -> e.text())
                 .contains("restTemplateBuilder.build()", "RestTemplateBuilder restTemplateBuilder");
-        assertThat(at(r, "LegacyStockClient.java", Rules.HTTP_CLIENT_UNTRACED).reportOnly()).isTrue();
-        WorkOrder kafka = at(r, "application.yml", Rules.KAFKA_OBSERVATION_DISABLED);
+        assertThat(at(r, "LegacyStockClient.java", RuleCatalog.HTTP_CLIENT_UNTRACED).reportOnly()).isTrue();
+        WorkOrder kafka = at(r, "application.yml", RuleCatalog.KAFKA_OBSERVATION_DISABLED);
         assertThat(kafka.edits().getFirst().text()).contains("template:", "listener:", "observation-enabled: true");
         // the listener is not wrapped in an ObservedContext: switching on listener observation covers it
-        assertThat(r.orders()).noneMatch(o -> o.file().endsWith("ShipmentPublisher.java") && o.fixes().contains(Rules.ENTRYPOINT_NOT_OBSERVED));
+        assertThat(r.orders()).noneMatch(o -> o.file().endsWith("ShipmentPublisher.java") && o.fixes().contains(RuleCatalog.ENTRYPOINT_NOT_OBSERVED));
         assertThat(r.orders()).filteredOn(o -> o.file().endsWith("JobLauncher.java")).extracting(o -> o.edits().getFirst().text())
                 .anySatisfy(t -> assertThat(t).contains("pb.environment().putAll(TraceContextEnv.current());"))
                 .anySatisfy(t -> assertThat(t).contains(".addAllToEnv(TraceContextEnv.current()"));
@@ -158,11 +159,11 @@ class RulesTest {
 
     @Test
     void metricsPackIsSelectableOnItsOwn() {
-        WorkOrder naming = at(scan(), "OrderMetrics.java", Rules.METRIC_NAMING);
+        WorkOrder naming = at(scan(), "OrderMetrics.java", RuleCatalog.METRIC_NAMING);
         assertThat(naming.edits().getFirst().text()).isEqualTo("\"orders.placed\""); // dotted + glossary (purchase -> order)
         ScanResult metricsOnly = Rules.scan(Analysis.run(Fixtures.root(), Fixtures.classpath(), Fixtures.policy().withPacks(java.util.List.of("metrics"))));
         assertThat(metricsOnly.orders()).extracting(WorkOrder::rule)
-                .allMatch(r -> Rules.packsOf(r).contains("metrics"));
-        assertThat(metricsOnly.orders()).extracting(WorkOrder::rule).contains(Rules.METRIC_NAMING, Rules.METRIC_HIGH_CARDINALITY_TAG);
+                .allMatch(r -> RuleCatalog.packsOf(r).contains("metrics"));
+        assertThat(metricsOnly.orders()).extracting(WorkOrder::rule).contains(RuleCatalog.METRIC_NAMING, RuleCatalog.METRIC_HIGH_CARDINALITY_TAG);
     }
 }

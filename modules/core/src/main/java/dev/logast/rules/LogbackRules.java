@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.Edit;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -23,11 +24,11 @@ final class LogbackRules extends SetupSupport {
     void logback(Path resources) {
         for (String name : List.of("logback-spring.xml", "logback.xml")) {
             Path xml = resources.resolve(name);
-            if (!Files.exists(xml) || !ctx.enabled(Rules.SETUP_LOGBACK_XML)) {
+            if (!Files.exists(xml) || !ctx.enabled(RuleCatalog.SETUP_LOGBACK_XML)) {
                 continue;
             }
             String rel = rel(xml);
-            OrderBuilder b = ctx.order(Rules.SETUP_LOGBACK_XML, rel).at(rel, 1)
+            OrderBuilder b = ctx.order(RuleCatalog.SETUP_LOGBACK_XML, rel).at(rel, 1)
                     .title("Replace " + name + " with Spring Boot structured (ECS JSON) logging");
             LogbackSummary s = analyse(xml);
             if (!s.custom.isEmpty()) {

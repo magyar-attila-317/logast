@@ -1,6 +1,7 @@
 package dev.logast.rules;
 
 import dev.logast.Analysis;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.graph.Types;
 import dev.logast.metrics.MeterCatalog;
 import dev.logast.model.Entrypoint;
@@ -659,8 +660,8 @@ public final class MetricsMap {
     /** An Outcomes.count/tag right after the log line, or an ignore comment for this rule on it, above it or for the file. */
     private static boolean countedOrSkipped(Analysis a, MethodInfo m, LogCall lc, Set<String> catalogs, List<MeterCatalog.Meter> meters) {
         int line = Pos.line(lc.call());
-        if (Suppressions.fileIgnores(m.file().text()).contains(Rules.METRIC_OUTCOME_UNMEASURED)) {
-            a.ledger.ignored(m.file().relPath(), line, Rules.METRIC_OUTCOME_UNMEASURED);
+        if (Suppressions.fileIgnores(m.file().text()).contains(RuleCatalog.METRIC_OUTCOME_UNMEASURED)) {
+            a.ledger.ignored(m.file().relPath(), line, RuleCatalog.METRIC_OUTCOME_UNMEASURED);
             return true;
         }
         // the counting line goes after the whole statement (a chained call can run on for lines): look up to its end
@@ -678,8 +679,8 @@ public final class MetricsMap {
                     || catalogs.stream().anyMatch(c -> code.startsWith(c + ".") && code.contains("(")))) {
                 return true;
             }
-            if (l <= last && Suppressions.lineIgnores(t, Rules.METRIC_OUTCOME_UNMEASURED)) {
-                a.ledger.ignored(m.file().relPath(), line, Rules.METRIC_OUTCOME_UNMEASURED);   // "skip" in metrics.yaml
+            if (l <= last && Suppressions.lineIgnores(t, RuleCatalog.METRIC_OUTCOME_UNMEASURED)) {
+                a.ledger.ignored(m.file().relPath(), line, RuleCatalog.METRIC_OUTCOME_UNMEASURED);   // "skip" in metrics.yaml
                 return true;
             }
         }

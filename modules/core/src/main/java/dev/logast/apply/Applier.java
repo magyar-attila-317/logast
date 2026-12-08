@@ -1,9 +1,9 @@
 package dev.logast.apply;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.Edit;
 import dev.logast.orders.ScanResult;
 import dev.logast.orders.WorkOrder;
-import dev.logast.rules.Rules;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -55,15 +55,15 @@ public final class Applier {
     };
     private java.util.function.BiFunction<Path, List<String>, List<String>> invariants = (work, files) -> List.of();
 
-    private Rules.Step until;
+    private RuleCatalog.Step until;
 
     /** Stop after this pipeline step (null: run all), e.g. only setup and new lines first. */
-    public Applier until(Rules.Step step) {
+    public Applier until(RuleCatalog.Step step) {
         this.until = step;
         return this;
     }
 
-    private Set<Rules.Step> skipped = EnumSet.noneOf(Rules.Step.class);
+    private Set<RuleCatalog.Step> skipped = EnumSet.noneOf(RuleCatalog.Step.class);
     private java.util.function.Predicate<String> inPaths = file -> true;
 
     /**
@@ -127,8 +127,8 @@ public final class Applier {
         return out;
     }
 
-    public Applier skip(Set<Rules.Step> steps) {
-        this.skipped = steps.isEmpty() ? EnumSet.noneOf(Rules.Step.class) : EnumSet.copyOf(steps);
+    public Applier skip(Set<RuleCatalog.Step> steps) {
+        this.skipped = steps.isEmpty() ? EnumSet.noneOf(RuleCatalog.Step.class) : EnumSet.copyOf(steps);
         return this;
     }
 
@@ -380,7 +380,7 @@ public final class Applier {
             everSelected.clear();
             boolean[] announced = {pass == 1};
             trace.add("== pass " + pass);
-            for (Rules.Step step : Rules.Step.values()) {
+            for (RuleCatalog.Step step : RuleCatalog.Step.values()) {
                 if (until != null && step.ordinal() > until.ordinal()) {
                     break;
                 }
@@ -403,7 +403,7 @@ public final class Applier {
         }
 
         /** A step's rounds: apply what is selected, rescan, select what the rescan brought up, until nothing is left. */
-        private void step(Rules.Step step, int pass, boolean[] announced) {
+        private void step(RuleCatalog.Step step, int pass, boolean[] announced) {
             WorkCopy.recordStep(work.getParent(), step);
             Map<String, String> beforeStep = new LinkedHashMap<>();   // content of each file before this step touched it
             Set<String> pending = new LinkedHashSet<>(carried);
@@ -438,10 +438,10 @@ public final class Applier {
         }
 
         /** An order applied in an earlier pass whose files nothing else changed since is back: it did not see its own fix. */
-        private void skipUnseenOwnFix(Rules.Step step, Set<String> skip) {
+        private void skipUnseenOwnFix(RuleCatalog.Step step, Set<String> skip) {
             for (WorkOrder o : scan.orders()) {
                 Integer at = appliedAt.get(o.id());
-                if (at == null || stuck.contains(o.id()) || Rules.stepOf(o.rule()) != step) {
+                if (at == null || stuck.contains(o.id()) || RuleCatalog.stepOf(o.rule()) != step) {
                     continue;
                 }
                 boolean touchedByOthers = o.edits().stream().map(Edit::file).distinct().anyMatch(f -> touches.getOrDefault(f, Map.of())
@@ -460,7 +460,7 @@ public final class Applier {
         private record Batch(List<Edit> accepted, List<String> ids, Map<String, List<Edit>> editsOf) {
         }
 
-        private Batch batch(Rules.Step step, Set<String> pending, Map<String, WorkOrder> byId) {
+        private Batch batch(RuleCatalog.Step step, Set<String> pending, Map<String, WorkOrder> byId) {
             List<WorkOrder> batch = pending.stream().map(byId::get)
                     .sorted(Comparator.comparingInt(Applier::priority).thenComparing(WorkOrder::id)).toList();
             List<Edit> accepted = new ArrayList<>();
@@ -478,7 +478,7 @@ public final class Applier {
                 if (!missingDeps.isEmpty()) {
                     // a dependency of a later step: this order waits for that step
                     boolean later = missingDeps.stream().allMatch(d -> byId.containsKey(d)
-                            && Rules.stepOf(byId.get(d).rule()).ordinal() > step.ordinal());
+                            && RuleCatalog.stepOf(byId.get(d).rule()).ordinal() > step.ordinal());
                     if (later) {
                         carried.add(o.id());
                     } else if (missingDeps.stream().anyMatch(keptByHand::contains)) {
@@ -504,7 +504,7 @@ public final class Applier {
         }
 
         /** One round of a step: apply a batch, record it, rescan and select again; false when nothing could be applied. */
-        private boolean round(Rules.Step step, String name, int stepRounds, Set<String> pending, Map<String, String> beforeStep) {
+        private boolean round(RuleCatalog.Step step, String name, int stepRounds, Set<String> pending, Map<String, String> beforeStep) {
             round++;
             progress.accept("~" + name + ", round " + stepRounds + ": " + plural(pending.size(), "fix") + " to apply, " + applied.size() + " done");
             Map<String, WorkOrder> byId = new LinkedHashMap<>();
@@ -594,7 +594,7 @@ public final class Applier {
         }
 
         /** The scan after a round: an order back unchanged did not see its own fix; what appeared is traced and selected. */
-        private void rescan(Rules.Step step, String name, int stepRounds, Set<String> pending, Map<String, String> signatures,
+        private void rescan(RuleCatalog.Step step, String name, int stepRounds, Set<String> pending, Map<String, String> signatures,
                             List<String> broken) {
             progress.accept("~" + name + ", round " + stepRounds + ": checking the changed code (" + applied.size() + " done)");
             Set<String> previous = new HashSet<>();
@@ -629,12 +629,12 @@ public final class Applier {
     }
 
     private void select(ScanResult scan, Selection sel, Set<String> pending, Set<String> everSelected,
-                        Map<String, String> rejected, Set<String> applied, Rules.Step step, boolean first) {
+                        Map<String, String> rejected, Set<String> applied, RuleCatalog.Step step, boolean first) {
         for (WorkOrder o : scan.orders()) {
-            if (Rules.stepOf(o.rule()) != step) {
+            if (RuleCatalog.stepOf(o.rule()) != step) {
                 continue;   // picked up in its own step, against the code the earlier steps produced
             }
-            if (step != Rules.Step.SETUP && !inPaths.test(o.file())) {
+            if (step != RuleCatalog.Step.SETUP && !inPaths.test(o.file())) {
                 continue;   // #288: outside the batch this run applies
             }
             boolean wanted = sel.fills().containsKey(o.id()) || sel.only().contains(o.id())
@@ -678,13 +678,13 @@ public final class Applier {
     /** Structural changes first so that nested edits are recomputed against them. */
     static int priority(WorkOrder o) {
         return switch (o.rule()) {
-            case Rules.SETUP_SUPPORT_STARTER, Rules.SETUP_OTEL_STARTER, Rules.SETUP_LOGBACK_XML,
-                 Rules.SETUP_STRUCTURED_LOGGING -> 0;
-            case Rules.ENTRYPOINT_NOT_OBSERVED, Rules.MISSING_DOMAIN_MDC, Rules.ENTRYPOINT_SILENT, Rules.REPEATED_LOG_VALUE,
-                 Rules.BUSINESS_EVENT_UNMEASURED -> 1;
-            case Rules.MDC_NOT_CLOSEABLE, Rules.MANUAL_TRACE_MDC -> 2;
-            case Rules.SWALLOWED_EXCEPTION, Rules.LOG_AND_RETHROW -> 3;
-            case Rules.ASYNC_CONTEXT_LOSS -> 4;
+            case RuleCatalog.SETUP_SUPPORT_STARTER, RuleCatalog.SETUP_OTEL_STARTER, RuleCatalog.SETUP_LOGBACK_XML,
+                 RuleCatalog.SETUP_STRUCTURED_LOGGING -> 0;
+            case RuleCatalog.ENTRYPOINT_NOT_OBSERVED, RuleCatalog.MISSING_DOMAIN_MDC, RuleCatalog.ENTRYPOINT_SILENT, RuleCatalog.REPEATED_LOG_VALUE,
+                 RuleCatalog.BUSINESS_EVENT_UNMEASURED -> 1;
+            case RuleCatalog.MDC_NOT_CLOSEABLE, RuleCatalog.MANUAL_TRACE_MDC -> 2;
+            case RuleCatalog.SWALLOWED_EXCEPTION, RuleCatalog.LOG_AND_RETHROW -> 3;
+            case RuleCatalog.ASYNC_CONTEXT_LOSS -> 4;
             default -> 5;
         };
     }

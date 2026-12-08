@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.ScanResult;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
@@ -65,10 +66,10 @@ class UnvalidatedMdcValueTest {
                 }
                 """);
         ScanResult r = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null)));
-        List<String> methods = r.orders().stream().filter(o -> o.rule().equals(Rules.MDC_VALUE_UNVALIDATED))
+        List<String> methods = r.orders().stream().filter(o -> o.rule().equals(RuleCatalog.MDC_VALUE_UNVALIDATED))
                 .map(WorkOrder::method).sorted().toList();
         assertThat(methods).containsExactly("CorrelationFilter.bound", "CorrelationFilter.direct", "CorrelationFilter.raw");
-        assertThat(r.orders()).filteredOn(o -> o.rule().equals(Rules.MDC_VALUE_UNVALIDATED)).allSatisfy(o -> {
+        assertThat(r.orders()).filteredOn(o -> o.rule().equals(RuleCatalog.MDC_VALUE_UNVALIDATED)).allSatisfy(o -> {
             assertThat(o.edits()).as("report-only").isEmpty();
         });
     }

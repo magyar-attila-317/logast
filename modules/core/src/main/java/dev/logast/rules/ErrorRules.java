@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Annotations;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.Entrypoint;
@@ -83,13 +84,13 @@ final class ErrorRules {
     }
 
     void run() {
-        if (ctx.enabled(Rules.TX_COMMITS_ON_CHECKED)) {
+        if (ctx.enabled(RuleCatalog.TX_COMMITS_ON_CHECKED)) {
             commitsOnChecked();   // not about HTTP: any transactional method
         }
-        boolean any = ctx.enabled(Rules.ERROR_DETAILS_EXPOSED) || ctx.enabled(Rules.UNMAPPED_EXCEPTION)
-                || ctx.enabled(Rules.CLIENT_ERROR_AS_SERVER_ERROR) || ctx.enabled(Rules.PROBLEM_DETAILS_DISABLED)
-                || ctx.enabled(Rules.ERROR_RESPONSE_UNTRACED) || ctx.enabled(Rules.UNEXPECTED_ERROR_UNLOGGED)
-                || ctx.enabled(Rules.ERROR_HANDLER_STATUS_OK) || ctx.enabled(Rules.REQUEST_NOT_VALIDATED);
+        boolean any = ctx.enabled(RuleCatalog.ERROR_DETAILS_EXPOSED) || ctx.enabled(RuleCatalog.UNMAPPED_EXCEPTION)
+                || ctx.enabled(RuleCatalog.CLIENT_ERROR_AS_SERVER_ERROR) || ctx.enabled(RuleCatalog.PROBLEM_DETAILS_DISABLED)
+                || ctx.enabled(RuleCatalog.ERROR_RESPONSE_UNTRACED) || ctx.enabled(RuleCatalog.UNEXPECTED_ERROR_UNLOGGED)
+                || ctx.enabled(RuleCatalog.ERROR_HANDLER_STATUS_OK) || ctx.enabled(RuleCatalog.REQUEST_NOT_VALIDATED);
         if (!any || ctx.a.entrypoints.stream().noneMatch(ep -> ep.kind() == Entrypoint.Kind.HTTP)) {
             return;
         }
@@ -104,7 +105,7 @@ final class ErrorRules {
                 libraryAnswersMvcErrors |= REEH.equals(advice.superName()) || REACTIVE_REEH.equals(advice.superName());
             }
         }
-        if (ctx.enabled(Rules.ERROR_DETAILS_EXPOSED)) {
+        if (ctx.enabled(RuleCatalog.ERROR_DETAILS_EXPOSED)) {
             exposedByConfig();
             handlers.forEach(this::exposedByHandler);
         }
@@ -112,28 +113,28 @@ final class ErrorRules {
         List<String[]> unvalidated = new ArrayList<>();
         requestBodies(validated, unvalidated);
         Handler validationTo500 = validationAnsweredBy500();
-        if (ctx.enabled(Rules.CLIENT_ERROR_AS_SERVER_ERROR)) {
+        if (ctx.enabled(RuleCatalog.CLIENT_ERROR_AS_SERVER_ERROR)) {
             handlers.forEach(this::clientErrorAs500);
             if (validationTo500 != null && !validated.isEmpty()) {
                 validationAs500(validationTo500, validated);
             }
         }
-        if (ctx.enabled(Rules.REQUEST_NOT_VALIDATED)) {
+        if (ctx.enabled(RuleCatalog.REQUEST_NOT_VALIDATED)) {
             unvalidated.forEach(u -> notValidated(u, validationTo500));
         }
-        if (ctx.enabled(Rules.UNEXPECTED_ERROR_UNLOGGED)) {
+        if (ctx.enabled(RuleCatalog.UNEXPECTED_ERROR_UNLOGGED)) {
             handlers.forEach(this::unlogged);
         }
-        if (ctx.enabled(Rules.ERROR_HANDLER_STATUS_OK)) {
+        if (ctx.enabled(RuleCatalog.ERROR_HANDLER_STATUS_OK)) {
             handlers.forEach(this::statusOk);
         }
-        if (ctx.enabled(Rules.UNMAPPED_EXCEPTION)) {
+        if (ctx.enabled(RuleCatalog.UNMAPPED_EXCEPTION)) {
             unmapped();
         }
-        if (ctx.enabled(Rules.PROBLEM_DETAILS_DISABLED)) {
+        if (ctx.enabled(RuleCatalog.PROBLEM_DETAILS_DISABLED)) {
             problemDetails();
         }
-        if (ctx.enabled(Rules.ERROR_RESPONSE_UNTRACED)) {
+        if (ctx.enabled(RuleCatalog.ERROR_RESPONSE_UNTRACED)) {
             untraced();
         }
     }
@@ -166,11 +167,11 @@ final class ErrorRules {
      * a proposal until the service sets logging-support.problem-trace-id.enabled itself (true or false: decided).
      */
     private void untraced() {
-        if (!ctx.enabled(Rules.ERROR_RESPONSE_UNTRACED) || !traceableErrors(ctx)
+        if (!ctx.enabled(RuleCatalog.ERROR_RESPONSE_UNTRACED) || !traceableErrors(ctx)
                 || ctx.a.springProperties.containsKey("logging-support.problem-trace-id.enabled")) {
             return;
         }
-        ctx.order(Rules.ERROR_RESPONSE_UNTRACED, "problem-trace-id").at(ServiceYaml.path(ctx), 1)
+        ctx.order(RuleCatalog.ERROR_RESPONSE_UNTRACED, "problem-trace-id").at(ServiceYaml.path(ctx), 1)
                 .title("Error responses do not carry the trace id" + (webflux ? " (Spring WebFlux)" : "")
                         + ": a client reporting an error has nothing that leads to its logs")
                 .suggestion("Proposed: logging-support.problem-trace-id.enabled: true (the logging-support starter adds \"traceId\" to "
@@ -227,7 +228,7 @@ final class ErrorRules {
         if (fix.isEmpty()) {
             return;
         }
-        OrderBuilder b = ctx.order(Rules.ERROR_DETAILS_EXPOSED, "server-error-config").at(ServiceYaml.path(ctx), 1)
+        OrderBuilder b = ctx.order(RuleCatalog.ERROR_DETAILS_EXPOSED, "server-error-config").at(ServiceYaml.path(ctx), 1)
                 .title("server.error." + String.join(", ", fix.keySet()) + " sends exception messages / stack traces to "
                         + "clients: internals (SQL, class names, paths) leak in error responses");
         // the message is part of the response body clients may read (as PROBLEM_DETAILS_DISABLED, a change for a person
@@ -277,10 +278,10 @@ final class ErrorRules {
             return;
         }
         int line = Pos.line(hit[0]);
-        if (ctx.ignored(m.file(), line, Rules.ERROR_DETAILS_EXPOSED)) {
+        if (ctx.ignored(m.file(), line, RuleCatalog.ERROR_DETAILS_EXPOSED)) {
             return;
         }
-        ctx.order(Rules.ERROR_DETAILS_EXPOSED, m, line, "handler")
+        ctx.order(RuleCatalog.ERROR_DETAILS_EXPOSED, m, line, "handler")
                 .title("Handler for unexpected " + names(h.types()) + " puts " + hit[0].printTrimmed()
                         + " into the response: internal details reach the client")
                 .suggestion("Answer with a fixed text (ProblemDetail.forStatusAndDetail(INTERNAL_SERVER_ERROR, \"Unexpected error\")) "
@@ -320,10 +321,10 @@ final class ErrorRules {
                 && !text.contains("valueOf(500)")) {
             return;
         }
-        if (ctx.ignored(m.file(), m.line(), Rules.CLIENT_ERROR_AS_SERVER_ERROR)) {
+        if (ctx.ignored(m.file(), m.line(), RuleCatalog.CLIENT_ERROR_AS_SERVER_ERROR)) {
             return;
         }
-        ctx.order(Rules.CLIENT_ERROR_AS_SERVER_ERROR, m, m.line(), "status")
+        ctx.order(RuleCatalog.CLIENT_ERROR_AS_SERVER_ERROR, m, m.line(), "status")
                 .title("Handler for " + names(client) + " answers 500: a client mistake is reported as a server failure "
                         + "(alerts fire, clients retry)")
                 .suggestion("Answer 4xx (400 validation, 404 not found, 403 denied, 409 conflict) and log at WARN or below.")
@@ -454,11 +455,11 @@ final class ErrorRules {
     /** CLIENT_ERROR_AS_SERVER_ERROR for validation: request bodies are validated, and the catch-all answers their failures 500. */
     private void validationAs500(Handler h, List<String[]> validated) {
         MethodInfo m = h.method();
-        if (ctx.ignored(m.file(), m.line(), Rules.CLIENT_ERROR_AS_SERVER_ERROR)) {
+        if (ctx.ignored(m.file(), m.line(), RuleCatalog.CLIENT_ERROR_AS_SERVER_ERROR)) {
             return;
         }
         String[] first = validated.getFirst();
-        ctx.order(Rules.CLIENT_ERROR_AS_SERVER_ERROR, m, m.line(), "validation")
+        ctx.order(RuleCatalog.CLIENT_ERROR_AS_SERVER_ERROR, m, m.line(), "validation")
                 .title("Handler for " + names(h.types()) + " also takes the validation failures of " + validated.size()
                         + " @Valid request bod" + (validated.size() == 1 ? "y" : "ies") + " (e.g. " + first[3] + " in "
                         + first[2] + ") and answers 500: a client's bad input is reported as a server failure")
@@ -479,7 +480,7 @@ final class ErrorRules {
         int line = Integer.parseInt(site[1]);
         SourceFileInfo f = ctx.a.index.methods().stream().map(MethodInfo::file).filter(x -> x.relPath().equals(site[0]))
                 .findFirst().orElse(null);
-        if (f == null || ctx.ignored(f, line, Rules.REQUEST_NOT_VALIDATED)) {
+        if (f == null || ctx.ignored(f, line, RuleCatalog.REQUEST_NOT_VALIDATED)) {
             return;
         }
         String answer = validationTo500 != null
@@ -490,7 +491,7 @@ final class ErrorRules {
                 || ctx.a.project.probe().hasClass("org.apache.bval.jsr.ApacheValidationProvider");
         String noProvider = provider ? "" : " No Bean Validation provider is on the classpath (spring-boot-starter-validation): "
                 + "without one, @Valid checks nothing either.";
-        ctx.order(Rules.REQUEST_NOT_VALIDATED, "not-validated|" + site[2] + "|" + site[3]).at(site[0], line)
+        ctx.order(RuleCatalog.REQUEST_NOT_VALIDATED, "not-validated|" + site[2] + "|" + site[3]).at(site[0], line)
                 .title(site[2] + " takes " + site[3] + " (" + site[4] + ", with Bean Validation constraints) without @Valid: "
                         + "the constraints are never checked, bad input passes into the service")
                 .suggestion("Decide whether the constraints apply: @Valid on the parameter rejects invalid requests before "
@@ -538,10 +539,10 @@ final class ErrorRules {
                 return t;
             }
         }.visit(m.decl().getBody(), 0);
-        if (passesOn[0] || ctx.ignored(m.file(), m.line(), Rules.UNEXPECTED_ERROR_UNLOGGED)) {
+        if (passesOn[0] || ctx.ignored(m.file(), m.line(), RuleCatalog.UNEXPECTED_ERROR_UNLOGGED)) {
             return;
         }
-        OrderBuilder b = ctx.order(Rules.UNEXPECTED_ERROR_UNLOGGED, m, m.line(), "unlogged")
+        OrderBuilder b = ctx.order(RuleCatalog.UNEXPECTED_ERROR_UNLOGGED, m, m.line(), "unlogged")
                 .title("Handler for unexpected " + names(h.types()) + " answers without logging the exception: Spring logs "
                         + "nothing for a handled exception, so the failure leaves no stack trace anywhere")
                 .doneWhen("the handler logs (with the exception), rethrows it or passes it on");
@@ -617,10 +618,10 @@ final class ErrorRules {
         } else {
             how = "returns " + type.getClassName() + " without @ResponseStatus";
         }
-        if (ctx.ignored(m.file(), m.line(), Rules.ERROR_HANDLER_STATUS_OK)) {
+        if (ctx.ignored(m.file(), m.line(), RuleCatalog.ERROR_HANDLER_STATUS_OK)) {
             return;
         }
-        ctx.order(Rules.ERROR_HANDLER_STATUS_OK, m, m.line(), "status-ok")
+        ctx.order(RuleCatalog.ERROR_HANDLER_STATUS_OK, m, m.line(), "status-ok")
                 .title("Handler for " + names(h.types()) + " " + how + ": the client gets 200 for a failure "
                         + "(clients and monitoring count it as a success)")
                 .suggestion("Decide its status: @ResponseStatus(HttpStatus.…) on the handler, a ResponseEntity with that status, "
@@ -660,11 +661,11 @@ final class ErrorRules {
             return false;
         }
         int line = Pos.line(hit[0]);
-        if (ctx.ignored(m.file(), line, Rules.ERROR_HANDLER_STATUS_OK)) {
+        if (ctx.ignored(m.file(), line, RuleCatalog.ERROR_HANDLER_STATUS_OK)) {
             return true;
         }
         String cls = TypeUtils.asFullyQualified(hit[0].getType()).getClassName();
-        ctx.order(Rules.ERROR_HANDLER_STATUS_OK, m, line, "status-missing")
+        ctx.order(RuleCatalog.ERROR_HANDLER_STATUS_OK, m, line, "status-missing")
                 .title("Handler for " + names(h.types()) + " returns " + cls + ", a ProblemDetail built without a status: Spring "
                         + "cannot answer status 0, the handler fails and the client gets the default answer (usually 500) "
                         + "instead of this body")
@@ -754,10 +755,10 @@ final class ErrorRules {
                     checked.add(fq.getClassName());
                 }
             }
-            if (checked.isEmpty() || ctx.ignored(m.file(), m.line(), Rules.TX_COMMITS_ON_CHECKED)) {
+            if (checked.isEmpty() || ctx.ignored(m.file(), m.line(), RuleCatalog.TX_COMMITS_ON_CHECKED)) {
                 continue;
             }
-            ctx.order(Rules.TX_COMMITS_ON_CHECKED, m, m.line(), "tx-checked")
+            ctx.order(RuleCatalog.TX_COMMITS_ON_CHECKED, m, m.line(), "tx-checked")
                     .title(m.label() + " is @Transactional and throws " + String.join(", ", checked) + ": a checked exception "
                             + "does not roll back by default, so the work done before it is committed")
                     .suggestion("Decide what a failure means: rollbackFor = " + checked.getFirst() + ".class (or Exception.class) "
@@ -858,17 +859,17 @@ final class ErrorRules {
                     && TypeUtils.isAssignableTo(t.getFullyQualifiedName(), x));
             ClassInfo c = ctx.a.index.clazz(fqn);
             int line = Pos.line(c.decl());
-            if (ctx.ignored(c.file(), line, Rules.UNMAPPED_EXCEPTION)) {
+            if (ctx.ignored(c.file(), line, RuleCatalog.UNMAPPED_EXCEPTION)) {
                 return;
             }
-            OrderBuilder b = ctx.order(Rules.UNMAPPED_EXCEPTION, "unmapped|" + fqn).at(c.file().relPath(), line)
+            OrderBuilder b = ctx.order(RuleCatalog.UNMAPPED_EXCEPTION, "unmapped|" + fqn).at(c.file().relPath(), line)
                     .title(c.simpleName() + " is thrown on HTTP paths (" + sites.size() + "×) but no handler or @ResponseStatus maps it"
                             + (catchAll ? ": it ends in the catch-all handler" : ": the client gets a 500"))
                     .suggestion("Decide its status: @ResponseStatus(HttpStatus.CONFLICT) on the class, or an @ExceptionHandler returning "
                             + "a ProblemDetail (with a stable error code) in the controller advice.")
                     .doneWhen("@ResponseStatus on it or a supertype, it extends ResponseStatusException (or is an ErrorResponse), "
                             + "or an @ExceptionHandler names it or a supertype narrower than Exception / RuntimeException");
-            sites.stream().limit(10).forEach(s -> b.location(s[0], Integer.parseInt(s[1]), Rules.UNMAPPED_EXCEPTION));
+            sites.stream().limit(10).forEach(s -> b.location(s[0], Integer.parseInt(s[1]), RuleCatalog.UNMAPPED_EXCEPTION));
         });
         downstreamSites.forEach(this::downstreamUnmapped);
     }
@@ -1004,10 +1005,10 @@ final class ErrorRules {
         int line = Integer.parseInt(first[1]);
         SourceFileInfo f = ctx.a.index.methods().stream().map(MethodInfo::file).filter(x -> x.relPath().equals(first[0]))
                 .findFirst().orElse(null);
-        if (f != null && ctx.ignored(f, line, Rules.UNMAPPED_EXCEPTION)) {
+        if (f != null && ctx.ignored(f, line, RuleCatalog.UNMAPPED_EXCEPTION)) {
             return;
         }
-        OrderBuilder b = ctx.order(Rules.UNMAPPED_EXCEPTION, "downstream|" + family.name()).at(first[0], line)
+        OrderBuilder b = ctx.order(RuleCatalog.UNMAPPED_EXCEPTION, "downstream|" + family.name()).at(first[0], line)
                 .title("Failures of downstream calls (" + family.clients + ", " + sites.size() + "× on HTTP paths, e.g. "
                         + first[3] + " in " + first[2] + ") are not mapped" + (catchAll ? " and end in the catch-all handler"
                         : "") + ": the client gets a 500, as for our own bug, instead of 502 / 504")
@@ -1015,7 +1016,7 @@ final class ErrorRules {
                         + "→ 502 Bad Gateway (or pass a 404 on deliberately), a timeout / I/O error → 504 Gateway Timeout, as "
                         + "ProblemDetails naming the downstream service; log them with the downstream status.")
                 .doneWhen("an @ExceptionHandler names " + family.exception + " or one of its subtypes, or every call catches them");
-        sites.stream().skip(1).limit(10).forEach(s -> b.location(s[0], Integer.parseInt(s[1]), Rules.UNMAPPED_EXCEPTION));
+        sites.stream().skip(1).limit(10).forEach(s -> b.location(s[0], Integer.parseInt(s[1]), RuleCatalog.UNMAPPED_EXCEPTION));
     }
 
     /**
@@ -1092,7 +1093,7 @@ final class ErrorRules {
         if (libraryAnswersMvcErrors) {
             return; // so does a library's (#52)
         }
-        ctx.order(Rules.PROBLEM_DETAILS_DISABLED, "problemdetails").at(ServiceYaml.path(ctx), 1)
+        ctx.order(RuleCatalog.PROBLEM_DETAILS_DISABLED, "problemdetails").at(ServiceYaml.path(ctx), 1)
                 .title((webflux ? "Spring WebFlux" : "Spring MVC") + " errors (400 bad input, 405, 415, ...) are not RFC 9457 "
                         + "ProblemDetail responses: every service answers them in its own shape")
                 .suggestion("Set " + property + ": true (or extend " + (webflux ? "WebFlux's " : "") + "ResponseEntityExceptionHandler "

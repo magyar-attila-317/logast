@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Entrypoint;
 import dev.logast.model.Level;
 import dev.logast.model.MethodInfo;
@@ -34,10 +35,10 @@ final class EntrypointRules {
             entrypoint(ep);
         }
         for (var u : ctx.a.unresolvedHandlers) {
-            if (!ctx.enabled(Rules.ENTRYPOINT_NOT_OBSERVED) || ctx.ignored(u.site().file(), u.line(), Rules.ENTRYPOINT_NOT_OBSERVED)) {
+            if (!ctx.enabled(RuleCatalog.ENTRYPOINT_NOT_OBSERVED) || ctx.ignored(u.site().file(), u.line(), RuleCatalog.ENTRYPOINT_NOT_OBSERVED)) {
                 continue;
             }
-            ctx.order(Rules.ENTRYPOINT_NOT_OBSERVED, u.site(), u.line(), "handler-unresolved")
+            ctx.order(RuleCatalog.ENTRYPOINT_NOT_OBSERVED, u.site(), u.line(), "handler-unresolved")
                     .title(u.what() + ": the handler Redis calls is not known (" + u.why() + "), so it is not traced or scoped")
                     .suggestion("Name the delegate method with a constant (new MessageListenerAdapter(delegate, \"onPledge\")), or "
                             + "implement MessageListener in the listener class: logast then wraps the handler in an ObservedContext "
@@ -68,14 +69,14 @@ final class EntrypointRules {
             return;
         }
         String text = m.file().text();
-        String rule = notObserved ? Rules.ENTRYPOINT_NOT_OBSERVED
-                : !missing.isEmpty() ? Rules.MISSING_DOMAIN_MDC : Rules.ENTRYPOINT_SILENT;
+        String rule = notObserved ? RuleCatalog.ENTRYPOINT_NOT_OBSERVED
+                : !missing.isEmpty() ? RuleCatalog.MISSING_DOMAIN_MDC : RuleCatalog.ENTRYPOINT_SILENT;
         OrderBuilder b = ctx.order(rule, m, m.line(), "entry");
         if (!missing.isEmpty()) {
-            b.fix(Rules.MISSING_DOMAIN_MDC);
+            b.fix(RuleCatalog.MISSING_DOMAIN_MDC);
         }
         if (silent) {
-            b.fix(Rules.ENTRYPOINT_SILENT);
+            b.fix(RuleCatalog.ENTRYPOINT_SILENT);
             ctx.entry.silent().add(m.key());
         }
         b.title(title(ep, notObserved, missing, silent));
@@ -136,10 +137,10 @@ final class EntrypointRules {
         boolean observed = ep.observedByFramework() || ctx.idleOneShot(ep)
                 || ep.kind() == Entrypoint.Kind.KAFKA && ctx.entry.kafkaObservation() && !batch
                 || ep.kind() == Entrypoint.Kind.RABBIT && ctx.entry.rabbitObservation() && !batch;
-        boolean notObserved = !observed && !reactive && ctx.enabled(Rules.ENTRYPOINT_NOT_OBSERVED)
-                && !ctx.ignored(m.file(), m.line(), Rules.ENTRYPOINT_NOT_OBSERVED) && !alreadyObserved(m);
+        boolean notObserved = !observed && !reactive && ctx.enabled(RuleCatalog.ENTRYPOINT_NOT_OBSERVED)
+                && !ctx.ignored(m.file(), m.line(), RuleCatalog.ENTRYPOINT_NOT_OBSERVED) && !alreadyObserved(m);
         if (notObserved && ep.kind() == Entrypoint.Kind.GRPC && !completesInBody(m)) {
-            ctx.order(Rules.ENTRYPOINT_NOT_OBSERVED, m, m.line(), "entry-grpc")
+            ctx.order(RuleCatalog.ENTRYPOINT_NOT_OBSERVED, m, m.line(), "entry-grpc")
                     .title(ep.label() + " is not observed (Spring gRPC observation off or absent), and it answers through its "
                             + "StreamObserver after the method returns")
                     .suggestion("Register Spring gRPC's ObservationGrpcServerInterceptor (spring.grpc.server.observation.enabled: "
@@ -154,7 +155,7 @@ final class EntrypointRules {
 
     /** The domain values its parameters carry that are not in MDC below it yet (none for a reactive method). */
     private List<DomainValues.Value> missingMdc(Entrypoint ep, MethodInfo m, boolean reactive) {
-        if (!ctx.enabled(Rules.MISSING_DOMAIN_MDC) || reactive || ctx.ignored(m.file(), m.line(), Rules.MISSING_DOMAIN_MDC)
+        if (!ctx.enabled(RuleCatalog.MISSING_DOMAIN_MDC) || reactive || ctx.ignored(m.file(), m.line(), RuleCatalog.MISSING_DOMAIN_MDC)
                 || ctx.legacyMdc(m)) {
             return List.of();
         }
@@ -177,8 +178,8 @@ final class EntrypointRules {
                 || ep.kind() == dev.logast.model.Entrypoint.Kind.EVENT && !dev.logast.graph.EntrypointFinder.oneShot(ep);
         boolean busyOrUnknown = measuredByRate && !ctx.policy.levels().addedInfo(ctx.a.traffic.perDay(ep));
         return !readEndpoint && !busyOrUnknown && !ctx.lifecycle().frequentRun(ep)   // #272: no INFO line per run of a sweep
-                && !(run && ctx.enabled(Rules.JOB_OUTCOME_MISSING))
-                && ctx.enabled(Rules.ENTRYPOINT_SILENT) && !ctx.ignored(m.file(), m.line(), Rules.ENTRYPOINT_SILENT)
+                && !(run && ctx.enabled(RuleCatalog.JOB_OUTCOME_MISSING))
+                && ctx.enabled(RuleCatalog.ENTRYPOINT_SILENT) && !ctx.ignored(m.file(), m.line(), RuleCatalog.ENTRYPOINT_SILENT)
                 && !LifecyclePlan.noLoggingWanted(m)   // #334
                 // #323 H4: an HTTP endpoint's started line is DEBUG: a line at DEBUG already ends its silence
                 && !LifecyclePlan.ownFlowLogs(ctx, m, LifecyclePlan.kindOf(ep) == LifecyclePlan.Kind.HTTP ? Level.DEBUG
@@ -363,7 +364,7 @@ final class EntrypointRules {
      * {@code io.micrometer.context.integration.Slf4jThreadLocalAccessor} (key {@code cp.slf4j}, the MDC keys it is built for).
      */
     private void reactiveMdc(Entrypoint ep, MethodInfo m) {
-        if (!ctx.enabled(Rules.MISSING_DOMAIN_MDC) || ctx.ignored(m.file(), m.line(), Rules.MISSING_DOMAIN_MDC) || ctx.legacyMdc(m)) {
+        if (!ctx.enabled(RuleCatalog.MISSING_DOMAIN_MDC) || ctx.ignored(m.file(), m.line(), RuleCatalog.MISSING_DOMAIN_MDC) || ctx.legacyMdc(m)) {
             return;
         }
         List<String> keys = entryValues(ep, m).stream().map(DomainValues.Value::key)
@@ -371,7 +372,7 @@ final class EntrypointRules {
         if (keys.isEmpty()) {
             return;
         }
-        ctx.order(Rules.MISSING_DOMAIN_MDC, m, m.line(), "entry-reactive")
+        ctx.order(RuleCatalog.MISSING_DOMAIN_MDC, m, m.line(), "entry-reactive")
                 .title(String.join(", ", keys) + " not in MDC for " + m.label() + ": it returns a Mono/Flux, so an MdcScope around "
                         + "the body would end before the pipeline runs")
                 .suggestion("Put the value into the Reactor Context and let Reactor restore it as MDC in every operator: register "

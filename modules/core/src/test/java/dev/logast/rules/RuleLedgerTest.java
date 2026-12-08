@@ -3,6 +3,7 @@ package dev.logast.rules;
 import dev.logast.Analysis;
 import dev.logast.Fixtures;
 import dev.logast.Traffic;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.WorkOrder;
 import dev.logast.parse.ParsedProject;
 import dev.logast.parse.ProjectParser;
@@ -61,76 +62,76 @@ class RuleLedgerTest {
 
     /** Unit tests (Class#method) that assert the rule stays silent on a near miss. */
     static final Map<String, String> SILENT_IN_UNIT_TEST = Map.ofEntries(
-            Map.entry(Rules.LOG_VOLUME, "VolumeTest#volumeNeedsProvidedTrafficAndUsesTheBudget"),   // no traffic, below budget
-            Map.entry(Rules.MDC_VALUE_UNVALIDATED, "UnvalidatedMdcValueTest#callerChosenMdcValuesNeedACheck"),   // a pattern, a UUID parse, a generated id
-            Map.entry(Rules.LOG_IN_LOOP, "LoopSizeTest#infoPerItemDependsOnTheLoopSize"),            // declared small, fixed loops
-            Map.entry(Rules.RUNTIME_TRACE_LOST, "RuntimeVerifierTest#sameThreadOrNoPriorContextIsNotALoss"),
-            Map.entry(Rules.RUNTIME_MDC_LOST, "RuntimeVerifierTest#sameThreadOrNoPriorContextIsNotALoss"),
-            Map.entry(Rules.RUNTIME_NULL_VALUE, "RuntimeVerifierTest#sameThreadOrNoPriorContextIsNotALoss"),
+            Map.entry(RuleCatalog.LOG_VOLUME, "VolumeTest#volumeNeedsProvidedTrafficAndUsesTheBudget"),   // no traffic, below budget
+            Map.entry(RuleCatalog.MDC_VALUE_UNVALIDATED, "UnvalidatedMdcValueTest#callerChosenMdcValuesNeedACheck"),   // a pattern, a UUID parse, a generated id
+            Map.entry(RuleCatalog.LOG_IN_LOOP, "LoopSizeTest#infoPerItemDependsOnTheLoopSize"),            // declared small, fixed loops
+            Map.entry(RuleCatalog.RUNTIME_TRACE_LOST, "RuntimeVerifierTest#sameThreadOrNoPriorContextIsNotALoss"),
+            Map.entry(RuleCatalog.RUNTIME_MDC_LOST, "RuntimeVerifierTest#sameThreadOrNoPriorContextIsNotALoss"),
+            Map.entry(RuleCatalog.RUNTIME_NULL_VALUE, "RuntimeVerifierTest#sameThreadOrNoPriorContextIsNotALoss"),
             // #58 c: project-wide findings, so the near miss is the whole project with the note's remedy applied
-            Map.entry(Rules.KAFKA_NO_ERROR_HANDLER, "rules/RemedyTest#kafkaListenerWithACommonErrorHandlerBean"),
+            Map.entry(RuleCatalog.KAFKA_NO_ERROR_HANDLER, "rules/RemedyTest#kafkaListenerWithACommonErrorHandlerBean"),
             // #291: a proposal, never applied: the near miss is the service that decided (the property set)
-            Map.entry(Rules.ERROR_RESPONSE_UNTRACED, "rules/RemedyTest#theTraceIdInErrorBodiesIsDecidedByTheProperty"),
-            Map.entry(Rules.TRACING_SAMPLING, "rules/RemedyTest#samplingIsWrittenOnlyWhenThePolicyChoosesIt"),   // #297: the service sets its own
-            Map.entry(Rules.PROBLEM_DETAILS_DISABLED, "rules/RemedyTest#problemDetailsByPropertyOrByAdvice"),
-            Map.entry(Rules.REQUEST_NOT_VALIDATED, "rules/RemedyTest#requestBodyValidatedWithValid"),
-            Map.entry(Rules.SCHEDULED_WITHOUT_LOCK, "rules/RemedyTest#scheduledJobWithALockOrOnASingleInstance"),
-            Map.entry(Rules.SCHEDULER_SINGLE_THREAD, "rules/RemedyTest#scheduledJobsWithAPoolOfTheirOwn"),
-            Map.entry(Rules.SHUTDOWN_NOT_GRACEFUL, "rules/RemedyTest#gracefulShutdownLongerThanTheWork"),
-            Map.entry(Rules.HEALTH_PROBE_MISCONFIGURED, "rules/RemedyTest#healthProbesOnAndLivenessKeptToTheInstance"),
-            Map.entry(Rules.READINESS_WITHOUT_DATABASE, "rules/RemedyTest#readinessWithTheDatabaseOrDecidedAgainst"),
-            Map.entry(Rules.CACHE_UNBOUNDED, "rules/RemedyTest#cachesWithASizeBound"),
-            Map.entry(Rules.RABBIT_NO_ERROR_HANDLER, "rules/RemedyTest#rabbitListenerRetriedOrRejectedForGood"),
-            Map.entry(Rules.RETRY_IN_TRANSACTION, "rules/RemedyTest#retryWrapsTheWholeTransaction"),
-            Map.entry(Rules.RETRY_RECOMMENDED, "rules/RemedyTest#idempotentCallRetriedOnItsPath"),
-            Map.entry(Rules.NESTED_RETRY, "rules/RemedyTest#retryAtOneLayerOnly"),
-            Map.entry(Rules.RETRY_BYPASSED, "rules/RemedyTest#retryGoesWhereTheProxySeesTheCall"),
-            Map.entry(Rules.LOG_KEY_NESTING_CONFLICT, "rules/RemedyTest#aFieldAndItsDottedSubFieldConflict"),
-            Map.entry(Rules.AUDIT_SECURITY_EVENTS, "rules/RemedyTest#securityEventsRecordedDurably"),
-            Map.entry(Rules.TRACING_EXPORT_UNCONFIGURED, "rules/RemedyTest#tracingExportWithAnEndpointPerEnvironment"),
+            Map.entry(RuleCatalog.ERROR_RESPONSE_UNTRACED, "rules/RemedyTest#theTraceIdInErrorBodiesIsDecidedByTheProperty"),
+            Map.entry(RuleCatalog.TRACING_SAMPLING, "rules/RemedyTest#samplingIsWrittenOnlyWhenThePolicyChoosesIt"),   // #297: the service sets its own
+            Map.entry(RuleCatalog.PROBLEM_DETAILS_DISABLED, "rules/RemedyTest#problemDetailsByPropertyOrByAdvice"),
+            Map.entry(RuleCatalog.REQUEST_NOT_VALIDATED, "rules/RemedyTest#requestBodyValidatedWithValid"),
+            Map.entry(RuleCatalog.SCHEDULED_WITHOUT_LOCK, "rules/RemedyTest#scheduledJobWithALockOrOnASingleInstance"),
+            Map.entry(RuleCatalog.SCHEDULER_SINGLE_THREAD, "rules/RemedyTest#scheduledJobsWithAPoolOfTheirOwn"),
+            Map.entry(RuleCatalog.SHUTDOWN_NOT_GRACEFUL, "rules/RemedyTest#gracefulShutdownLongerThanTheWork"),
+            Map.entry(RuleCatalog.HEALTH_PROBE_MISCONFIGURED, "rules/RemedyTest#healthProbesOnAndLivenessKeptToTheInstance"),
+            Map.entry(RuleCatalog.READINESS_WITHOUT_DATABASE, "rules/RemedyTest#readinessWithTheDatabaseOrDecidedAgainst"),
+            Map.entry(RuleCatalog.CACHE_UNBOUNDED, "rules/RemedyTest#cachesWithASizeBound"),
+            Map.entry(RuleCatalog.RABBIT_NO_ERROR_HANDLER, "rules/RemedyTest#rabbitListenerRetriedOrRejectedForGood"),
+            Map.entry(RuleCatalog.RETRY_IN_TRANSACTION, "rules/RemedyTest#retryWrapsTheWholeTransaction"),
+            Map.entry(RuleCatalog.RETRY_RECOMMENDED, "rules/RemedyTest#idempotentCallRetriedOnItsPath"),
+            Map.entry(RuleCatalog.NESTED_RETRY, "rules/RemedyTest#retryAtOneLayerOnly"),
+            Map.entry(RuleCatalog.RETRY_BYPASSED, "rules/RemedyTest#retryGoesWhereTheProxySeesTheCall"),
+            Map.entry(RuleCatalog.LOG_KEY_NESTING_CONFLICT, "rules/RemedyTest#aFieldAndItsDottedSubFieldConflict"),
+            Map.entry(RuleCatalog.AUDIT_SECURITY_EVENTS, "rules/RemedyTest#securityEventsRecordedDurably"),
+            Map.entry(RuleCatalog.TRACING_EXPORT_UNCONFIGURED, "rules/RemedyTest#tracingExportWithAnEndpointPerEnvironment"),
             // #92: the audit pack's report-only rules, each with the remedy its note names
-            Map.entry(Rules.AUDIT_LOGGER_UNROUTED, "rules/RemedyTest#auditLoggerRoutedApart"),
-            Map.entry(Rules.AUDIT_BEFORE_COMMIT, "rules/RemedyTest#auditRecordWrittenWhenTheOutcomeIsKnown"),
-            Map.entry(Rules.AUDIT_RECORD_SECRET, "rules/RemedyTest#auditRecordWithoutSecrets"),
-            Map.entry(Rules.AUDIT_ACTOR_LOST_ASYNC, "rules/RemedyTest#auditActorReadBeforeTheHandOver"),
-            Map.entry(Rules.TRACE_ID_NOT_LOGGED, "rules/RemedyTest#customLogPatternWithTheTraceId"),
-            Map.entry(Rules.SSE_BROADCAST_CONTEXT, "rules/RemedyTest#broadcastLinesNameTheSubscriber"));
+            Map.entry(RuleCatalog.AUDIT_LOGGER_UNROUTED, "rules/RemedyTest#auditLoggerRoutedApart"),
+            Map.entry(RuleCatalog.AUDIT_BEFORE_COMMIT, "rules/RemedyTest#auditRecordWrittenWhenTheOutcomeIsKnown"),
+            Map.entry(RuleCatalog.AUDIT_RECORD_SECRET, "rules/RemedyTest#auditRecordWithoutSecrets"),
+            Map.entry(RuleCatalog.AUDIT_ACTOR_LOST_ASYNC, "rules/RemedyTest#auditActorReadBeforeTheHandOver"),
+            Map.entry(RuleCatalog.TRACE_ID_NOT_LOGGED, "rules/RemedyTest#customLogPatternWithTheTraceId"),
+            Map.entry(RuleCatalog.SSE_BROADCAST_CONTEXT, "rules/RemedyTest#broadcastLinesNameTheSubscriber"));
 
     /** Report-only rules (no fix that could serve as the negative) without a marked near miss yet. */
     static final Map<String, String> NO_MUST_NOT_FIRE_CASE = negativeCorpus();
 
     /** Rules the core knock-out cannot test: where they fire instead, or why switching them off changes nothing. */
     static final Map<String, String> NO_KNOCKOUT = Map.ofEntries(
-            Map.entry(Rules.AUDIT_SECURITY_EVENTS, "#92: needs Spring Security on the classpath, which the corpora do not have: fires in "
+            Map.entry(RuleCatalog.AUDIT_SECURITY_EVENTS, "#92: needs Spring Security on the classpath, which the corpora do not have: fires in "
                     + "its own e2e scenario (expected-audit-pack, stand-in jar) and in RemedyTest#securityEventsRecordedDurably"),
-            Map.entry(Rules.AUDIT_BEFORE_COMMIT, "#92: no corpus has an audit call inside a transaction: fires in its own e2e scenario "
+            Map.entry(RuleCatalog.AUDIT_BEFORE_COMMIT, "#92: no corpus has an audit call inside a transaction: fires in its own e2e scenario "
                     + "(expected-audit-records) and in RemedyTest#auditRecordWrittenWhenTheOutcomeIsKnown"),
-            Map.entry(Rules.AUDIT_RECORD_SECRET, "#92: no corpus passes a secret to an audit call: fires in its own e2e scenario "
+            Map.entry(RuleCatalog.AUDIT_RECORD_SECRET, "#92: no corpus passes a secret to an audit call: fires in its own e2e scenario "
                     + "(expected-audit-records) and in RemedyTest#auditRecordWithoutSecrets"),
-            Map.entry(Rules.AUDIT_ACTOR_LOST_ASYNC, "#92: needs Spring Security's SecurityContextHolder, which the corpora do not have: "
+            Map.entry(RuleCatalog.AUDIT_ACTOR_LOST_ASYNC, "#92: needs Spring Security's SecurityContextHolder, which the corpora do not have: "
                     + "fires in its own e2e scenario (expected-audit-records, stand-in jar) and in "
                     + "RemedyTest#auditActorReadBeforeTheHandOver"),
-            Map.entry(Rules.BUSINESS_EVENT_TIMESTAMP, "#58: fires in its own e2e scenario (expected-business-timestamp); no corpus has the shape"),
-            Map.entry(Rules.MESSAGE_SUGGESTED, "#58: fires on the // logast:wording marker an apply leaves behind (e2e snapshots)"),
-            Map.entry(Rules.METRIC_CATALOG, "#58: fires once metric decisions are applied (e2e expected-decided)"),
-            Map.entry(Rules.TRACE_ID_NOT_LOGGED, "#89: only without the logging pack (SETUP_LOGBACK_XML covers the file there), and no "
+            Map.entry(RuleCatalog.BUSINESS_EVENT_TIMESTAMP, "#58: fires in its own e2e scenario (expected-business-timestamp); no corpus has the shape"),
+            Map.entry(RuleCatalog.MESSAGE_SUGGESTED, "#58: fires on the // logast:wording marker an apply leaves behind (e2e snapshots)"),
+            Map.entry(RuleCatalog.METRIC_CATALOG, "#58: fires once metric decisions are applied (e2e expected-decided)"),
+            Map.entry(RuleCatalog.TRACE_ID_NOT_LOGGED, "#89: only without the logging pack (SETUP_LOGBACK_XML covers the file there), and no "
                     + "corpus has a custom logback pattern without the trace id: fires in its own e2e scenario "
                     + "(expected-tracing-depth), which also scans it switched off"),
-            Map.entry(Rules.REACTIVE_CONTEXT_LOSS, "#14: needs an entrypoint returning a Mono/Flux, which no corpus has: fires and is "
+            Map.entry(RuleCatalog.REACTIVE_CONTEXT_LOSS, "#14: needs an entrypoint returning a Mono/Flux, which no corpus has: fires and is "
                     + "applied in its own e2e scenario (expected-reactive), with the property, tracing alone and logging alone"),
-            Map.entry(Rules.MDC_KEY_NOT_IN_LOG_OUTPUT, "#296: needs a JSON encoder with an includeMdcKeyName list, which no "
+            Map.entry(RuleCatalog.MDC_KEY_NOT_IN_LOG_OUTPUT, "#296: needs a JSON encoder with an includeMdcKeyName list, which no "
                     + "corpus has: fires and is applied in its own e2e scenario (expected-adoption-shapes) and in "
                     + "LogOutputAllowlistTest#keysTheCodeWritesAreAddedToTheEncodersList"),
-            Map.entry(Rules.SETUP_OTEL_STARTER, "#58: needs a Boot 3 build with a conflicting OpenTelemetry setup (e2e expected-boot3-conflict)"),
-            Map.entry(Rules.RETRY_RECOMMENDED, "#105: no corpus reaches an idempotent client call from an entrypoint without a "
+            Map.entry(RuleCatalog.SETUP_OTEL_STARTER, "#58: needs a Boot 3 build with a conflicting OpenTelemetry setup (e2e expected-boot3-conflict)"),
+            Map.entry(RuleCatalog.RETRY_RECOMMENDED, "#105: no corpus reaches an idempotent client call from an entrypoint without a "
                     + "retry: fires in its own e2e scenario (expected-retry-coverage) and in RemedyTest#idempotentCallRetriedOnItsPath"),
-            Map.entry(Rules.LOG_KEY_NESTING_CONFLICT, "#18: no corpus logs x next to x.y before a migration: fires in its "
+            Map.entry(RuleCatalog.LOG_KEY_NESTING_CONFLICT, "#18: no corpus logs x next to x.y before a migration: fires in its "
                     + "own e2e scenario (expected-key-nesting-conflict) and in RemedyTest#aFieldAndItsDottedSubFieldConflict"),
-            Map.entry(Rules.RETRY_BYPASSED, "#109: no corpus self-invokes a retried method: fires in "
+            Map.entry(RuleCatalog.RETRY_BYPASSED, "#109: no corpus self-invokes a retried method: fires in "
                     + "RemedyTest#retryGoesWhereTheProxySeesTheCall"),
-            Map.entry(Rules.NESTED_RETRY, "#105: no corpus has a retried method calling another one: fires in its own e2e scenario "
+            Map.entry(RuleCatalog.NESTED_RETRY, "#105: no corpus has a retried method calling another one: fires in its own e2e scenario "
                     + "(expected-retry-coverage) and in RemedyTest#retryAtOneLayerOnly"),
-            Map.entry(Rules.SSE_BROADCAST_CONTEXT, "#17: no corpus broadcasts to stored SseEmitters: fires in its own e2e scenario "
+            Map.entry(RuleCatalog.SSE_BROADCAST_CONTEXT, "#17: no corpus broadcasts to stored SseEmitters: fires in its own e2e scenario "
                     + "(expected-sse-broadcast), which also scans it switched off"));
 
     private static Map<String, String> negativeCorpus(String... rules) {
@@ -414,10 +415,10 @@ class RuleLedgerTest {
 
     // ---- helpers ----------------------------------------------------------------------------------------------------
 
-    /** The rule ids: every String constant of {@link Rules}, which must match {@link Rules#all()}. */
+    /** The rule ids: every String constant of {@link RuleCatalog}, which must match {@link RuleCatalog#all()}. */
     static Set<String> ruleIds() {
         Set<String> ids = new TreeSet<>();
-        for (Field f : Rules.class.getFields()) {
+        for (Field f : RuleCatalog.class.getFields()) {
             if (Modifier.isStatic(f.getModifiers()) && f.getType() == String.class) {
                 try {
                     ids.add((String) f.get(null));
@@ -426,7 +427,7 @@ class RuleLedgerTest {
                 }
             }
         }
-        assertThat(ids).as("Rules constants vs Rules.all()").isEqualTo(Rules.all());
+        assertThat(ids).as("RuleCatalog constants vs RuleCatalog.all()").isEqualTo(RuleCatalog.all());
         return ids;
     }
 

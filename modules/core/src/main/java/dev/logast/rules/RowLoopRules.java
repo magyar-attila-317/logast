@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.graph.FactsExtractor;
 import dev.logast.model.MethodInfo;
 import dev.logast.parse.Pos;
@@ -28,7 +29,7 @@ final class RowLoopRules {
     }
 
     void run() {
-        if (!ctx.enabled(Rules.ROW_BY_ROW_WRITE)) {
+        if (!ctx.enabled(RuleCatalog.ROW_BY_ROW_WRITE)) {
             return;
         }
         for (MethodInfo m : ctx.methods()) {
@@ -44,8 +45,8 @@ final class RowLoopRules {
                     if (FactsExtractor.dataSource(source)) {
                         String write = firstWrite(loop.getBody());
                         int line = Pos.line(loop);
-                        if (write != null && !ctx.ignored(m.file(), line, Rules.ROW_BY_ROW_WRITE)) {
-                            ctx.orderNth(Rules.ROW_BY_ROW_WRITE, m, line, "rows")
+                        if (write != null && !ctx.ignored(m.file(), line, RuleCatalog.ROW_BY_ROW_WRITE)) {
+                            ctx.orderNth(RuleCatalog.ROW_BY_ROW_WRITE, m, line, "rows")
                                     .title("Loop over '" + Text.oneLine(source.printTrimmed(), 50) + "' writes one row per item (" + write
                                             + "): the whole result is held in memory and N items mean N statements")
                                     .suggestion("One bulk statement (UPDATE … WHERE …) or paging with batch updates scales with the data. "

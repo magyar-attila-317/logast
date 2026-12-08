@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Annotations;
 import dev.logast.model.MethodInfo;
 import org.openrewrite.java.tree.J;
@@ -50,14 +51,14 @@ final class AuditCommitRules extends AuditSupport {
         }
         for (AuditCall c : auditCalls()) {
             MethodInfo tx = inTx.get(c.m().key());
-            if (tx == null || c.inCatch() || c.deferred() || c.async() || ctx.ignored(c.m().file(), c.line(), Rules.AUDIT_BEFORE_COMMIT)) {
+            if (tx == null || c.inCatch() || c.deferred() || c.async() || ctx.ignored(c.m().file(), c.line(), RuleCatalog.AUDIT_BEFORE_COMMIT)) {
                 continue;
             }
             String outside = targets(c.mi()).stream().map(t -> outsideWrite(t, 1)).filter(Objects::nonNull).findFirst().orElse(null);
             if (outside == null) {
                 continue;
             }
-            ctx.orderNth(Rules.AUDIT_BEFORE_COMMIT, c.m(), c.line(), "audit-before-commit")
+            ctx.orderNth(RuleCatalog.AUDIT_BEFORE_COMMIT, c.m(), c.line(), "audit-before-commit")
                     .title("The audit record " + c.mi().getSimpleName() + "(…) in " + c.m().label() + " is written inside the "
                             + "transaction of " + tx.label() + " but goes out at once (" + outside + "): if the transaction "
                             + "rolls back, the record says the action happened")

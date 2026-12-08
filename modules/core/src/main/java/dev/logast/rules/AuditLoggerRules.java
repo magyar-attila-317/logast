@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.MethodInfo;
 import dev.logast.parse.Pos;
@@ -27,7 +28,7 @@ final class AuditLoggerRules extends AuditSupport {
      */
     void auditLoggers() {
         String name = cfg.logger();
-        boolean emit = ctx.enabled(Rules.AUDIT_LOG_MIXED);
+        boolean emit = ctx.enabled(RuleCatalog.AUDIT_LOG_MIXED);
         Set<String> recordMethods = recordMethods();
         for (ClassInfo c : ctx.methodsOwners()) {
             Set<String> fields = auditLoggerFields(c);
@@ -71,8 +72,8 @@ final class AuditLoggerRules extends AuditSupport {
                 continue;   // records on the audit logger, diagnostics on the class logger: already apart (#84)
             }
             if (!diagnostics.isEmpty()) {
-                if (emit && !ctx.ignored(c.file(), Pos.line(c.decl()), Rules.AUDIT_LOG_MIXED)) {
-                    ctx.orderNth(Rules.AUDIT_LOG_MIXED, c.fqn(), c.file().relPath(), Pos.line(c.decl()), "audit-logger-split")
+                if (emit && !ctx.ignored(c.file(), Pos.line(c.decl()), RuleCatalog.AUDIT_LOG_MIXED)) {
+                    ctx.orderNth(RuleCatalog.AUDIT_LOG_MIXED, c.fqn(), c.file().relPath(), Pos.line(c.decl()), "audit-logger-split")
                             .title(c.simpleName() + " writes audit records and diagnostics through one logger: routed apart, the "
                                     + "diagnostics would leave the application log; mixed, the records do")
                             .suggestion("Give the records their own logger (private static final Logger AUDIT = "
@@ -179,7 +180,7 @@ final class AuditLoggerRules extends AuditSupport {
                     line = at;   // the last file wins, as Spring Boot reads them
                 }
             }
-            ctx.order(Rules.AUDIT_LOGGER_UNROUTED, "audit-logger-level").at(file, line)
+            ctx.order(RuleCatalog.AUDIT_LOGGER_UNROUTED, "audit-logger-level").at(file, line)
                     .title("logging.level." + name + " is " + level + ", but audit records are written at "
                             + lowest.name() + " (" + where + "): they are dropped")
                     .suggestion("Remove logging.level." + name + " or set it to " + lowest.name() + " or lower: every audit "
@@ -197,7 +198,7 @@ final class AuditLoggerRules extends AuditSupport {
             String rel = ctx.a.project.root().relativize(xml).toString().replace('\\', '/');
             org.w3c.dom.Element logger = auditLoggerElement(xml, name);
             if (logger == null) {
-                ctx.order(Rules.AUDIT_LOGGER_UNROUTED, rel).at(rel, 1)
+                ctx.order(RuleCatalog.AUDIT_LOGGER_UNROUTED, rel).at(rel, 1)
                         .title(file + " has no <logger name=\"" + name + "\">: the audit records (" + where + ") go to the root "
                                 + "appenders, mixed with the application log")
                         .suggestion("Route the audit logger apart: <logger name=\"" + name + "\" level=\"INFO\" additivity=\"false\">"
@@ -209,7 +210,7 @@ final class AuditLoggerRules extends AuditSupport {
             String loggerLevel = logger.getAttribute("level");
             boolean off = "OFF".equalsIgnoreCase(loggerLevel) || !loggerLevel.isEmpty() && dropped(loggerLevel, lowest);
             if (off || noAppender && "false".equals(logger.getAttribute("additivity"))) {
-                ctx.order(Rules.AUDIT_LOGGER_UNROUTED, rel + "|dropped").at(rel, Math.max(1, lineOf(xml, "name=\"" + name + "\"")))
+                ctx.order(RuleCatalog.AUDIT_LOGGER_UNROUTED, rel + "|dropped").at(rel, Math.max(1, lineOf(xml, "name=\"" + name + "\"")))
                         .title(file + " drops the audit records (" + where + "): the logger \"" + name + "\" "
                                 + (off ? "has level " + loggerLevel : "has additivity=\"false\" and no appender-ref"))
                         .suggestion("Give the logger \"" + name + "\" an appender-ref to an appender of its own"

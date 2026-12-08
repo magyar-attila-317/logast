@@ -1,6 +1,7 @@
 package dev.logast.rules;
 
 import dev.logast.SpringProperties;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.MdcOp;
 import dev.logast.model.MethodInfo;
 import dev.logast.orders.Edit;
@@ -35,7 +36,7 @@ final class LogOutputRules {
     }
 
     void run() {
-        if (!ctx.enabled(Rules.MDC_KEY_NOT_IN_LOG_OUTPUT)) {
+        if (!ctx.enabled(RuleCatalog.MDC_KEY_NOT_IN_LOG_OUTPUT)) {
             return;
         }
         Path resources = SpringProperties.appResources(ctx.a.project.root());
@@ -120,7 +121,7 @@ final class LogOutputRules {
         int line = (int) text.substring(0, runs.getFirst()[1]).chars().filter(c -> c == '\n').count() + 1;
         // the keys in the id: when other fixes of the same round put more keys into MDC, the next round's order is a new
         // one, not this one "back" without having seen its own fix (#296)
-        OrderBuilder b = ctx.order(Rules.MDC_KEY_NOT_IN_LOG_OUTPUT, "mdc-output|" + rel + "|" + missingAll + "|" + dropped).at(rel, line);
+        OrderBuilder b = ctx.order(RuleCatalog.MDC_KEY_NOT_IN_LOG_OUTPUT, "mdc-output|" + rel + "|" + missingAll + "|" + dropped).at(rel, line);
         if (!missingAll.isEmpty()) {
             b.title("MDC keys the code writes never reach the JSON logs: " + rel + " lists only " + listed.getFirst()
                             + " (includeMdcKeyName); missing " + missingAll)

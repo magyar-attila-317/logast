@@ -1,6 +1,6 @@
 package dev.logast.policy;
 
-import dev.logast.rules.Rules;
+import dev.logast.catalog.RuleCatalog;
 
 import java.time.Duration;
 import java.time.format.DateTimeParseException;
@@ -51,9 +51,9 @@ public final class PolicyValidator {
     public static void checkPacks(List<String> packs, String where) {
         List<String> bad = new ArrayList<>();
         for (String pack : packs) {
-            if (!Rules.packs().contains(pack)) {
-                bad.add(where + " " + pack + ": unknown pack" + didYouMean(pack, Rules.packs()) + " (known: "
-                        + String.join(", ", new TreeSet<>(Rules.packs())) + ")");
+            if (!RuleCatalog.packs().contains(pack)) {
+                bad.add(where + " " + pack + ": unknown pack" + didYouMean(pack, RuleCatalog.packs()) + " (known: "
+                        + String.join(", ", new TreeSet<>(RuleCatalog.packs())) + ")");
             }
         }
         if (!bad.isEmpty()) {
@@ -64,14 +64,14 @@ public final class PolicyValidator {
     private void run(Policy p, Sources sources) {
         for (int i = 0; i < p.packs().size(); i++) {
             String pack = p.packs().get(i);
-            if (!Rules.packs().contains(pack)) {
-                error("packs[" + i + "]", "unknown pack '" + pack + "', it selects no rule" + didYouMean(pack, Rules.packs())
-                        + " (known: " + String.join(", ", new TreeSet<>(Rules.packs())) + ")");
+            if (!RuleCatalog.packs().contains(pack)) {
+                error("packs[" + i + "]", "unknown pack '" + pack + "', it selects no rule" + didYouMean(pack, RuleCatalog.packs())
+                        + " (known: " + String.join(", ", new TreeSet<>(RuleCatalog.packs())) + ")");
             }
         }
         p.rules().forEach((id, cfg) -> {
-            if (!Rules.all().contains(id)) {
-                error("rules." + id, "unknown rule id" + didYouMean(id, Rules.all()) + " (`logast explain rules` lists them)");
+            if (!RuleCatalog.all().contains(id)) {
+                error("rules." + id, "unknown rule id" + didYouMean(id, RuleCatalog.all()) + " (`logast explain rules` lists them)");
             } else if (cfg != null && cfg.severity() != null && !SEVERITIES.contains(cfg.severity().toLowerCase(Locale.ROOT))) {
                 error("rules." + id + ".severity", "'" + cfg.severity() + "' is not a severity; use one of " + SEVERITIES);
             }

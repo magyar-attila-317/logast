@@ -65,10 +65,10 @@ class SchemasTest {
         JsonNode schema = JSON.readTree(Schemas.text(Schemas.POLICY));
         List<String> rules = new ArrayList<>();
         schema.at("/properties/rules/propertyNames/enum").forEach(n -> rules.add(n.asText()));
-        assertThat(rules).containsExactlyElementsOf(dev.logast.rules.Rules.all());
+        assertThat(rules).containsExactlyElementsOf(dev.logast.catalog.RuleCatalog.all());
         List<String> packs = new ArrayList<>();
         schema.at("/properties/packs/items/enum").forEach(n -> packs.add(n.asText()));
-        assertThat(packs).containsExactlyElementsOf(dev.logast.rules.Rules.packs());
+        assertThat(packs).containsExactlyElementsOf(dev.logast.catalog.RuleCatalog.packs());
     }
 
     @Test

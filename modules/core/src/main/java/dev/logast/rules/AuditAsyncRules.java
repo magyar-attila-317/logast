@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.MethodInfo;
 import dev.logast.parse.Pos;
@@ -43,10 +44,10 @@ final class AuditAsyncRules extends AuditSupport {
             } else {
                 hop = emitterReads || readsHere(c, false) ? offThread(c.m()) : null;
             }
-            if (hop == null || ctx.ignored(c.m().file(), c.line(), Rules.AUDIT_ACTOR_LOST_ASYNC)) {
+            if (hop == null || ctx.ignored(c.m().file(), c.line(), RuleCatalog.AUDIT_ACTOR_LOST_ASYNC)) {
                 continue;
             }
-            ctx.orderNth(Rules.AUDIT_ACTOR_LOST_ASYNC, c.m(), c.line(), "audit-actor-async")
+            ctx.orderNth(RuleCatalog.AUDIT_ACTOR_LOST_ASYNC, c.m(), c.line(), "audit-actor-async")
                     .title("The audit record " + c.mi().getSimpleName() + "(…) in " + c.m().label() + " reads the acting user from "
                             + "the security context on another thread (" + hop + "): Spring Security keeps it per thread, so "
                             + "the record names no one, or the user who last ran on that pooled thread")

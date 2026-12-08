@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.graph.Types;
 import dev.logast.model.Entrypoint;
 import dev.logast.model.MdcOp;
@@ -67,7 +68,7 @@ final class MdcRules {
      * validating helper on the value (or a variable it came from) counts as a check.
      */
     private void unvalidatedInput(MethodInfo m) {
-        if (!ctx.enabled(Rules.MDC_VALUE_UNVALIDATED) || m.decl().getBody() == null) {
+        if (!ctx.enabled(RuleCatalog.MDC_VALUE_UNVALIDATED) || m.decl().getBody() == null) {
             return;
         }
         String body = m.decl().getBody().printTrimmed();
@@ -91,11 +92,11 @@ final class MdcRules {
                 continue;
             }
             int line = Pos.line(op.call());
-            if (ctx.ignored(m.file(), line, Rules.MDC_VALUE_UNVALIDATED)) {
+            if (ctx.ignored(m.file(), line, RuleCatalog.MDC_VALUE_UNVALIDATED)) {
                 continue;
             }
             String key = op.key() != null ? op.key() : Text.oneLine(op.keyExpr().printTrimmed(), 40);
-            OrderBuilder b = ctx.order(Rules.MDC_VALUE_UNVALIDATED, m, line, "input:" + key);
+            OrderBuilder b = ctx.order(RuleCatalog.MDC_VALUE_UNVALIDATED, m, line, "input:" + key);
             b.context(ctx.context(m, Pos.start(op.call()), Text.oneLine(op.call().printTrimmed(), 160), null));
             b.title("MDC key '" + key + "' is set from what the caller sent (" + Text.oneLine(value.printTrimmed(), 60)
                             + ") without a check")
@@ -207,7 +208,7 @@ final class MdcRules {
 
     /** MANUAL_TRACE_MDC may delete this trace-key op: the rule is on there and the key's value is the tracer's. */
     private boolean deletesTraceKey(SourceFileInfo f, MdcOp op) {
-        return folds(f, Pos.line(op.call()), Rules.MANUAL_TRACE_MDC) && !unsure.contains(op.key());
+        return folds(f, Pos.line(op.call()), RuleCatalog.MANUAL_TRACE_MDC) && !unsure.contains(op.key());
     }
 
     /**
@@ -219,7 +220,7 @@ final class MdcRules {
      * already taken, it is reported.
      */
     private void appOwnedKeys() {
-        if (appOwned.isEmpty() && unsure.isEmpty() || !ctx.enabled(Rules.TRACE_KEY_HOLDS_APP_ID)) {
+        if (appOwned.isEmpty() && unsure.isEmpty() || !ctx.enabled(RuleCatalog.TRACE_KEY_HOLDS_APP_ID)) {
             return;
         }
         String target = ctx.policy.logging().style().apply("correlationId");
@@ -246,12 +247,12 @@ final class MdcRules {
             MethodInfo at = methods.get(first);
             MdcOp put = uses.get(first);
             int line = Pos.line(put.call());
-            if (ctx.ignored(at.file(), line, Rules.TRACE_KEY_HOLDS_APP_ID)) {
+            if (ctx.ignored(at.file(), line, RuleCatalog.TRACE_KEY_HOLDS_APP_ID)) {
                 continue;
             }
             boolean literals = uses.stream().allMatch(op -> op.keyExpr() instanceof J.Literal l && key.equals(l.getValue()));
             String value = Text.oneLine(valueOf(put).printTrimmed(), 80);
-            OrderBuilder b = ctx.order(Rules.TRACE_KEY_HOLDS_APP_ID, at, line, "appkey:" + key);
+            OrderBuilder b = ctx.order(RuleCatalog.TRACE_KEY_HOLDS_APP_ID, at, line, "appkey:" + key);
             b.context(ctx.context(at, Pos.start(put.call()), Text.oneLine(put.call().printTrimmed(), 160), null));
             if (unsure.contains(key)) {
                 b.title("MDC key '" + key + "' is set from " + value + ": logast cannot tell whether that is the trace id")
@@ -293,7 +294,7 @@ final class MdcRules {
      * </ul>
      */
     private void notOwner(MethodInfo m, List<int[]> claimed) {
-        if (!ctx.enabled(Rules.MDC_NOT_OWNER) || BOUNDARY_TYPES.stream().anyMatch(t -> TypeUtils.isAssignableTo(t, m.owner().type()))
+        if (!ctx.enabled(RuleCatalog.MDC_NOT_OWNER) || BOUNDARY_TYPES.stream().anyMatch(t -> TypeUtils.isAssignableTo(t, m.owner().type()))
                 || m.owner().fqn().startsWith(ctx.a.supportPackage + ".")) {
             return;
         }
@@ -313,10 +314,10 @@ final class MdcRules {
                 continue;   // a helper setting context nobody else owns: MDC_NOT_CLOSEABLE handles the scoping
             }
             int line = Pos.line(op.call());
-            if (ctx.ignored(m.file(), line, Rules.MDC_NOT_OWNER)) {
+            if (ctx.ignored(m.file(), line, RuleCatalog.MDC_NOT_OWNER)) {
                 continue;
             }
-            OrderBuilder b = ctx.order(Rules.MDC_NOT_OWNER, m, line, "owner|" + op.key())
+            OrderBuilder b = ctx.order(RuleCatalog.MDC_NOT_OWNER, m, line, "owner|" + op.key())
                     .title((init ? m.owner().simpleName() + " puts '" + op.key() + "' into MDC while the bean is being created: the value "
                             + "sticks to the startup thread and leaks into whatever runs there next"
                             : m.label() + " puts '" + op.key() + "' into MDC, but " + String.join(", ", owners) + " already owns it")
@@ -357,7 +358,7 @@ final class MdcRules {
      * the caller's included (trace ids, request context), in the middle of a flow.
      */
     private void clears(MethodInfo m) {
-        if (!ctx.enabled(Rules.MDC_CLEAR)) {
+        if (!ctx.enabled(RuleCatalog.MDC_CLEAR)) {
             return;
         }
         for (MdcOp op : m.facts().mdc) {
@@ -369,10 +370,10 @@ final class MdcRules {
                 continue;   // the MDC_NOT_CLOSEABLE order already replaces it
             }
             int line = Pos.line(op.call());
-            if (ctx.ignored(m.file(), line, Rules.MDC_CLEAR)) {
+            if (ctx.ignored(m.file(), line, RuleCatalog.MDC_CLEAR)) {
                 continue;
             }
-            ctx.orderNth(Rules.MDC_CLEAR, m, line, "clear")
+            ctx.orderNth(RuleCatalog.MDC_CLEAR, m, line, "clear")
                     .title("MDC.clear() removes every MDC key on this thread, including the caller's (trace ids, request "
                             + "context): later logs of the same flow lose their context")
                     .suggestion("Scope what this code sets with try (var mdc = MdcScope.of(..)) and drop the clear(); a thread "
@@ -423,7 +424,7 @@ final class MdcRules {
      * inner value hides the outer one, and the code that set it first no longer decides it.
      */
     private void nestedKeys(MethodInfo m) {
-        if (!ctx.enabled(Rules.MDC_NESTED_KEY)) {
+        if (!ctx.enabled(RuleCatalog.MDC_NESTED_KEY)) {
             return;   // MDC on entry also covers flows that start where nothing in the code calls (PathContext roots)
         }
         Set<String> atEntry = ctx.a.paths.mdcAtEntry(m);
@@ -432,11 +433,11 @@ final class MdcRules {
             if ((op.kind() == MdcOp.Kind.PUT || op.kind() == MdcOp.Kind.PUT_CLOSEABLE) && op.key() != null
                     && atEntry.contains(op.key()) && !ambient.contains(op.key()) && seen.add(op.key())) {
                 int line = Pos.line(op.call());
-                if (ctx.ignored(m.file(), line, Rules.MDC_NESTED_KEY)) {
+                if (ctx.ignored(m.file(), line, RuleCatalog.MDC_NESTED_KEY)) {
                     continue;
                 }
                 Expression value = valueOf(op);
-                OrderBuilder b = ctx.order(Rules.MDC_NESTED_KEY, m, line, "nested|" + op.key())
+                OrderBuilder b = ctx.order(RuleCatalog.MDC_NESTED_KEY, m, line, "nested|" + op.key())
                         .context(ctx.context(m, Pos.start(op.call()), Text.oneLine(op.call().printTrimmed(), 160), null));
                 if (value == null || !repeatsCallerValue(ctx.a, m, op.key(), value)) {
                     // #79: the inner value may differ from the caller's (k.trim(), "L-" + k, a local): unwrapping it
@@ -491,7 +492,7 @@ final class MdcRules {
         List<int[]> claimed = new ArrayList<>();
         notOwner(m, claimed);
 
-        if (ctx.enabled(Rules.MDC_NOT_CLOSEABLE)) {
+        if (ctx.enabled(RuleCatalog.MDC_NOT_CLOSEABLE)) {
             int ordinal = 0;
             for (MdcOp op : m.facts().mdc) {
                 if (op.kind() != MdcOp.Kind.PUT || op.key() == null || ambient.contains(op.key()) || op.block() == null
@@ -500,7 +501,7 @@ final class MdcRules {
                 }
                 int line = Pos.line(op.call());
                 int start = Pos.start(op.call());
-                if (claimed.stream().anyMatch(r -> r[0] <= start && start < r[1]) || ctx.ignored(f, line, Rules.MDC_NOT_CLOSEABLE)) {
+                if (claimed.stream().anyMatch(r -> r[0] <= start && start < r[1]) || ctx.ignored(f, line, RuleCatalog.MDC_NOT_CLOSEABLE)) {
                     continue;
                 }
                 int[] region = notCloseable(m, op, ambientOps, coveredAmbient, ordinal++);
@@ -516,8 +517,8 @@ final class MdcRules {
                 }
                 int line = Pos.line(op.call());
                 int start = Pos.start(op.call());
-                if (claimed.stream().anyMatch(r -> r[0] <= start && start < r[1]) || ctx.ignored(f, line, Rules.MDC_NOT_CLOSEABLE)
-                        || op.key() != null && folds(f, line, Rules.MDC_NESTED_KEY) && ctx.a.paths.mdcAtEntry(m).contains(op.key())
+                if (claimed.stream().anyMatch(r -> r[0] <= start && start < r[1]) || ctx.ignored(f, line, RuleCatalog.MDC_NOT_CLOSEABLE)
+                        || op.key() != null && folds(f, line, RuleCatalog.MDC_NESTED_KEY) && ctx.a.paths.mdcAtEntry(m).contains(op.key())
                         && repeatsCallerValue(ctx.a, m, op.key(), op.call().getArguments().get(1))) {
                     continue;   // a key the caller already scopes: MDC_NESTED_KEY unwraps the scope instead
                 }
@@ -528,7 +529,7 @@ final class MdcRules {
             }
         }
 
-        if (ctx.enabled(Rules.MDC_KEY_ALIAS)) {
+        if (ctx.enabled(RuleCatalog.MDC_KEY_ALIAS)) {
             Map<String, String> aliases = ctx.policy.mdcAliases();
             int n = 0;
             for (MdcOp op : m.facts().mdc) {
@@ -541,10 +542,10 @@ final class MdcRules {
                         .filter(a -> a instanceof J.Literal l && op.key().equals(l.getValue()))
                         .map(J.Literal.class::cast).findFirst().orElse(null);
                 int line = Pos.line(op.call());
-                if (lit == null || ctx.ignored(f, line, Rules.MDC_KEY_ALIAS)) {
+                if (lit == null || ctx.ignored(f, line, RuleCatalog.MDC_KEY_ALIAS)) {
                     continue;
                 }
-                ctx.order(Rules.MDC_KEY_ALIAS, m, line, "alias" + n++)
+                ctx.order(RuleCatalog.MDC_KEY_ALIAS, m, line, "alias" + n++)
                         .title(aliases.containsKey(op.key()) ? "MDC key '" + op.key() + "' is an alias of '" + canonical + "' (vocabulary)"
                                 : "MDC key '" + op.key() + "' is not spelled in keyStyle " + ctx.policy.logging().keyStyle() + ": '" + canonical + "'")
                         .edit(Edit.replace(f.relPath(), Pos.start(lit), Pos.end(lit), "\"" + canonical + "\""))
@@ -552,11 +553,11 @@ final class MdcRules {
             }
         }
 
-        if (ctx.enabled(Rules.MANUAL_TRACE_MDC)) {
+        if (ctx.enabled(RuleCatalog.MANUAL_TRACE_MDC)) {
             List<MdcOp> remaining = ambientOps.stream().filter(op -> !coveredAmbient.contains(op) && !unsure.contains(op.key())).toList();
-            if (!remaining.isEmpty() && !ctx.ignored(f, Pos.line(remaining.getFirst().call()), Rules.MANUAL_TRACE_MDC)) {
+            if (!remaining.isEmpty() && !ctx.ignored(f, Pos.line(remaining.getFirst().call()), RuleCatalog.MANUAL_TRACE_MDC)) {
                 MdcOp first = remaining.stream().filter(op -> op.kind() == MdcOp.Kind.PUT).findFirst().orElse(remaining.getFirst());
-                OrderBuilder b = ctx.order(Rules.MANUAL_TRACE_MDC, m, Pos.line(first.call()), "trace")
+                OrderBuilder b = ctx.order(RuleCatalog.MANUAL_TRACE_MDC, m, Pos.line(first.call()), "trace")
                         .title("Sets " + first.key() + " in MDC by hand; OpenTelemetry/Micrometer Tracing maintains it")
                         .suggestion("Trace context comes from W3C traceparent propagation; delete the manual MDC handling.");
                 remaining.forEach(op -> b.edit(JavaEdits.deleteStatement(f, op.call())));
@@ -580,7 +581,7 @@ final class MdcRules {
         int line = Pos.line(op.call());
         List<Statement> stmts = op.block().getStatements();
         int i = indexOf(stmts, op.call());
-        OrderBuilder b = ctx.order(Rules.MDC_NOT_CLOSEABLE, m, line, "put" + ordinal);
+        OrderBuilder b = ctx.order(RuleCatalog.MDC_NOT_CLOSEABLE, m, line, "put" + ordinal);
         b.context(ctx.context(m, Pos.start(op.call()), Text.oneLine(text.substring(Pos.start(op.call()), JavaEdits.statementEnd(text, op.call())), 160), null));
         int[] pLines = JavaEdits.statementLines(text, op.call());
         J.Try enclosing = enclosingTry(m, op.block());
@@ -651,8 +652,8 @@ final class MdcRules {
         if (mode.equals("clear") || mode.equals("try") && ((J.Try) stmts.get(j)).getFinally().getStatements().stream().anyMatch(fs -> isMdc(fs, "clear", null))) {
             J.MethodInvocation clear = mode.equals("clear") ? (J.MethodInvocation) stmts.get(j)
                     : (J.MethodInvocation) ((J.Try) stmts.get(j)).getFinally().getStatements().stream().filter(fs -> isMdc(fs, "clear", null)).findFirst().orElseThrow();
-            if (folds(f, Pos.line(clear), Rules.MDC_CLEAR)) {
-                b.fix(Rules.MDC_CLEAR);
+            if (folds(f, Pos.line(clear), RuleCatalog.MDC_CLEAR)) {
+                b.fix(RuleCatalog.MDC_CLEAR);
             }
             handledClears.add(clear);
         }
@@ -666,7 +667,7 @@ final class MdcRules {
                 cuts.add(JavaEdits.statementLines(text, a.call()));
                 coveredAmbient.add(a);
                 if (a.kind() == MdcOp.Kind.PUT) {
-                    b.location(f.relPath(), Pos.line(a.call()), Rules.MANUAL_TRACE_MDC);
+                    b.location(f.relPath(), Pos.line(a.call()), RuleCatalog.MANUAL_TRACE_MDC);
                 }
             }
         }
@@ -720,13 +721,13 @@ final class MdcRules {
         for (J.MethodInvocation put : group) {
             String key = keyOf.get(put);
             boolean literal = put.getArguments().getFirst() instanceof J.Literal;
-            String canonical = literal && folds(f, Pos.line(put), Rules.MDC_KEY_ALIAS) ? ctx.policy.canonicalMdcKey(key) : null;
+            String canonical = literal && folds(f, Pos.line(put), RuleCatalog.MDC_KEY_ALIAS) ? ctx.policy.canonicalMdcKey(key) : null;
             if (canonical != null) {
-                b.fix(Rules.MDC_KEY_ALIAS);
+                b.fix(RuleCatalog.MDC_KEY_ALIAS);
             }
             String effective = canonical != null ? canonical : key;
-            if (folds(f, Pos.line(put), Rules.MDC_NESTED_KEY) && sameValueAlreadyInMdc(m, effective, put.getArguments().get(1))) {
-                b.fix(Rules.MDC_NESTED_KEY);
+            if (folds(f, Pos.line(put), RuleCatalog.MDC_NESTED_KEY) && sameValueAlreadyInMdc(m, effective, put.getArguments().get(1))) {
+                b.fix(RuleCatalog.MDC_NESTED_KEY);
                 continue;
             }
             pairs.add((canonical != null ? "\"" + canonical + "\"" : src(f, put.getArguments().getFirst())) + ", "
@@ -772,7 +773,7 @@ final class MdcRules {
         J.MethodInvocation call = op.call();
         int line = Pos.line(call);
         String what = "MDC.putCloseable(" + (op.key() != null ? "\"" + op.key() + "\"" : src(f, call.getArguments().getFirst())) + ")";
-        OrderBuilder b = ctx.order(Rules.MDC_NOT_CLOSEABLE, m, line, "closeable" + ordinal)
+        OrderBuilder b = ctx.order(RuleCatalog.MDC_NOT_CLOSEABLE, m, line, "closeable" + ordinal)
                 .context(ctx.context(m, Pos.start(call), Text.oneLine(call.printTrimmed(), 160), null));
         int[] range = {Pos.start(call), Pos.end(call)};
         J.VariableDeclarations resource = op.inResource() ? resourceOf(m, call) : null;
@@ -786,9 +787,9 @@ final class MdcRules {
         }
         b.title(what + " removes the key on close, so an outer value of it is lost: use MdcScope (restores the previous value)");
         Expression keyArg = call.getArguments().getFirst();
-        String canonical = keyArg instanceof J.Literal && folds(f, line, Rules.MDC_KEY_ALIAS) ? ctx.policy.canonicalMdcKey(op.key()) : null;
+        String canonical = keyArg instanceof J.Literal && folds(f, line, RuleCatalog.MDC_KEY_ALIAS) ? ctx.policy.canonicalMdcKey(op.key()) : null;
         if (canonical != null) {
-            b.fix(Rules.MDC_KEY_ALIAS);
+            b.fix(RuleCatalog.MDC_KEY_ALIAS);
         }
         b.edit(Edit.replace(f.relPath(), range[0], range[1], "MdcScope.of(" + (canonical != null ? "\"" + canonical + "\"" : src(f, keyArg))
                 + ", " + src(f, call.getArguments().get(1)) + ")"));
@@ -890,14 +891,14 @@ final class MdcRules {
                 && !deletesTraceKey(f, o));
         J.MethodInvocation clear = (J.MethodInvocation) t.getFinally().getStatements().stream()
                 .filter(fs -> isMdc(fs, "clear", null)).findFirst().orElse(null);
-        boolean foldsClear = clear != null && folds(f, Pos.line(clear), Rules.MDC_CLEAR);
+        boolean foldsClear = clear != null && folds(f, Pos.line(clear), RuleCatalog.MDC_CLEAR);
         if (puts.isEmpty() || otherMdcWrites || keptTraceKeys || !finallyOnlyMdc || !t.getCatches().isEmpty() || t.getResources() != null
                 || inner == null) {
             if (clears) {
                 b.severity("high");
             }
             if (foldsClear) {
-                b.fix(Rules.MDC_CLEAR);
+                b.fix(RuleCatalog.MDC_CLEAR);
             }
             b.suggestion("Replace the puts with try (var mdc = MdcScope.of(k1, v1, k2, v2 ...)) and drop the finally cleanup"
                     + (otherMdcWrites ? "; the block also writes computed MDC keys, scope those explicitly too" : "")
@@ -910,15 +911,15 @@ final class MdcRules {
             String key = keyOf.get(put);
             boolean literal = put.getArguments().getFirst() instanceof J.Literal;
             if (ambient.contains(key)) {
-                b.location(f.relPath(), Pos.line(put), Rules.MANUAL_TRACE_MDC);
+                b.location(f.relPath(), Pos.line(put), RuleCatalog.MANUAL_TRACE_MDC);
                 ambientOps.stream().filter(o -> o.call() == put).forEach(coveredAmbient::add);
                 continue;
             }
             // a constant keeps its name; rename it at its declaration
-            String canonical = literal && folds(f, Pos.line(put), Rules.MDC_KEY_ALIAS) ? ctx.policy.canonicalMdcKey(key) : null;
+            String canonical = literal && folds(f, Pos.line(put), RuleCatalog.MDC_KEY_ALIAS) ? ctx.policy.canonicalMdcKey(key) : null;
             String effective = canonical != null ? canonical : key;
-            if (folds(f, Pos.line(put), Rules.MDC_NESTED_KEY) && sameValueAlreadyInMdc(m, effective, put.getArguments().get(1))) {
-                b.fix(Rules.MDC_NESTED_KEY);
+            if (folds(f, Pos.line(put), RuleCatalog.MDC_NESTED_KEY) && sameValueAlreadyInMdc(m, effective, put.getArguments().get(1))) {
+                b.fix(RuleCatalog.MDC_NESTED_KEY);
                 if (!ctx.a.paths.mdcAtEntry(m).contains(effective)) {
                     // only planned: the entrypoint fixes that add it must be applied first
                     for (Entrypoint ep : ctx.a.paths.entrypointsReaching(m)) {
@@ -931,7 +932,7 @@ final class MdcRules {
                 continue;   // every caller already scoped this value: a second scope would only hide the first
             }
             if (canonical != null) {
-                b.fix(Rules.MDC_KEY_ALIAS);
+                b.fix(RuleCatalog.MDC_KEY_ALIAS);
             }
             pairs.add((canonical != null ? "\"" + canonical + "\"" : src(f, put.getArguments().getFirst())) + ", " + src(f, put.getArguments().get(1)));
         }
@@ -948,7 +949,7 @@ final class MdcRules {
         int to = Text.nextLine(text, Pos.end(t) - 1);
         b.severity(clears ? "high" : "low");
         if (foldsClear) {
-            b.fix(Rules.MDC_CLEAR);
+            b.fix(RuleCatalog.MDC_CLEAR);
         }
         b.edit(Edit.replace(f.relPath(), from, to, replacement));
         b.edits(JavaEdits.imports(f, ctx.support("MdcScope")));

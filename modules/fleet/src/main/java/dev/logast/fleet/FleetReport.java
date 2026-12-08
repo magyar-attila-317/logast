@@ -1,5 +1,6 @@
 package dev.logast.fleet;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.export.ServiceSurface;
 
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -7,7 +8,6 @@ import dev.logast.orders.OrderJson;
 import dev.logast.orders.ScanResult;
 import dev.logast.orders.WorkOrder;
 import dev.logast.rules.RuleHelp;
-import dev.logast.rules.Rules;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -78,7 +78,7 @@ public final class FleetReport {
         for (WorkOrder o : r.orders()) {
             sev.merge(o.severity(), 1, Integer::sum);
             o.fixes().forEach(f -> rules.merge(f, 1, Integer::sum));
-            for (String pack : Rules.packsOf(o.rule())) {
+            for (String pack : RuleCatalog.packsOf(o.rule())) {
                 perPack.computeIfAbsent(pack, k -> new double[1])[0] += weight(o.severity());
             }
         }

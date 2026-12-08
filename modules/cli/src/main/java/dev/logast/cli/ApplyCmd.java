@@ -5,11 +5,11 @@ import dev.logast.Logast;
 import dev.logast.apply.Applier;
 import dev.logast.apply.Fill;
 import dev.logast.apply.FillValidator;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.Ansi;
 import dev.logast.orders.OrderJson;
 import dev.logast.orders.ScanResult;
 import dev.logast.policy.Policy;
-import dev.logast.rules.Rules;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
@@ -154,13 +154,13 @@ class ApplyCmd extends Common implements Callable<Integer> {
                 }
             };
         }
-        Rules.Step untilStep = until == null ? null : Rules.Step.valueOf(until.toUpperCase(java.util.Locale.ROOT));
-        Set<Rules.Step> skipSteps = EnumSet.noneOf(Rules.Step.class);
+        RuleCatalog.Step untilStep = until == null ? null : RuleCatalog.Step.valueOf(until.toUpperCase(java.util.Locale.ROOT));
+        Set<RuleCatalog.Step> skipSteps = EnumSet.noneOf(RuleCatalog.Step.class);
         for (String s : skip) {
             try {
-                skipSteps.add(Rules.Step.valueOf(s.strip().toUpperCase(java.util.Locale.ROOT)));
+                skipSteps.add(RuleCatalog.Step.valueOf(s.strip().toUpperCase(java.util.Locale.ROOT)));
             } catch (IllegalArgumentException e) {
-                System.err.println("--skip: no step '" + s + "' (steps: " + java.util.Arrays.stream(Rules.Step.values())
+                System.err.println("--skip: no step '" + s + "' (steps: " + java.util.Arrays.stream(RuleCatalog.Step.values())
                         .map(x -> x.name().toLowerCase(java.util.Locale.ROOT)).collect(java.util.stream.Collectors.joining(", ")) + ")");
                 return 2;
             }
@@ -168,7 +168,7 @@ class ApplyCmd extends Common implements Callable<Integer> {
         Applier applier = new Applier(scanner, new FillValidator(policy)).until(untilStep).skip(skipSteps).paths(paths).compileWith(cp)
                 .declined(redo ? Set.of() : ordersAppliedEarlier(root()), changedSinceApplied(root())).safe(safe)
                 .onInvariants((work, files) -> scanner.lastAnalysis == null ? List.of() : dev.logast.Invariants.check(scanner.lastAnalysis, files,
-                        (untilStep == null || untilStep.compareTo(Rules.Step.MESSAGES) >= 0) && !skipSteps.contains(Rules.Step.MESSAGES)))
+                        (untilStep == null || untilStep.compareTo(RuleCatalog.Step.MESSAGES) >= 0) && !skipSteps.contains(RuleCatalog.Step.MESSAGES)))
                 .onFinish(work -> {
                     // #125: the reports from the last scan, while the scratch copy it analysed is still there
                     if (write && scanner.lastAnalysis != null) {
@@ -444,11 +444,11 @@ class ApplyCmd extends Common implements Callable<Integer> {
             base.add(arg);
         }
         base.add("--step-run");
-        Rules.Step last = until == null ? null : Rules.Step.valueOf(until.toUpperCase(java.util.Locale.ROOT));
+        RuleCatalog.Step last = until == null ? null : RuleCatalog.Step.valueOf(until.toUpperCase(java.util.Locale.ROOT));
         Set<String> skipped = new HashSet<>();
         skip.forEach(x -> skipped.add(x.strip().toLowerCase(java.util.Locale.ROOT)));
         List<String> runs = new ArrayList<>();
-        for (Rules.Step step : Rules.Step.values()) {
+        for (RuleCatalog.Step step : RuleCatalog.Step.values()) {
             if (last != null && step.ordinal() > last.ordinal()) {
                 break;
             }

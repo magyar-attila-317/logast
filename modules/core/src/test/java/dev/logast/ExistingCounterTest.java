@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
 import dev.logast.rules.Rules;
@@ -75,7 +76,7 @@ class ExistingCounterTest {
                 }
                 """);
         List<WorkOrder> orders = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null))).orders().stream()
-                .filter(o -> o.rule().equals(Rules.METRIC_OUTCOME_UNMEASURED)).toList();
+                .filter(o -> o.rule().equals(RuleCatalog.METRIC_OUTCOME_UNMEASURED)).toList();
         assertThat(orders).as("counted by the service's own helper").noneMatch(o -> "Publisher.created".equals(o.method()));
         assertThat(orders).as("nothing counts it").anyMatch(o -> "Publisher.updated".equals(o.method()));
     }

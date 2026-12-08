@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.policy.Policy;
 import dev.logast.rules.Rules;
 import org.junit.jupiter.api.Test;
@@ -62,8 +63,8 @@ class NestedEventTest {
                 }
                 """);
         var r = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null)));
-        assertThat(r.orders()).filteredOn(o -> o.rule().equals(Rules.ENTRYPOINT_NOT_OBSERVED)).extracting(o -> o.method())
+        assertThat(r.orders()).filteredOn(o -> o.rule().equals(RuleCatalog.ENTRYPOINT_NOT_OBSERVED)).extracting(o -> o.method())
                 .containsExactly("SettlementJobExecutor.onReady");
-        assertThat(r.orders()).noneMatch(o -> o.rule().equals(Rules.BUSINESS_EVENT_UNMEASURED));
+        assertThat(r.orders()).noneMatch(o -> o.rule().equals(RuleCatalog.BUSINESS_EVENT_UNMEASURED));
     }
 }

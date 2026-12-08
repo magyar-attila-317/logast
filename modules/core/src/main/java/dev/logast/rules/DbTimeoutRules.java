@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Annotations;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.MethodInfo;
@@ -34,7 +35,7 @@ final class DbTimeoutRules extends ResilienceSupport {
         if (!users.isEmpty() && !props.containsKey("spring.jdbc.template.query-timeout")) {
             String[] first = users.getFirst();
             String timeout = ctx.policy.resilience().dbQueryTimeout();
-            OrderBuilder b = ctx.order(Rules.DB_NO_TIMEOUT, "jdbc-query-timeout").at(first[0], Integer.parseInt(first[1]))
+            OrderBuilder b = ctx.order(RuleCatalog.DB_NO_TIMEOUT, "jdbc-query-timeout").at(first[0], Integer.parseInt(first[1]))
                     .title("JdbcTemplate without a query timeout: Spring Boot sets none and the driver's default is usually none, "
                             + "so a hanging query holds its connection and thread forever")
                     .suggestion("Sets spring.jdbc.template.query-timeout=" + timeout + " (policy resilience.dbQueryTimeout): "
@@ -43,14 +44,14 @@ final class DbTimeoutRules extends ResilienceSupport {
             if (proposedOnly(b, "dbQueryTimeout", "spring.jdbc.template.query-timeout=" + timeout)) {
                 ServiceYaml.merge(ctx, b, "spring:\n  jdbc:\n    template:\n      query-timeout: " + timeout + "\n");
             }
-            users.stream().skip(1).forEach(u -> b.location(u[0], Integer.parseInt(u[1]), Rules.DB_NO_TIMEOUT));
+            users.stream().skip(1).forEach(u -> b.location(u[0], Integer.parseInt(u[1]), RuleCatalog.DB_NO_TIMEOUT));
         }
         jpaQueryTimeout();
         // not tied to a JdbcTemplate: a JPA-only service's transactions have no timeout either (#85)
         List<MethodInfo> untimed = ctx.methods().stream().filter(m -> TRANSACTIONAL.stream().anyMatch(m::hasAnnotation))
                 .filter(m -> !transactionTimeout(m)).toList();
         if (!untimed.isEmpty() && !props.containsKey("spring.transaction.default-timeout")) {
-            ctx.order(Rules.DB_NO_TIMEOUT, "transaction-timeout").at(ServiceYaml.path(ctx), 1)
+            ctx.order(RuleCatalog.DB_NO_TIMEOUT, "transaction-timeout").at(ServiceYaml.path(ctx), 1)
                     .title("Transactions without a timeout: spring.transaction.default-timeout has no default, so a transaction "
                             + "waiting on a lock or a slow statement holds its connection indefinitely")
                     .suggestion("Decide a default (spring.transaction.default-timeout) above the longest legitimate transaction, "
@@ -87,7 +88,7 @@ final class DbTimeoutRules extends ResilienceSupport {
             return;
         }
         ClassInfo first = jpa.getFirst();
-        OrderBuilder b = ctx.order(Rules.DB_NO_TIMEOUT, "jpa-query-timeout").at(first.file().relPath(), Pos.line(first.decl().getName()))
+        OrderBuilder b = ctx.order(RuleCatalog.DB_NO_TIMEOUT, "jpa-query-timeout").at(first.file().relPath(), Pos.line(first.decl().getName()))
                 .title("JPA queries without a timeout: jakarta.persistence.query.timeout has no default, so a hanging query "
                         + "holds its connection and thread forever")
                 .suggestion("Sets spring.jpa.properties.jakarta.persistence.query.timeout=" + millis + " (milliseconds, policy "
@@ -96,7 +97,7 @@ final class DbTimeoutRules extends ResilienceSupport {
         if (proposedOnly(b, "dbQueryTimeout", "spring.jpa.properties.jakarta.persistence.query.timeout=" + millis)) {
             ServiceYaml.merge(ctx, b, "spring:\n  jpa:\n    properties:\n      jakarta.persistence.query.timeout: " + millis + "\n");
         }
-        jpa.stream().skip(1).forEach(c -> b.location(c.file().relPath(), Pos.line(c.decl().getName()), Rules.DB_NO_TIMEOUT));
+        jpa.stream().skip(1).forEach(c -> b.location(c.file().relPath(), Pos.line(c.decl().getName()), RuleCatalog.DB_NO_TIMEOUT));
     }
 
     /**

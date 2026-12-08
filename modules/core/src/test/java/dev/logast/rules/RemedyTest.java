@@ -3,6 +3,7 @@ package dev.logast.rules;
 import dev.logast.Analysis;
 import dev.logast.Fixtures;
 import dev.logast.Traffic;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
 import org.junit.jupiter.api.Test;
@@ -151,8 +152,8 @@ class RemedyTest {
                     }
                 }
                 """);
-        fires(Rules.KAFKA_NO_ERROR_HANDLER, before);
-        gone(Rules.KAFKA_NO_ERROR_HANDLER, "a CommonErrorHandler bean with a dead-letter recoverer", with(before, java("KafkaErrors"), """
+        fires(RuleCatalog.KAFKA_NO_ERROR_HANDLER, before);
+        gone(RuleCatalog.KAFKA_NO_ERROR_HANDLER, "a CommonErrorHandler bean with a dead-letter recoverer", with(before, java("KafkaErrors"), """
                 package x;
 
                 import org.springframework.context.annotation.Bean;
@@ -193,14 +194,14 @@ class RemedyTest {
     @Test
     void rabbitListenerRetriedOrRejectedForGood() throws IOException {
         Map<String, String> before = Map.of(java("ReturnListener"), RETURN_LISTENER.formatted("", "System.out.println(payload);"));
-        fires(Rules.RABBIT_NO_ERROR_HANDLER, before);
-        gone(Rules.RABBIT_NO_ERROR_HANDLER, "listener retries", with(before, YML,
+        fires(RuleCatalog.RABBIT_NO_ERROR_HANDLER, before);
+        gone(RuleCatalog.RABBIT_NO_ERROR_HANDLER, "listener retries", with(before, YML,
                 CONFIG + "  rabbitmq:\n    listener:\n      simple:\n        retry:\n          enabled: true\n"));
-        gone(Rules.RABBIT_NO_ERROR_HANDLER, "default-requeue-rejected: false", with(before, YML,
+        gone(RuleCatalog.RABBIT_NO_ERROR_HANDLER, "default-requeue-rejected: false", with(before, YML,
                 CONFIG + "  rabbitmq:\n    listener:\n      simple:\n        default-requeue-rejected: false\n"));
-        gone(Rules.RABBIT_NO_ERROR_HANDLER, "retries of the direct container", with(before, YML,
+        gone(RuleCatalog.RABBIT_NO_ERROR_HANDLER, "retries of the direct container", with(before, YML,
                 CONFIG + "  rabbitmq:\n    listener:\n      type: direct\n      direct:\n        retry:\n          enabled: true\n"));
-        gone(Rules.RABBIT_NO_ERROR_HANDLER, "a container factory that does not requeue", with(before, java("RabbitConfig"), """
+        gone(RuleCatalog.RABBIT_NO_ERROR_HANDLER, "a container factory that does not requeue", with(before, java("RabbitConfig"), """
                 package x;
 
                 import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
@@ -217,12 +218,12 @@ class RemedyTest {
                     }
                 }
                 """));
-        gone(Rules.RABBIT_NO_ERROR_HANDLER, "AmqpRejectAndDontRequeueException", with(before, java("ReturnListener"),
+        gone(RuleCatalog.RABBIT_NO_ERROR_HANDLER, "AmqpRejectAndDontRequeueException", with(before, java("ReturnListener"),
                 RETURN_LISTENER.formatted("", "throw new org.springframework.amqp.AmqpRejectAndDontRequeueException(payload);")));
-        gone(Rules.RABBIT_NO_ERROR_HANDLER, "manual acknowledgement", with(before, java("ReturnListener"),
+        gone(RuleCatalog.RABBIT_NO_ERROR_HANDLER, "manual acknowledgement", with(before, java("ReturnListener"),
                 RETURN_LISTENER.formatted(", ackMode = \"MANUAL\"", "System.out.println(payload);")));
         // retries switched on for the other container type do not reach this one
-        fires(Rules.RABBIT_NO_ERROR_HANDLER, with(before, YML,
+        fires(RuleCatalog.RABBIT_NO_ERROR_HANDLER, with(before, YML,
                 CONFIG + "  rabbitmq:\n    listener:\n      direct:\n        retry:\n          enabled: true\n"));
     }
 
@@ -270,12 +271,12 @@ class RemedyTest {
     void retryWrapsTheWholeTransaction() throws IOException {
         Map<String, String> before = Map.of(java("Seats"), SEATS.formatted("@Retryable @Transactional"),
                 java("Booking"), BOOKING.formatted("@Transactional"));
-        fires(Rules.RETRY_IN_TRANSACTION, before);
-        gone(Rules.RETRY_IN_TRANSACTION, "a transaction of its own per attempt", with(before, java("Seats"),
+        fires(RuleCatalog.RETRY_IN_TRANSACTION, before);
+        gone(RuleCatalog.RETRY_IN_TRANSACTION, "a transaction of its own per attempt", with(before, java("Seats"),
                 SEATS.formatted("@Retryable @Transactional(propagation = Propagation.REQUIRES_NEW)")));
-        gone(Rules.RETRY_IN_TRANSACTION, "the retry moved to the method that starts the transaction", with(before,
+        gone(RuleCatalog.RETRY_IN_TRANSACTION, "the retry moved to the method that starts the transaction", with(before,
                 java("Seats"), SEATS.formatted("@Transactional"), java("Booking"), BOOKING.formatted("@Retryable @Transactional")));
-        gone(Rules.RETRY_IN_TRANSACTION, "no outer transaction", with(before, java("Booking"), BOOKING.formatted("")));
+        gone(RuleCatalog.RETRY_IN_TRANSACTION, "no outer transaction", with(before, java("Booking"), BOOKING.formatted("")));
     }
 
     // ---- PROBLEM_DETAILS_DISABLED ----------------------------------------------------------------------------------
@@ -297,8 +298,8 @@ class RemedyTest {
                     }
                 }
                 """);
-        fires(Rules.PROBLEM_DETAILS_DISABLED, before);
-        gone(Rules.PROBLEM_DETAILS_DISABLED, "spring.mvc.problemdetails.enabled: true", with(before,
+        fires(RuleCatalog.PROBLEM_DETAILS_DISABLED, before);
+        gone(RuleCatalog.PROBLEM_DETAILS_DISABLED, "spring.mvc.problemdetails.enabled: true", with(before,
                 "src/main/resources/application.yml", """
                         spring:
                           application:
@@ -307,7 +308,7 @@ class RemedyTest {
                             problemdetails:
                               enabled: true
                         """));
-        gone(Rules.PROBLEM_DETAILS_DISABLED, "an advice extending ResponseEntityExceptionHandler", with(before, java("ApiErrors"), """
+        gone(RuleCatalog.PROBLEM_DETAILS_DISABLED, "an advice extending ResponseEntityExceptionHandler", with(before, java("ApiErrors"), """
                 package x;
 
                 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -338,12 +339,12 @@ class RemedyTest {
                 }
                 """;
         Map<String, String> before = Map.of(java("SweepJob"), job.formatted("", ""));
-        fires(Rules.SCHEDULED_WITHOUT_LOCK, before);
+        fires(RuleCatalog.SCHEDULED_WITHOUT_LOCK, before);
         // ShedLock is not on the fixture's classpath: the annotation stays unresolved and is matched by its name
-        gone(Rules.SCHEDULED_WITHOUT_LOCK, "@SchedulerLock", Map.of(java("SweepJob"), job.formatted(
+        gone(RuleCatalog.SCHEDULED_WITHOUT_LOCK, "@SchedulerLock", Map.of(java("SweepJob"), job.formatted(
                 "import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;\n",
                 "@SchedulerLock(name = \"sweep\")\n    ")));
-        gone(Rules.SCHEDULED_WITHOUT_LOCK, "resilience.singleInstance: true", with(before,
+        gone(RuleCatalog.SCHEDULED_WITHOUT_LOCK, "resilience.singleInstance: true", with(before,
                 "logast.yaml", PACKS + "resilience:\n  singleInstance: true\n"));
     }
 
@@ -372,7 +373,7 @@ class RemedyTest {
                 public interface ParcelRepository extends CrudRepository<Parcel, String> {
                 }
                 """);
-        fires(Rules.DATA_CHANGES_UNAUDITED, before);
+        fires(RuleCatalog.DATA_CHANGES_UNAUDITED, before);
         Map<String, String> audited = with(before, java("Parcel"), parcel.formatted("""
                     @CreatedBy
                     private String createdBy;
@@ -380,8 +381,8 @@ class RemedyTest {
                     private String lastModifiedBy;
                 """));
         // half the remedy: the fields alone stay empty without an AuditorAware, which is reported in turn
-        fires(Rules.DATA_CHANGES_UNAUDITED, audited);
-        gone(Rules.DATA_CHANGES_UNAUDITED, "@CreatedBy / @LastModifiedBy and an AuditorAware bean", with(audited, java("Auditing"), """
+        fires(RuleCatalog.DATA_CHANGES_UNAUDITED, audited);
+        gone(RuleCatalog.DATA_CHANGES_UNAUDITED, "@CreatedBy / @LastModifiedBy and an AuditorAware bean", with(audited, java("Auditing"), """
                 package x;
 
                 import java.util.Optional;
@@ -452,9 +453,9 @@ class RemedyTest {
                     }
                 }
                 """);
-        fires(Rules.DATA_CHANGES_UNAUDITED, with(audited, java("ParcelWriter"),
+        fires(RuleCatalog.DATA_CHANGES_UNAUDITED, with(audited, java("ParcelWriter"),
                 writer.formatted("\"update parcel set status = 'HELD' where id = ?\"")));
-        gone(Rules.DATA_CHANGES_UNAUDITED, "the statement sets the @LastModifiedBy column", with(audited, java("ParcelWriter"),
+        gone(RuleCatalog.DATA_CHANGES_UNAUDITED, "the statement sets the @LastModifiedBy column", with(audited, java("ParcelWriter"),
                 writer.formatted("\"update parcel set status = 'HELD', last_modified_by = ? where id = ?\", by")));
     }
 
@@ -500,7 +501,7 @@ class RemedyTest {
                     """);
 
     private Set<String> securityTitles(List<Path> cp, String... pathsAndTexts) throws IOException {
-        return scan(with(Map.of(), pathsAndTexts), cp).stream().filter(o -> o.rule().equals(Rules.AUDIT_SECURITY_EVENTS))
+        return scan(with(Map.of(), pathsAndTexts), cp).stream().filter(o -> o.rule().equals(RuleCatalog.AUDIT_SECURITY_EVENTS))
                 .map(WorkOrder::title).collect(java.util.stream.Collectors.toSet());
     }
 
@@ -601,8 +602,8 @@ class RemedyTest {
                     }
                 }
                 """;
-        fires(Rules.UNBOUNDED_EXECUTOR, Map.of(java("Executors"), config.formatted("")));
-        gone(Rules.UNBOUNDED_EXECUTOR, "setQueueCapacity(..)", Map.of(java("Executors"),
+        fires(RuleCatalog.UNBOUNDED_EXECUTOR, Map.of(java("Executors"), config.formatted("")));
+        gone(RuleCatalog.UNBOUNDED_EXECUTOR, "setQueueCapacity(..)", Map.of(java("Executors"),
                 config.formatted("        executor.setQueueCapacity(100);\n")));
     }
 
@@ -653,12 +654,12 @@ class RemedyTest {
     @Test
     void asyncOnBootsExecutorWithABoundedQueue() throws IOException {
         Map<String, String> before = Map.of(java("ParcelApp"), BOOT_APP, java("ParcelJobs"), PARCEL_JOBS);
-        fires(Rules.UNBOUNDED_EXECUTOR, before);
-        gone(Rules.UNBOUNDED_EXECUTOR, "spring.task.execution.pool.queue-capacity", with(before, "src/main/resources/application.yml",
+        fires(RuleCatalog.UNBOUNDED_EXECUTOR, before);
+        gone(RuleCatalog.UNBOUNDED_EXECUTOR, "spring.task.execution.pool.queue-capacity", with(before, "src/main/resources/application.yml",
                 CONFIG + "  task:\n    execution:\n      pool:\n        queue-capacity: 100\n        max-size: 16\n"));
-        gone(Rules.UNBOUNDED_EXECUTOR, "virtual threads", with(before, "src/main/resources/application.yml",
+        gone(RuleCatalog.UNBOUNDED_EXECUTOR, "virtual threads", with(before, "src/main/resources/application.yml",
                 CONFIG + "  threads:\n    virtual:\n      enabled: true\n"));
-        gone(Rules.UNBOUNDED_EXECUTOR, "an Executor bean of its own", with(before, java("AsyncConfig"), """
+        gone(RuleCatalog.UNBOUNDED_EXECUTOR, "an Executor bean of its own", with(before, java("AsyncConfig"), """
                 package x;
 
                 import java.util.concurrent.ArrayBlockingQueue;
@@ -677,18 +678,18 @@ class RemedyTest {
                 }
                 """));
         // without @EnableAsync the annotation does nothing, and Boot's executor is not behind it
-        gone(Rules.UNBOUNDED_EXECUTOR, "no @EnableAsync", with(before, java("ParcelApp"), BOOT_APP.replace("@EnableAsync\n", "")));
+        gone(RuleCatalog.UNBOUNDED_EXECUTOR, "no @EnableAsync", with(before, java("ParcelApp"), BOOT_APP.replace("@EnableAsync\n", "")));
     }
 
     @Test
     void scheduledJobsWithAPoolOfTheirOwn() throws IOException {
         Map<String, String> before = Map.of(java("ParcelApp"), BOOT_APP, java("ParcelJobs"), PARCEL_JOBS);
-        fires(Rules.SCHEDULER_SINGLE_THREAD, before);
-        gone(Rules.SCHEDULER_SINGLE_THREAD, "spring.task.scheduling.pool.size", with(before, "src/main/resources/application.yml",
+        fires(RuleCatalog.SCHEDULER_SINGLE_THREAD, before);
+        gone(RuleCatalog.SCHEDULER_SINGLE_THREAD, "spring.task.scheduling.pool.size", with(before, "src/main/resources/application.yml",
                 CONFIG + "  task:\n    scheduling:\n      pool:\n        size: 2\n"));
-        gone(Rules.SCHEDULER_SINGLE_THREAD, "virtual threads", with(before, "src/main/resources/application.yml",
+        gone(RuleCatalog.SCHEDULER_SINGLE_THREAD, "virtual threads", with(before, "src/main/resources/application.yml",
                 CONFIG + "  threads:\n    virtual:\n      enabled: true\n"));
-        gone(Rules.SCHEDULER_SINGLE_THREAD, "a TaskScheduler bean of its own", with(before, java("SchedulingConfig"), """
+        gone(RuleCatalog.SCHEDULER_SINGLE_THREAD, "a TaskScheduler bean of its own", with(before, java("SchedulingConfig"), """
                 package x;
 
                 import org.springframework.context.annotation.Bean;
@@ -706,7 +707,7 @@ class RemedyTest {
                 }
                 """));
         // one job cannot delay another
-        gone(Rules.SCHEDULER_SINGLE_THREAD, "a single job", with(before, java("ParcelJobs"),
+        gone(RuleCatalog.SCHEDULER_SINGLE_THREAD, "a single job", with(before, java("ParcelJobs"),
                 PARCEL_JOBS.replace("    @Scheduled(cron = \"0 0 * * * *\")\n", "")));
     }
 
@@ -752,19 +753,19 @@ class RemedyTest {
     void gracefulShutdownLongerThanTheWork() throws IOException {
         Map<String, String> before = Map.of(java("ParcelApp"), PARCEL_APP, java("ParcelApi"), PARCEL_API,
                 YML, CONFIG + "server:\n  shutdown: immediate\n");
-        fires(Rules.SHUTDOWN_NOT_GRACEFUL, before);
-        gone(Rules.SHUTDOWN_NOT_GRACEFUL, "graceful is the default", with(before, YML, CONFIG));
-        gone(Rules.SHUTDOWN_NOT_GRACEFUL, "server.shutdown: graceful", with(before, YML, CONFIG + "server:\n  shutdown: graceful\n"));
-        gone(Rules.SHUTDOWN_NOT_GRACEFUL, "a library: no @SpringBootApplication", with(before, java("ParcelApp"), "package x;\n"));
+        fires(RuleCatalog.SHUTDOWN_NOT_GRACEFUL, before);
+        gone(RuleCatalog.SHUTDOWN_NOT_GRACEFUL, "graceful is the default", with(before, YML, CONFIG));
+        gone(RuleCatalog.SHUTDOWN_NOT_GRACEFUL, "server.shutdown: graceful", with(before, YML, CONFIG + "server:\n  shutdown: graceful\n"));
+        gone(RuleCatalog.SHUTDOWN_NOT_GRACEFUL, "a library: no @SpringBootApplication", with(before, java("ParcelApp"), "package x;\n"));
 
         // the default phase (30s) is shorter than a transaction may run
         Map<String, String> longWork = with(before, YML, CONFIG + "  transaction:\n    default-timeout: 60\n");
-        fires(Rules.SHUTDOWN_NOT_GRACEFUL, longWork);
-        gone(Rules.SHUTDOWN_NOT_GRACEFUL, "a phase longer than the transaction timeout", with(longWork, YML,
+        fires(RuleCatalog.SHUTDOWN_NOT_GRACEFUL, longWork);
+        gone(RuleCatalog.SHUTDOWN_NOT_GRACEFUL, "a phase longer than the transaction timeout", with(longWork, YML,
                 CONFIG + "  transaction:\n    default-timeout: 60\n  lifecycle:\n    timeout-per-shutdown-phase: 90s\n"));
-        gone(Rules.SHUTDOWN_NOT_GRACEFUL, "a shorter transaction timeout", with(longWork, YML,
+        gone(RuleCatalog.SHUTDOWN_NOT_GRACEFUL, "a shorter transaction timeout", with(longWork, YML,
                 CONFIG + "  transaction:\n    default-timeout: 20s\n"));
-        fires(Rules.SHUTDOWN_NOT_GRACEFUL, with(before, YML, CONFIG + "  lifecycle:\n    timeout-per-shutdown-phase: 10s\n"
+        fires(RuleCatalog.SHUTDOWN_NOT_GRACEFUL, with(before, YML, CONFIG + "  lifecycle:\n    timeout-per-shutdown-phase: 10s\n"
                 + "  http:\n    clients:\n      connect-timeout: 2s\n      read-timeout: 15s\n"));
     }
 
@@ -773,29 +774,29 @@ class RemedyTest {
         Map<String, String> before = Map.of(java("ParcelApp"), PARCEL_APP, java("ParcelApi"), PARCEL_API, YML, CONFIG
                 + "management:\n  endpoint:\n    health:\n      group:\n        liveness:\n          include: livenessState,db\n"
                 + "        readiness:\n          include: readinessState,db\n");
-        fires(Rules.HEALTH_PROBE_MISCONFIGURED, before);
-        gone(Rules.HEALTH_PROBE_MISCONFIGURED, "liveness: livenessState only", with(before, YML, CONFIG
+        fires(RuleCatalog.HEALTH_PROBE_MISCONFIGURED, before);
+        gone(RuleCatalog.HEALTH_PROBE_MISCONFIGURED, "liveness: livenessState only", with(before, YML, CONFIG
                 + "management:\n  endpoint:\n    health:\n      group:\n        liveness:\n          include: livenessState\n"
                 + "        readiness:\n          include: readinessState,db\n"));
         Map<String, String> off = with(before, YML, CONFIG
                 + "management:\n  endpoint:\n    health:\n      probes:\n        enabled: false\n");
-        fires(Rules.HEALTH_PROBE_MISCONFIGURED, off);
-        gone(Rules.HEALTH_PROBE_MISCONFIGURED, "probes left on", with(before, YML, CONFIG
+        fires(RuleCatalog.HEALTH_PROBE_MISCONFIGURED, off);
+        gone(RuleCatalog.HEALTH_PROBE_MISCONFIGURED, "probes left on", with(before, YML, CONFIG
                 + "management:\n  endpoint:\n    health:\n      probes:\n        enabled: true\n"));
-        gone(Rules.HEALTH_PROBE_MISCONFIGURED, "a library: no @SpringBootApplication", with(off, java("ParcelApp"), "package x;\n"));
+        gone(RuleCatalog.HEALTH_PROBE_MISCONFIGURED, "a library: no @SpringBootApplication", with(off, java("ParcelApp"), "package x;\n"));
     }
 
     @Test
     void readinessWithTheDatabaseOrDecidedAgainst() throws IOException {
         Map<String, String> before = Map.of(java("ParcelApp"), PARCEL_APP, java("ParcelApi"), PARCEL_API, YML, CONFIG
                 + "management:\n  endpoints:\n    web:\n      exposure:\n        include: health\n");
-        fires(Rules.READINESS_WITHOUT_DATABASE, before);
-        gone(Rules.READINESS_WITHOUT_DATABASE, "readiness includes db", with(before, YML, CONFIG
+        fires(RuleCatalog.READINESS_WITHOUT_DATABASE, before);
+        gone(RuleCatalog.READINESS_WITHOUT_DATABASE, "readiness includes db", with(before, YML, CONFIG
                 + "management:\n  endpoint:\n    health:\n      group:\n        readiness:\n          include: readinessState,db\n"));
-        gone(Rules.READINESS_WITHOUT_DATABASE, "decided against: the rule switched off", with(before, "logast.yaml",
+        gone(RuleCatalog.READINESS_WITHOUT_DATABASE, "decided against: the rule switched off", with(before, "logast.yaml",
                 PACKS + "rules:\n  READINESS_WITHOUT_DATABASE:\n    enabled: false\n"));
-        gone(Rules.READINESS_WITHOUT_DATABASE, "no Actuator", with(before, YML, CONFIG));
-        gone(Rules.READINESS_WITHOUT_DATABASE, "a library: no @SpringBootApplication", with(before, java("ParcelApp"), "package x;\n"));
+        gone(RuleCatalog.READINESS_WITHOUT_DATABASE, "no Actuator", with(before, YML, CONFIG));
+        gone(RuleCatalog.READINESS_WITHOUT_DATABASE, "a library: no @SpringBootApplication", with(before, java("ParcelApp"), "package x;\n"));
     }
 
     @Test
@@ -803,17 +804,17 @@ class RemedyTest {
         Map<String, String> before = Map.of(java("ParcelApp"), PARCEL_APP.replace("@SpringBootApplication\n",
                         "@SpringBootApplication\n@org.springframework.cache.annotation.EnableCaching\n"),
                 java("ParcelApi"), PARCEL_API);
-        fires(Rules.CACHE_UNBOUNDED, before);
-        gone(Rules.CACHE_UNBOUNDED, "Caffeine with maximumSize", with(before, YML,
+        fires(RuleCatalog.CACHE_UNBOUNDED, before);
+        gone(RuleCatalog.CACHE_UNBOUNDED, "Caffeine with maximumSize", with(before, YML,
                 CONFIG + "  cache:\n    type: caffeine\n    caffeine:\n      spec: maximumSize=500,expireAfterWrite=10m\n"));
-        fires(Rules.CACHE_UNBOUNDED, with(before, YML,
+        fires(RuleCatalog.CACHE_UNBOUNDED, with(before, YML,
                 CONFIG + "  cache:\n    type: caffeine\n    caffeine:\n      spec: expireAfterWrite=10m\n"));
-        fires(Rules.CACHE_UNBOUNDED, with(before, YML, CONFIG + "  cache:\n    type: simple\n"));
-        gone(Rules.CACHE_UNBOUNDED, "Redis", with(before, YML, CONFIG + "  cache:\n    type: redis\n"));
-        gone(Rules.CACHE_UNBOUNDED, "a cache library in the build with a bounded spec", with(before,
+        fires(RuleCatalog.CACHE_UNBOUNDED, with(before, YML, CONFIG + "  cache:\n    type: simple\n"));
+        gone(RuleCatalog.CACHE_UNBOUNDED, "Redis", with(before, YML, CONFIG + "  cache:\n    type: redis\n"));
+        gone(RuleCatalog.CACHE_UNBOUNDED, "a cache library in the build with a bounded spec", with(before,
                 "build.gradle.kts", "dependencies {\n    implementation(\"com.github.ben-manes.caffeine:caffeine\")\n}\n",
                 YML, CONFIG + "  cache:\n    caffeine:\n      spec: maximumSize=500\n"));
-        gone(Rules.CACHE_UNBOUNDED, "a bounded CaffeineCacheManager bean", with(before, java("CacheConfig"), """
+        gone(RuleCatalog.CACHE_UNBOUNDED, "a bounded CaffeineCacheManager bean", with(before, java("CacheConfig"), """
                 package x;
 
                 import org.springframework.cache.caffeine.CaffeineCacheManager;
@@ -830,7 +831,7 @@ class RemedyTest {
                     }
                 }
                 """));
-        gone(Rules.CACHE_UNBOUNDED, "no @EnableCaching", with(before, java("ParcelApp"), PARCEL_APP));
+        gone(RuleCatalog.CACHE_UNBOUNDED, "no @EnableCaching", with(before, java("ParcelApp"), PARCEL_APP));
     }
 
     // ---- RETRY_RECOMMENDED, NESTED_RETRY (#105) --------------------------------------------------------------------
@@ -882,13 +883,13 @@ class RemedyTest {
     @Test
     void idempotentCallRetriedOnItsPath() throws IOException {
         Map<String, String> before = Map.of(java("QuoteClient"), quoteClient("", "get"), java("QuoteJob"), QUOTE_JOB.replace("RETRY", ""));
-        fires(Rules.RETRY_RECOMMENDED, before);
-        fires(Rules.RETRY_RECOMMENDED, with(before, "logast.yaml", "packs: [resilience]\n"));
-        gone(Rules.RETRY_RECOMMENDED, "@Retryable on the client method", with(before, java("QuoteClient"),
+        fires(RuleCatalog.RETRY_RECOMMENDED, before);
+        fires(RuleCatalog.RETRY_RECOMMENDED, with(before, "logast.yaml", "packs: [resilience]\n"));
+        gone(RuleCatalog.RETRY_RECOMMENDED, "@Retryable on the client method", with(before, java("QuoteClient"),
                 quoteClient("@Retryable(maxRetries = 2)", "get")));
-        gone(Rules.RETRY_RECOMMENDED, "@Retryable on the caller", with(before, java("QuoteJob"),
+        gone(RuleCatalog.RETRY_RECOMMENDED, "@Retryable on the caller", with(before, java("QuoteJob"),
                 QUOTE_JOB.replace("RETRY", "@Retryable(maxRetries = 2)")));
-        gone(Rules.RETRY_RECOMMENDED, "not idempotent: a POST is never reported", with(before, java("QuoteClient"),
+        gone(RuleCatalog.RETRY_RECOMMENDED, "not idempotent: a POST is never reported", with(before, java("QuoteClient"),
                 quoteClient("", "post")));
     }
 
@@ -899,9 +900,9 @@ class RemedyTest {
         String job = QUOTE_JOB.replace("RETRY", "");
         java.util.function.Function<Map<String, String>, String> starterEdits = files -> {
             try {
-                return scan(files).stream().filter(o -> o.rule().equals(Rules.SETUP_SUPPORT_STARTER))
+                return scan(files).stream().filter(o -> o.rule().equals(RuleCatalog.SETUP_SUPPORT_STARTER))
                         .flatMap(o -> o.edits().stream()).map(e -> e.text()).reduce("", String::concat)
-                        + scan(files).stream().filter(o -> o.rule().equals(Rules.SETUP_SUPPORT_STARTER))
+                        + scan(files).stream().filter(o -> o.rule().equals(RuleCatalog.SETUP_SUPPORT_STARTER))
                         .map(o -> o.suggestion()).reduce("", String::concat);
             } catch (IOException e) {
                 throw new java.io.UncheckedIOException(e);
@@ -943,8 +944,8 @@ class RemedyTest {
     void aFieldAndItsDottedSubFieldConflict() throws IOException {
         Map<String, String> before = Map.of(java("ShipmentLog"), SHIPMENT_LOG.replace("PLAIN", "order"),
                 "logast.yaml", "logging:\n  keyStyle: keep\n");
-        fires(Rules.LOG_KEY_NESTING_CONFLICT, before);
-        gone(Rules.LOG_KEY_NESTING_CONFLICT, "the plain value named order.ref", with(before, java("ShipmentLog"),
+        fires(RuleCatalog.LOG_KEY_NESTING_CONFLICT, before);
+        gone(RuleCatalog.LOG_KEY_NESTING_CONFLICT, "the plain value named order.ref", with(before, java("ShipmentLog"),
                 SHIPMENT_LOG.replace("PLAIN", "order.ref")));
     }
 
@@ -982,19 +983,19 @@ class RemedyTest {
         Map<String, String> before = Map.of(java("QuoteClient"), SELF_CALLING_CLIENT.replace("OUTER", "").replace("INNER", ""),
                 java("QuoteJob"), QUOTE_JOB.replace("RETRY", ""));
         List<WorkOrder> orders = scan(before);
-        assertThat(orders.stream().filter(o -> o.rule().equals(Rules.RETRY_RECOMMENDED)).map(WorkOrder::title).toList())
+        assertThat(orders.stream().filter(o -> o.rule().equals(RuleCatalog.RETRY_RECOMMENDED)).map(WorkOrder::title).toList())
                 .as("recommended on the method the job calls, not on the private helper")
                 .singleElement().asString().startsWith("QuoteClient.quote calls QuoteClient.fetch, which makes an idempotent HTTP call")
                 .contains("the Spring proxy skips that call, so the retry goes here");
 
         Map<String, String> bypassed = with(before, java("QuoteClient"), SELF_CALLING_CLIENT.replace("OUTER", "")
                 .replace("INNER", "@Retryable(maxRetries = 2)"));
-        fires(Rules.RETRY_BYPASSED, bypassed);
-        assertThat(scan(bypassed).stream().filter(o -> o.rule().equals(Rules.RETRY_BYPASSED)).map(WorkOrder::suggestion).toList())
+        fires(RuleCatalog.RETRY_BYPASSED, bypassed);
+        assertThat(scan(bypassed).stream().filter(o -> o.rule().equals(RuleCatalog.RETRY_BYPASSED)).map(WorkOrder::suggestion).toList())
                 .singleElement().asString().startsWith("Put the annotation on QuoteClient.quote, which other beans call");
-        gone(Rules.RETRY_BYPASSED, "the annotation on the method other beans call", with(before, java("QuoteClient"),
+        gone(RuleCatalog.RETRY_BYPASSED, "the annotation on the method other beans call", with(before, java("QuoteClient"),
                 SELF_CALLING_CLIENT.replace("OUTER", "@Retryable(maxRetries = 2)").replace("INNER", "")));
-        gone(Rules.RETRY_BYPASSED, "a retried method other beans call", with(before, java("QuoteClient"),
+        gone(RuleCatalog.RETRY_BYPASSED, "a retried method other beans call", with(before, java("QuoteClient"),
                 quoteClient("@Retryable(maxRetries = 2)", "get")));
     }
 
@@ -1002,10 +1003,10 @@ class RemedyTest {
     void retryAtOneLayerOnly() throws IOException {
         Map<String, String> before = Map.of(java("QuoteClient"), quoteClient("@Retryable(maxRetries = 2)", "get"),
                 java("QuoteJob"), QUOTE_JOB.replace("RETRY", "@Retryable(maxRetries = 2)"));
-        fires(Rules.NESTED_RETRY, before);
-        fires(Rules.NESTED_RETRY, with(before, "logast.yaml", "packs: [resilience]\n"));
-        gone(Rules.NESTED_RETRY, "the outer retry removed", with(before, java("QuoteJob"), QUOTE_JOB.replace("RETRY", "")));
-        gone(Rules.NESTED_RETRY, "the inner retry removed", with(before, java("QuoteClient"), quoteClient("", "get")));
+        fires(RuleCatalog.NESTED_RETRY, before);
+        fires(RuleCatalog.NESTED_RETRY, with(before, "logast.yaml", "packs: [resilience]\n"));
+        gone(RuleCatalog.NESTED_RETRY, "the outer retry removed", with(before, java("QuoteJob"), QUOTE_JOB.replace("RETRY", "")));
+        gone(RuleCatalog.NESTED_RETRY, "the inner retry removed", with(before, java("QuoteClient"), quoteClient("", "get")));
     }
 
     // ---- RETRY_INACTIVE (#90) --------------------------------------------------------------------------------------
@@ -1044,15 +1045,15 @@ class RemedyTest {
                 """;
         Map<String, String> before = Map.of(java("CarrierClient"), client, java("ParcelApp"), app.replace("ENABLE_IMPORT\n", "")
                 .replace("ENABLE\n", ""));
-        List<WorkOrder> orders = scan(before).stream().filter(o -> o.rule().equals(Rules.RETRY_INACTIVE)).toList();
+        List<WorkOrder> orders = scan(before).stream().filter(o -> o.rule().equals(RuleCatalog.RETRY_INACTIVE)).toList();
         assertThat(orders).singleElement().satisfies(o -> {
             assertThat(o.reportOnly()).as("the enabling annotation goes onto the @SpringBootApplication class").isFalse();
             assertThat(o.edits()).anySatisfy(e -> assertThat(e.text()).isEqualTo("@EnableResilientMethods\n"));
         });
-        gone(Rules.RETRY_INACTIVE, "@EnableResilientMethods", with(before, java("ParcelApp"), app
+        gone(RuleCatalog.RETRY_INACTIVE, "@EnableResilientMethods", with(before, java("ParcelApp"), app
                 .replace("ENABLE_IMPORT", "import org.springframework.resilience.annotation.EnableResilientMethods;")
                 .replace("ENABLE", "@EnableResilientMethods")));
-        gone(Rules.RETRY_INACTIVE, "the post-processor beans", with(before, java("ResilienceConfig"), """
+        gone(RuleCatalog.RETRY_INACTIVE, "the post-processor beans", with(before, java("ResilienceConfig"), """
                 package x;
 
                 import org.springframework.context.annotation.Bean;
@@ -1074,7 +1075,7 @@ class RemedyTest {
                 }
                 """));
         // no @SpringBootApplication class to put it on: reported only
-        assertThat(scan(Map.of(java("CarrierClient"), client))).filteredOn(o -> o.rule().equals(Rules.RETRY_INACTIVE))
+        assertThat(scan(Map.of(java("CarrierClient"), client))).filteredOn(o -> o.rule().equals(RuleCatalog.RETRY_INACTIVE))
                 .singleElement().satisfies(o -> assertThat(o.reportOnly()).isTrue());
     }
 
@@ -1108,9 +1109,9 @@ class RemedyTest {
                 """;
         Map<String, String> before = Map.of(java("CarrierClient"), client, java("ParcelApp"), app.replace("ENABLE\n", ""));
         // nor is AspectJ, which Spring Retry's annotations need at runtime: reported, not applied
-        assertThat(scan(before)).filteredOn(o -> o.rule().equals(Rules.RETRY_INACTIVE)).singleElement()
+        assertThat(scan(before)).filteredOn(o -> o.rule().equals(RuleCatalog.RETRY_INACTIVE)).singleElement()
                 .satisfies(o -> assertThat(o.reportOnly()).isTrue());
-        gone(Rules.RETRY_INACTIVE, "@EnableRetry", with(before, java("ParcelApp"), app.replace("ENABLE", "@EnableRetry")));
+        gone(RuleCatalog.RETRY_INACTIVE, "@EnableRetry", with(before, java("ParcelApp"), app.replace("ENABLE", "@EnableRetry")));
     }
 
     // ---- BLOCKING_WAIT_UNBOUNDED -----------------------------------------------------------------------------------
@@ -1134,12 +1135,12 @@ class RemedyTest {
                     }
                 }
                 """;
-        fires(Rules.BLOCKING_WAIT_UNBOUNDED, Map.of(java("QuoteController"), controller.formatted("quote.join()")));
-        gone(Rules.BLOCKING_WAIT_UNBOUNDED, "get(5, TimeUnit.SECONDS)", Map.of(java("QuoteController"),
+        fires(RuleCatalog.BLOCKING_WAIT_UNBOUNDED, Map.of(java("QuoteController"), controller.formatted("quote.join()")));
+        gone(RuleCatalog.BLOCKING_WAIT_UNBOUNDED, "get(5, TimeUnit.SECONDS)", Map.of(java("QuoteController"),
                 controller.formatted("quote.get(5, TimeUnit.SECONDS)")));
-        gone(Rules.BLOCKING_WAIT_UNBOUNDED, "orTimeout(..) (#82)", Map.of(java("QuoteController"),
+        gone(RuleCatalog.BLOCKING_WAIT_UNBOUNDED, "orTimeout(..) (#82)", Map.of(java("QuoteController"),
                 controller.formatted("quote.orTimeout(5, TimeUnit.SECONDS).join()")));
-        gone(Rules.BLOCKING_WAIT_UNBOUNDED, "a bounded wait on the future first (#82)", Map.of(java("QuoteController"),
+        gone(RuleCatalog.BLOCKING_WAIT_UNBOUNDED, "a bounded wait on the future first (#82)", Map.of(java("QuoteController"),
                 controller.replace("return %s;", "CompletableFuture.allOf(quote).get(5, TimeUnit.SECONDS);\n"
                         + "        return quote.join();")));
     }
@@ -1181,10 +1182,10 @@ class RemedyTest {
                     }
                 }
                 """;
-        fires(Rules.REMOTE_CALL_IN_TRANSACTION, Map.of(java("Booking"), booking.formatted("""
+        fires(RuleCatalog.REMOTE_CALL_IN_TRANSACTION, Map.of(java("Booking"), booking.formatted("""
                         notifyCarrier(parcelId);
                 """)));
-        gone(Rules.REMOTE_CALL_IN_TRANSACTION, "@TransactionalEventListener", Map.of(java("Booking"), booking.formatted("""
+        gone(RuleCatalog.REMOTE_CALL_IN_TRANSACTION, "@TransactionalEventListener", Map.of(java("Booking"), booking.formatted("""
                         events.publishEvent(new Booked(parcelId));
                 """), java("Booked"), "package x;\n\npublic record Booked(String parcelId) {\n}\n", java("CarrierNotifier"), """
                 package x;
@@ -1206,7 +1207,7 @@ class RemedyTest {
                     }
                 }
                 """));
-        gone(Rules.REMOTE_CALL_IN_TRANSACTION, "TransactionSynchronization.afterCommit", Map.of(java("Booking"), booking.formatted("""
+        gone(RuleCatalog.REMOTE_CALL_IN_TRANSACTION, "TransactionSynchronization.afterCommit", Map.of(java("Booking"), booking.formatted("""
                         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                             @Override
                             public void afterCommit() {
@@ -1248,9 +1249,9 @@ class RemedyTest {
         // the starter's ContextExecutors.wrap(Executor) returns a plain Executor
         String wrap = "package x;\n\nimport java.util.concurrent.Executor;\n\npublic final class ContextExecutors {\n"
                 + "    public static Executor wrap(Executor delegate) {\n        return delegate;\n    }\n}\n";
-        fires(Rules.ASYNC_CONTEXT_LOSS, Map.of(java("RefreshController"), controller.formatted("")));
-        gone(Rules.ASYNC_CONTEXT_LOSS, "a Spring TaskExecutor bean", Map.of(java("RefreshController"), controller.formatted(", tasks")));
-        gone(Rules.ASYNC_CONTEXT_LOSS, "ContextExecutors.wrap(executor)", Map.of(java("RefreshController"), controller.formatted(", ContextExecutors.wrap(pool)"), java("ContextExecutors"), wrap));
+        fires(RuleCatalog.ASYNC_CONTEXT_LOSS, Map.of(java("RefreshController"), controller.formatted("")));
+        gone(RuleCatalog.ASYNC_CONTEXT_LOSS, "a Spring TaskExecutor bean", Map.of(java("RefreshController"), controller.formatted(", tasks")));
+        gone(RuleCatalog.ASYNC_CONTEXT_LOSS, "ContextExecutors.wrap(executor)", Map.of(java("RefreshController"), controller.formatted(", ContextExecutors.wrap(pool)"), java("ContextExecutors"), wrap));
     }
 
     // ---- AUDIT_LOG_MIXED -------------------------------------------------------------------------------------------
@@ -1295,12 +1296,12 @@ class RemedyTest {
                     }
                 }
                 """);
-        fires(Rules.AUDIT_LOG_MIXED, before);
+        fires(RuleCatalog.AUDIT_LOG_MIXED, before);
         String auditLogger = "    private static final Logger AUDIT = LoggerFactory.getLogger(\"audit\");\n";
-        gone(Rules.AUDIT_LOG_MIXED, "the records on their own logger", with(before, java("AuditLog"),
+        gone(RuleCatalog.AUDIT_LOG_MIXED, "the records on their own logger", with(before, java("AuditLog"),
                 auditLog.formatted(auditLogger, "AUDIT")));
         // near miss: the diagnostics moved to the audit logger with the records, so they leave the application log
-        fires(Rules.AUDIT_LOG_MIXED, with(before, java("AuditLog"),
+        fires(RuleCatalog.AUDIT_LOG_MIXED, with(before, java("AuditLog"),
                 auditLog.formatted(auditLogger, "AUDIT").replace("log.warn", "AUDIT.warn")));
     }
 
@@ -1376,8 +1377,8 @@ class RemedyTest {
 
     @Test
     void auditableActionRecordsAnAuditEvent() throws IOException {
-        fires(Rules.AUDIT_MISSING, parcelController("", "        store.remove(parcelId);\n", PARCEL_AUDIT));
-        gone(Rules.AUDIT_MISSING, "an audit event with actor and the affected id", parcelController(", Principal principal", """
+        fires(RuleCatalog.AUDIT_MISSING, parcelController("", "        store.remove(parcelId);\n", PARCEL_AUDIT));
+        gone(RuleCatalog.AUDIT_MISSING, "an audit event with actor and the affected id", parcelController(", Principal principal", """
                         store.remove(parcelId);
                         audit.record("parcel.delete", parcelId, principal.getName());
                 """, PARCEL_AUDIT));
@@ -1385,18 +1386,18 @@ class RemedyTest {
 
     @Test
     void auditRecordsTheFailedAttemptToo() throws IOException {
-        fires(Rules.AUDIT_FAILURES_UNRECORDED, parcelController(", Principal principal", """
+        fires(RuleCatalog.AUDIT_FAILURES_UNRECORDED, parcelController(", Principal principal", """
                         store.remove(parcelId);
                         audit.record("parcel.delete", parcelId, principal.getName());
                 """, PARCEL_AUDIT));
-        gone(Rules.AUDIT_FAILURES_UNRECORDED, "the audit call in a finally", parcelController(", Principal principal", """
+        gone(RuleCatalog.AUDIT_FAILURES_UNRECORDED, "the audit call in a finally", parcelController(", Principal principal", """
                         try {
                             store.remove(parcelId);
                         } finally {
                             audit.record("parcel.delete", parcelId, principal.getName());
                         }
                 """, PARCEL_AUDIT));
-        gone(Rules.AUDIT_FAILURES_UNRECORDED, "the audit call in a catch", parcelController(", Principal principal", """
+        gone(RuleCatalog.AUDIT_FAILURES_UNRECORDED, "the audit call in a catch", parcelController(", Principal principal", """
                         try {
                             store.remove(parcelId);
                         } catch (RuntimeException e) {
@@ -1405,7 +1406,7 @@ class RemedyTest {
                         }
                         audit.record("parcel.delete", parcelId, principal.getName());
                 """, PARCEL_AUDIT));
-        gone(Rules.AUDIT_FAILURES_UNRECORDED, "the attempt recorded before the work", parcelController(", Principal principal", """
+        gone(RuleCatalog.AUDIT_FAILURES_UNRECORDED, "the attempt recorded before the work", parcelController(", Principal principal", """
                         audit.record("parcel.delete", parcelId, principal.getName());
                         store.remove(parcelId);
                 """, PARCEL_AUDIT));
@@ -1417,13 +1418,13 @@ class RemedyTest {
                         audit.record("parcel.delete.done", parcelId);
                         store.remove(parcelId);
                 """, PARCEL_AUDIT);
-        fires(Rules.AUDIT_RECORD_INCOMPLETE, before);
-        gone(Rules.AUDIT_RECORD_INCOMPLETE, "the acting user from a Principal parameter", parcelController(", Principal principal", """
+        fires(RuleCatalog.AUDIT_RECORD_INCOMPLETE, before);
+        gone(RuleCatalog.AUDIT_RECORD_INCOMPLETE, "the acting user from a Principal parameter", parcelController(", Principal principal", """
                         audit.record("parcel.delete.done", parcelId, principal.getName());
                         store.remove(parcelId);
                 """, PARCEL_AUDIT));
         // Spring Security is not on the fixture's classpath: SecurityContextHolder stays unresolved, read by its name
-        gone(Rules.AUDIT_RECORD_INCOMPLETE, "the audit method reads the user itself", with(before, java("ParcelAudit"),
+        gone(RuleCatalog.AUDIT_RECORD_INCOMPLETE, "the audit method reads the user itself", with(before, java("ParcelAudit"),
                 PARCEL_AUDIT.replace("""
                                 public void record(String action, String parcelId) {
                                     entries.add(MDC.get("traceId") + " " + action + " " + parcelId);
@@ -1460,15 +1461,15 @@ class RemedyTest {
                         audit.record("parcel.delete", parcelId, principal.getName()OUTCOME);
                         store.remove(parcelId);
                 """;
-        fires(Rules.AUDIT_RECORD_INCOMPLETE, parcelController(", Principal principal", call.replace("OUTCOME", ""),
+        fires(RuleCatalog.AUDIT_RECORD_INCOMPLETE, parcelController(", Principal principal", call.replace("OUTCOME", ""),
                 audit.replace("OUTCOME", "").replace("TRACE", "")));
         // near miss: the trace id read, but no outcome
-        fires(Rules.AUDIT_RECORD_INCOMPLETE, parcelController(", Principal principal", call.replace("OUTCOME", ""),
+        fires(RuleCatalog.AUDIT_RECORD_INCOMPLETE, parcelController(", Principal principal", call.replace("OUTCOME", ""),
                 audit.replace("OUTCOME", "").replace("TRACE", "MDC.get(\"traceId\") + \" \" + ")));
-        gone(Rules.AUDIT_RECORD_INCOMPLETE, "an outcome parameter, the trace id read from MDC", parcelController(", Principal principal",
+        gone(RuleCatalog.AUDIT_RECORD_INCOMPLETE, "an outcome parameter, the trace id read from MDC", parcelController(", Principal principal",
                 call.replace("OUTCOME", ", \"succeeded\""), audit.replace("OUTCOME", ", String outcome")
                         .replace("TRACE", "MDC.get(\"traceId\") + \" \" + outcome + \" \" + ")));
-        gone(Rules.AUDIT_RECORD_INCOMPLETE, "the outcome and the trace id passed in", parcelController(", Principal principal",
+        gone(RuleCatalog.AUDIT_RECORD_INCOMPLETE, "the outcome and the trace id passed in", parcelController(", Principal principal",
                 call.replace("OUTCOME", ", \"failed\", org.slf4j.MDC.get(\"traceId\")"),
                 audit.replace("OUTCOME", ", String outcome, String traceId").replace("TRACE", "traceId + \" \" + outcome + \" \" + ")));
     }
@@ -1525,17 +1526,17 @@ class RemedyTest {
                     }
                 }
                 """, "src/main/resources/logback-spring.xml", logback.replace("LOGGER", ""));
-        fires(Rules.AUDIT_LOGGER_UNROUTED, before);
+        fires(RuleCatalog.AUDIT_LOGGER_UNROUTED, before);
         // near miss: the logger declared, but additivity off and no appender: the records are dropped
-        fires(Rules.AUDIT_LOGGER_UNROUTED, with(before, "src/main/resources/logback-spring.xml",
+        fires(RuleCatalog.AUDIT_LOGGER_UNROUTED, with(before, "src/main/resources/logback-spring.xml",
                 logback.replace("LOGGER", "    <logger name=\"audit\" additivity=\"false\"/>\n")));
-        gone(Rules.AUDIT_LOGGER_UNROUTED, "a logger for audit with its own appender", with(before, "src/main/resources/logback-spring.xml",
+        gone(RuleCatalog.AUDIT_LOGGER_UNROUTED, "a logger for audit with its own appender", with(before, "src/main/resources/logback-spring.xml",
                 logback.replace("LOGGER", "    <logger name=\"audit\" level=\"INFO\" additivity=\"false\">\n"
                         + "        <appender-ref ref=\"AUDIT\"/>\n    </logger>\n")));
-        gone(Rules.AUDIT_LOGGER_UNROUTED, "no logback file: Boot's structured logging carries the logger name",
+        gone(RuleCatalog.AUDIT_LOGGER_UNROUTED, "no logback file: Boot's structured logging carries the logger name",
                 with(before, "src/main/resources/logback-spring.xml", null));
         // near miss: logging.level.audit above the records' level drops them
-        fires(Rules.AUDIT_LOGGER_UNROUTED, with(before, "src/main/resources/logback-spring.xml", null,
+        fires(RuleCatalog.AUDIT_LOGGER_UNROUTED, with(before, "src/main/resources/logback-spring.xml", null,
                 "src/main/resources/application.yml", "spring:\n  application:\n    name: remedy\nlogging:\n  level:\n    audit: ERROR\n"));
     }
 
@@ -1592,10 +1593,10 @@ class RemedyTest {
                 """;
         Map<String, String> before = Map.of(java("ParcelAudit"), auditLog, java("ParcelService"),
                 service.replace("BODY", "        audit.record(\"parcel.close\", parcelId, \"done\");\n"));
-        fires(Rules.AUDIT_BEFORE_COMMIT, before);
-        gone(Rules.AUDIT_BEFORE_COMMIT, "an event recorded by a @TransactionalEventListener after commit", with(before,
+        fires(RuleCatalog.AUDIT_BEFORE_COMMIT, before);
+        gone(RuleCatalog.AUDIT_BEFORE_COMMIT, "an event recorded by a @TransactionalEventListener after commit", with(before,
                 java("ParcelService"), service.replace("BODY", "        events.publishEvent(new ParcelClosed(parcelId));\n")));
-        gone(Rules.AUDIT_BEFORE_COMMIT, "only the failure recorded in the transaction, from a catch", with(before,
+        gone(RuleCatalog.AUDIT_BEFORE_COMMIT, "only the failure recorded in the transaction, from a catch", with(before,
                 java("ParcelService"), service.replace("BODY", """
                                 try {
                                     events.publishEvent(new ParcelClosed(parcelId));
@@ -1668,8 +1669,8 @@ class RemedyTest {
                 """;
         Map<String, String> before = Map.of(java("ShelfAudit"), audit.replace("PHASE", "phase = TransactionPhase.BEFORE_COMMIT"),
                 java("ShelfService"), service);
-        fires(Rules.AUDIT_BEFORE_COMMIT, before);
-        gone(Rules.AUDIT_BEFORE_COMMIT, "the listener writes after commit (its default phase)", with(before, java("ShelfAudit"),
+        fires(RuleCatalog.AUDIT_BEFORE_COMMIT, before);
+        gone(RuleCatalog.AUDIT_BEFORE_COMMIT, "the listener writes after commit (its default phase)", with(before, java("ShelfAudit"),
                 audit.replace("PHASE", "phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true")));
     }
 
@@ -1746,8 +1747,8 @@ class RemedyTest {
                         }
                         """,
                 java("AuditTrail"), listener.replace("ACTOR", "\"system\""));
-        fires(Rules.AUDIT_RECORD_INCOMPLETE, before);
-        gone(Rules.AUDIT_RECORD_INCOMPLETE, "the listener adds the acting user", with(before, java("AuditTrail"),
+        fires(RuleCatalog.AUDIT_RECORD_INCOMPLETE, before);
+        gone(RuleCatalog.AUDIT_RECORD_INCOMPLETE, "the listener adds the acting user", with(before, java("AuditTrail"),
                 listener.replace("ACTOR", "users.id()")));
     }
 
@@ -1815,8 +1816,8 @@ class RemedyTest {
                         }
                         """,
                 java("AccountAuditTrail"), listener.replace("PART", "e.account()"));
-        fires(Rules.AUDIT_RECORD_SECRET, before);
-        gone(Rules.AUDIT_RECORD_SECRET, "the listener writes the account's id, not the account", with(before, java("AccountAuditTrail"),
+        fires(RuleCatalog.AUDIT_RECORD_SECRET, before);
+        gone(RuleCatalog.AUDIT_RECORD_SECRET, "the listener writes the account's id, not the account", with(before, java("AccountAuditTrail"),
                 listener.replace("PART", "e.account().getId()")));
     }
 
@@ -1924,8 +1925,8 @@ class RemedyTest {
         String handover = "package x;\npublic record HandoverAudit(String shelfId, String to) {\n}\n";
         Map<String, String> unconditional = Map.of(java("HandoverAudit"), handover, java("AuditableEvent"), event, java("ShelfClosedEvent"), closed,
                 java("DomainEvents"), publisher, java("AuditListener"), listener.replace("(CONDITION)", ""), java("ShelfService"), service);
-        fires(Rules.AUDIT_BEFORE_COMMIT, unconditional);
-        gone(Rules.AUDIT_BEFORE_COMMIT, "the async sibling runs only when its condition holds", with(unconditional,
+        fires(RuleCatalog.AUDIT_BEFORE_COMMIT, unconditional);
+        gone(RuleCatalog.AUDIT_BEFORE_COMMIT, "the async sibling runs only when its condition holds", with(unconditional,
                 java("AuditListener"), listener.replace("CONDITION", "condition = \"#root.args[0].auditSurvivesRollback()\"")));
     }
 
@@ -1968,10 +1969,10 @@ class RemedyTest {
                     }
                 }
                 """;
-        fires(Rules.AUDIT_RECORD_SECRET, Map.of(java("AccountAudit"), audit, java("AccountService"), service.replace("DETAILS", "secret")));
-        gone(Rules.AUDIT_RECORD_SECRET, "record that it changed, not the value", Map.of(java("AccountAudit"), audit,
+        fires(RuleCatalog.AUDIT_RECORD_SECRET, Map.of(java("AccountAudit"), audit, java("AccountService"), service.replace("DETAILS", "secret")));
+        gone(RuleCatalog.AUDIT_RECORD_SECRET, "record that it changed, not the value", Map.of(java("AccountAudit"), audit,
                 java("AccountService"), service.replace("DETAILS", "accountId")));
-        gone(Rules.AUDIT_RECORD_SECRET, "a derived value: its length", Map.of(java("AccountAudit"), audit,
+        gone(RuleCatalog.AUDIT_RECORD_SECRET, "a derived value: its length", Map.of(java("AccountAudit"), audit,
                 java("AccountService"), service.replace("DETAILS", "newPasswordLength(newPassword)")
                         .replace("    }\n}", "    }\n\n    private static int newPasswordLength(String p) {\n        return p.length();\n    }\n}")));
     }
@@ -2023,8 +2024,8 @@ class RemedyTest {
         String credentials = "package x;\npublic class Credentials {\n    private String password;\n}\n";
         Map<String, String> holdsAPassword = Map.of(java("LoginAudit"), audit, java("Credentials"), credentials,
                 java("LoginService"), service.replace("SOURCE", "credentials"));
-        fires(Rules.AUDIT_RECORD_SECRET, holdsAPassword);
-        gone(Rules.AUDIT_RECORD_SECRET, "the service itself as the event source", with(holdsAPassword, java("LoginService"),
+        fires(RuleCatalog.AUDIT_RECORD_SECRET, holdsAPassword);
+        gone(RuleCatalog.AUDIT_RECORD_SECRET, "the service itself as the event source", with(holdsAPassword, java("LoginService"),
                 service.replace("SOURCE", "this")));
     }
 
@@ -2094,10 +2095,10 @@ class RemedyTest {
                 """;
         Map<String, String> before = Map.of(java("ParcelAudit"), audit, java("ParcelController"),
                 service.replace("RECORD", "audit.recordCurrent(\"parcel.archive\", parcelId);"));
-        fires(Rules.AUDIT_ACTOR_LOST_ASYNC, before);
-        gone(Rules.AUDIT_ACTOR_LOST_ASYNC, "the actor read on the request thread and passed in", with(before, java("ParcelController"),
+        fires(RuleCatalog.AUDIT_ACTOR_LOST_ASYNC, before);
+        gone(RuleCatalog.AUDIT_ACTOR_LOST_ASYNC, "the actor read on the request thread and passed in", with(before, java("ParcelController"),
                 service.replace("RECORD", "audit.record(\"parcel.archive\", parcelId, actor);")));
-        gone(Rules.AUDIT_ACTOR_LOST_ASYNC, "a DelegatingSecurityContextAsyncTaskExecutor carries the context", with(before,
+        gone(RuleCatalog.AUDIT_ACTOR_LOST_ASYNC, "a DelegatingSecurityContextAsyncTaskExecutor carries the context", with(before,
                 java("AsyncConfig"), """
                         package x;
 
@@ -2137,10 +2138,10 @@ class RemedyTest {
                     }
                 }
                 """;
-        fires(Rules.CATCH_ALL_DEFAULT, Map.of(java("PointsClient"), client.replace("CAUGHT", "Exception").replace("HANDLED", "return 0L;")));
-        gone(Rules.CATCH_ALL_DEFAULT, "catch only what means \"nothing there\"", Map.of(java("PointsClient"),
+        fires(RuleCatalog.CATCH_ALL_DEFAULT, Map.of(java("PointsClient"), client.replace("CAUGHT", "Exception").replace("HANDLED", "return 0L;")));
+        gone(RuleCatalog.CATCH_ALL_DEFAULT, "catch only what means \"nothing there\"", Map.of(java("PointsClient"),
                 client.replace("CAUGHT", "NumberFormatException").replace("HANDLED", "return 0L;")));
-        gone(Rules.CATCH_ALL_DEFAULT, "wrap it", Map.of(java("PointsClient"), client.replace("CAUGHT", "Exception")
+        gone(RuleCatalog.CATCH_ALL_DEFAULT, "wrap it", Map.of(java("PointsClient"), client.replace("CAUGHT", "Exception")
                 .replace("HANDLED", "throw new IllegalStateException(\"Balance unreadable\", e);")));
     }
 
@@ -2179,16 +2180,16 @@ class RemedyTest {
                     }
                 CAUSE}
                 """;
-        fires(Rules.CAUSE_DROPPED, Map.of(java("ParcelVerifier"), verifier.replace("THROW", "throw new ParcelRejected(e.getMessage());"),
+        fires(RuleCatalog.CAUSE_DROPPED, Map.of(java("ParcelVerifier"), verifier.replace("THROW", "throw new ParcelRejected(e.getMessage());"),
                 java("ParcelRejected"), rejected.replace("CAUSE", "")));
-        gone(Rules.CAUSE_DROPPED, "a constructor (…, Throwable cause), e passed to it", Map.of(java("ParcelVerifier"),
+        gone(RuleCatalog.CAUSE_DROPPED, "a constructor (…, Throwable cause), e passed to it", Map.of(java("ParcelVerifier"),
                 verifier.replace("THROW", "throw new ParcelRejected(e.getMessage(), e);"), java("ParcelRejected"), rejected.replace("CAUSE", """
 
                             public ParcelRejected(String message, Throwable cause) {
                                 super(message, cause);
                             }
                         """)));
-        gone(Rules.CAUSE_DROPPED, "initCause(e) before the throw", Map.of(java("ParcelVerifier"), verifier.replace("THROW", """
+        gone(RuleCatalog.CAUSE_DROPPED, "initCause(e) before the throw", Map.of(java("ParcelVerifier"), verifier.replace("THROW", """
                 ParcelRejected rejected = new ParcelRejected(e.getMessage());
                             rejected.initCause(e);
                             throw rejected;"""), java("ParcelRejected"), rejected.replace("CAUSE", "")));
@@ -2250,14 +2251,14 @@ class RemedyTest {
 
     @Test
     void clientErrorAnswers4xx() throws IOException {
-        fires(Rules.CLIENT_ERROR_AS_SERVER_ERROR, apiErrors(FIXED_TEXT, "INTERNAL_SERVER_ERROR"));
-        gone(Rules.CLIENT_ERROR_AS_SERVER_ERROR, "answer 404", apiErrors(FIXED_TEXT, "NOT_FOUND"));
+        fires(RuleCatalog.CLIENT_ERROR_AS_SERVER_ERROR, apiErrors(FIXED_TEXT, "INTERNAL_SERVER_ERROR"));
+        gone(RuleCatalog.CLIENT_ERROR_AS_SERVER_ERROR, "answer 404", apiErrors(FIXED_TEXT, "NOT_FOUND"));
     }
 
     @Test
     void unexpectedErrorAnswersAFixedText() throws IOException {
-        fires(Rules.ERROR_DETAILS_EXPOSED, apiErrors(LEAKS, "NOT_FOUND"));
-        gone(Rules.ERROR_DETAILS_EXPOSED, "a fixed text, the exception logged", apiErrors(FIXED_TEXT, "NOT_FOUND"));
+        fires(RuleCatalog.ERROR_DETAILS_EXPOSED, apiErrors(LEAKS, "NOT_FOUND"));
+        gone(RuleCatalog.ERROR_DETAILS_EXPOSED, "a fixed text, the exception logged", apiErrors(FIXED_TEXT, "NOT_FOUND"));
     }
 
     // ---- UNMAPPED_EXCEPTION ----------------------------------------------------------------------------------------
@@ -2292,11 +2293,11 @@ class RemedyTest {
                 }
                 """, java("ParcelLocked"), locked.replace("IMPORTS", "").replace("ANNOTATION", "").replace("SUPER", "RuntimeException")
                 .replace("ARGS", ""));
-        fires(Rules.UNMAPPED_EXCEPTION, before);
-        gone(Rules.UNMAPPED_EXCEPTION, "@ResponseStatus(HttpStatus.CONFLICT) on the class", with(before, java("ParcelLocked"), locked
+        fires(RuleCatalog.UNMAPPED_EXCEPTION, before);
+        gone(RuleCatalog.UNMAPPED_EXCEPTION, "@ResponseStatus(HttpStatus.CONFLICT) on the class", with(before, java("ParcelLocked"), locked
                 .replace("IMPORTS", "import org.springframework.http.HttpStatus;\nimport org.springframework.web.bind.annotation.ResponseStatus;\n")
                 .replace("ANNOTATION", "@ResponseStatus(HttpStatus.CONFLICT)\n").replace("SUPER", "RuntimeException").replace("ARGS", "")));
-        gone(Rules.UNMAPPED_EXCEPTION, "an @ExceptionHandler returning a ProblemDetail", with(before, java("ApiErrors"), """
+        gone(RuleCatalog.UNMAPPED_EXCEPTION, "an @ExceptionHandler returning a ProblemDetail", with(before, java("ApiErrors"), """
                 package x;
 
                 import org.springframework.http.HttpStatus;
@@ -2312,7 +2313,7 @@ class RemedyTest {
                     }
                 }
                 """));
-        gone(Rules.UNMAPPED_EXCEPTION, "it extends ResponseStatusException", with(before, java("ParcelLocked"), locked
+        gone(RuleCatalog.UNMAPPED_EXCEPTION, "it extends ResponseStatusException", with(before, java("ParcelLocked"), locked
                 .replace("IMPORTS", "import org.springframework.http.HttpStatus;\nimport org.springframework.web.server.ResponseStatusException;\n")
                 .replace("ANNOTATION", "").replace("SUPER", "ResponseStatusException").replace("ARGS", "HttpStatus.CONFLICT, ")));
     }
@@ -2354,18 +2355,18 @@ class RemedyTest {
                 """;
         Map<String, String> before = Map.of(java("ParcelService"), service.replace("TRANSACTIONAL", "Transactional"),
                 "src/main/resources/application.yml", config);
-        fires(Rules.DB_NO_TIMEOUT, before);
-        gone(Rules.DB_NO_TIMEOUT, "spring.transaction.default-timeout", with(before, "src/main/resources/application.yml",
+        fires(RuleCatalog.DB_NO_TIMEOUT, before);
+        gone(RuleCatalog.DB_NO_TIMEOUT, "spring.transaction.default-timeout", with(before, "src/main/resources/application.yml",
                 config + "  transaction:\n    default-timeout: 30s\n"));
-        gone(Rules.DB_NO_TIMEOUT, "timeout = … on the @Transactional methods",
+        gone(RuleCatalog.DB_NO_TIMEOUT, "timeout = … on the @Transactional methods",
                 with(before, java("ParcelService"), service.replace("TRANSACTIONAL", "Transactional(timeout = 30)")));
         String classLevel = service.replace("@Service\n", "@Service\n@Transactional(timeout = 30)\n");
-        gone(Rules.DB_NO_TIMEOUT, "timeout = … on the class's @Transactional", with(before, java("ParcelService"),
+        gone(RuleCatalog.DB_NO_TIMEOUT, "timeout = … on the class's @Transactional", with(before, java("ParcelService"),
                 classLevel.replace("    @TRANSACTIONAL\n", "")));
         // a method's own @Transactional replaces the class's, timeout included
-        fires(Rules.DB_NO_TIMEOUT, with(before, java("ParcelService"), classLevel.replace("TRANSACTIONAL", "Transactional(readOnly = true)")));
+        fires(RuleCatalog.DB_NO_TIMEOUT, with(before, java("ParcelService"), classLevel.replace("TRANSACTIONAL", "Transactional(readOnly = true)")));
         // #85: not only next to a JdbcTemplate; a JPA-only service's transactions have no timeout either
-        fires(Rules.DB_NO_TIMEOUT, with(before, java("ParcelService"), """
+        fires(RuleCatalog.DB_NO_TIMEOUT, with(before, java("ParcelService"), """
                 package x;
 
                 import jakarta.persistence.EntityManager;
@@ -2413,9 +2414,9 @@ class RemedyTest {
                 """;
         String config = CONFIG + "  jdbc:\n    template:\n      query-timeout: 30s\n";
         Map<String, String> before = Map.of(java("RateRepository"), rates.formatted(""), "src/main/resources/application.yml", config);
-        assertThat(scan(before)).filteredOn(o -> o.rule().equals(Rules.DB_NO_TIMEOUT)).as("the property is set and still")
+        assertThat(scan(before)).filteredOn(o -> o.rule().equals(RuleCatalog.DB_NO_TIMEOUT)).as("the property is set and still")
                 .singleElement().satisfies(o -> assertThat(o.title()).startsWith("new JdbcTemplate(..)"));
-        gone(Rules.DB_NO_TIMEOUT, "setQueryTimeout(..) on it", with(before, java("RateRepository"),
+        gone(RuleCatalog.DB_NO_TIMEOUT, "setQueryTimeout(..) on it", with(before, java("RateRepository"),
                 rates.formatted("        this.jdbc.setQueryTimeout(30);\n")));
 
         // JPA (not on the fixture's classpath: @Entity is known by its import)
@@ -2430,14 +2431,14 @@ class RemedyTest {
                 }
                 """);
         // #271: logast's default is only proposed; the team's chosen value is written
-        assertThat(scan(jpa)).filteredOn(o -> o.rule().equals(Rules.DB_NO_TIMEOUT)).singleElement()
+        assertThat(scan(jpa)).filteredOn(o -> o.rule().equals(RuleCatalog.DB_NO_TIMEOUT)).singleElement()
                 .satisfies(o -> assertThat(o.edits()).isEmpty())
                 .satisfies(o -> assertThat(o.suggestion()).contains("Proposed: spring.jpa.properties.jakarta.persistence.query.timeout=300000",
                         "resilience: dbQueryTimeout"));
-        assertThat(scan(with(jpa, "logast.yaml", TIMEOUTS_CHOSEN))).filteredOn(o -> o.rule().equals(Rules.DB_NO_TIMEOUT)).singleElement()
+        assertThat(scan(with(jpa, "logast.yaml", TIMEOUTS_CHOSEN))).filteredOn(o -> o.rule().equals(RuleCatalog.DB_NO_TIMEOUT)).singleElement()
                 .satisfies(o -> assertThat(o.edits()).singleElement().satisfies(e ->
                         assertThat(e.text()).contains("jakarta.persistence.query.timeout: 300000")));
-        gone(Rules.DB_NO_TIMEOUT, "spring.jpa.properties.jakarta.persistence.query.timeout", with(jpa, "src/main/resources/application.yml",
+        gone(RuleCatalog.DB_NO_TIMEOUT, "spring.jpa.properties.jakarta.persistence.query.timeout", with(jpa, "src/main/resources/application.yml",
                 CONFIG + "  jpa:\n    properties:\n      \"[jakarta.persistence.query.timeout]\": 30000\n"));
         assertThat(ResilienceSupport.millis("5m")).isEqualTo(300_000L);
         assertThat(ResilienceSupport.millis("PT30S")).isEqualTo(30_000L);
@@ -2451,13 +2452,13 @@ class RemedyTest {
     @Test
     void samplingIsWrittenOnlyWhenThePolicyChoosesIt() throws IOException {
         Map<String, String> app = Map.of(java("ParcelApp"), BOOT_APP);
-        assertThat(scan(app)).filteredOn(o -> o.rule().equals(Rules.TRACING_SAMPLING)).singleElement()
+        assertThat(scan(app)).filteredOn(o -> o.rule().equals(RuleCatalog.TRACING_SAMPLING)).singleElement()
                 .satisfies(o -> assertThat(o.edits()).as("not chosen: proposed only").isEmpty())
                 .satisfies(o -> assertThat(o.suggestion()).contains("tracing.samplingProbability"));
         assertThat(scan(with(app, "logast.yaml", PACKS + "tracing:\n  samplingProbability: 0.5\n")))
-                .filteredOn(o -> o.rule().equals(Rules.TRACING_SAMPLING)).singleElement()
+                .filteredOn(o -> o.rule().equals(RuleCatalog.TRACING_SAMPLING)).singleElement()
                 .satisfies(o -> assertThat(o.edits()).singleElement().satisfies(e -> assertThat(e.text()).contains("probability: 0.5")));
-        gone(Rules.TRACING_SAMPLING, "the service's own sampling", with(app, "src/main/resources/application.yml",
+        gone(RuleCatalog.TRACING_SAMPLING, "the service's own sampling", with(app, "src/main/resources/application.yml",
                 "spring:\n  application:\n    name: remedy\nmanagement:\n  tracing:\n    sampling:\n      probability: 1.0\n"));
     }
 
@@ -2497,15 +2498,15 @@ class RemedyTest {
 
     @Test
     void httpClientFromTheInjectedBuilderOrWithTimeouts() throws IOException {
-        fires(Rules.HTTP_CLIENT_NO_TIMEOUT, PLAIN_REST_TEMPLATE);
+        fires(RuleCatalog.HTTP_CLIENT_NO_TIMEOUT, PLAIN_REST_TEMPLATE);
         // Boot 4's builder (the fixture's classpath): counted toward the timeout properties, so it needs them set
         Map<String, String> boot4Builder = stockClient("import org.springframework.boot.restclient.RestTemplateBuilder;\n",
                 BUILT_FROM_BUILDER);
-        fires(Rules.HTTP_CLIENT_NO_TIMEOUT, boot4Builder);
-        gone(Rules.HTTP_CLIENT_NO_TIMEOUT, "built from the injected RestTemplateBuilder, spring.http.clients.* timeouts set",
+        fires(RuleCatalog.HTTP_CLIENT_NO_TIMEOUT, boot4Builder);
+        gone(RuleCatalog.HTTP_CLIENT_NO_TIMEOUT, "built from the injected RestTemplateBuilder, spring.http.clients.* timeouts set",
                 with(boot4Builder, "src/main/resources/application.yml",
                         CONFIG + "  http:\n    clients:\n      connect-timeout: 5s\n      read-timeout: 30s\n"));
-        gone(Rules.HTTP_CLIENT_NO_TIMEOUT, "a requestFactory with connect and read timeouts", stockClient(
+        gone(RuleCatalog.HTTP_CLIENT_NO_TIMEOUT, "a requestFactory with connect and read timeouts", stockClient(
                 "import org.springframework.http.client.SimpleClientHttpRequestFactory;\n", """
                             private final RestTemplate rest;
 
@@ -2550,7 +2551,7 @@ class RemedyTest {
                 """);
         List<WorkOrder> built = scan(with(with(BUILT_REST_TEMPLATE, "build.gradle.kts", build.get("build.gradle.kts")), "logast.yaml",
                 TIMEOUTS_CHOSEN), List.of(boot3));
-        assertThat(built).filteredOn(o -> o.rule().equals(Rules.HTTP_CLIENT_NO_TIMEOUT)).as("the injected Boot 3 builder "
+        assertThat(built).filteredOn(o -> o.rule().equals(RuleCatalog.HTTP_CLIENT_NO_TIMEOUT)).as("the injected Boot 3 builder "
                         + "counts toward the timeout properties, with Boot 3.5's names").singleElement()
                 .satisfies(o -> assertThat(o.edits()).singleElement().satisfies(e -> assertThat(e.text())
                         .contains("  http:\n    client:\n      connect-timeout: 5s\n      read-timeout: 30s\n")));
@@ -2562,19 +2563,19 @@ class RemedyTest {
                         this.rest = new RestTemplate();
                     }
                 """), "build.gradle.kts", build.get("build.gradle.kts")), List.of(boot3));
-        assertThat(handMade).filteredOn(o -> o.rule().equals(Rules.HTTP_CLIENT_UNTRACED)).singleElement()
+        assertThat(handMade).filteredOn(o -> o.rule().equals(RuleCatalog.HTTP_CLIENT_UNTRACED)).singleElement()
                 .satisfies(o -> assertThat(o.edits()).extracting(e -> e.text()).anySatisfy(t -> assertThat(t)
                         .contains("import org.springframework.boot.web.client.RestTemplateBuilder;"))
                         .noneSatisfy(t -> assertThat(t).contains("boot.restclient")));
-        assertThat(handMade).filteredOn(o -> o.rule().equals(Rules.HTTP_CLIENT_NO_TIMEOUT)).singleElement()
+        assertThat(handMade).filteredOn(o -> o.rule().equals(RuleCatalog.HTTP_CLIENT_NO_TIMEOUT)).singleElement()
                 .satisfies(o -> assertThat(o.title() + " " + o.suggestion()).contains("spring.http.client.*")
                         .doesNotContain("spring.http.clients"));
     }
 
     @Test
     void httpClientFromTheInstrumentedBuilder() throws IOException {
-        fires(Rules.HTTP_CLIENT_UNTRACED, PLAIN_REST_TEMPLATE);
-        gone(Rules.HTTP_CLIENT_UNTRACED, "built in the constructor from the injected RestTemplateBuilder", BUILT_REST_TEMPLATE);
+        fires(RuleCatalog.HTTP_CLIENT_UNTRACED, PLAIN_REST_TEMPLATE);
+        gone(RuleCatalog.HTTP_CLIENT_UNTRACED, "built in the constructor from the injected RestTemplateBuilder", BUILT_REST_TEMPLATE);
     }
 
     // ---- LOG_AND_RETHROW -------------------------------------------------------------------------------------------
@@ -2613,12 +2614,12 @@ class RemedyTest {
                 """;
         String policy = PACKS + "mdc:\n  keys:\n    parcelId:\n      params: [parcelId]\n";
         Map<String, String> before = Map.of("logast.yaml", policy, java("ParcelDispatcher"), dispatcher.replace("BODY", logged));
-        fires(Rules.LOG_AND_RETHROW, before);
+        fires(RuleCatalog.LOG_AND_RETHROW, before);
         // #85: the done-when line names both conditions (context in MDC, and a log on every caller path), not only the first
         assertThat(scan(before)).as("it carries parcelId, and nothing calls dispatch: report-only")
-                .anyMatch(o -> o.rule().equals(Rules.LOG_AND_RETHROW) && o.reportOnly() && o.doneWhen().startsWith(
+                .anyMatch(o -> o.rule().equals(RuleCatalog.LOG_AND_RETHROW) && o.reportOnly() && o.doneWhen().startsWith(
                         "the line logs nothing but the exception and a catch or @ExceptionHandler logs it on the path through ParcelDispatcher.dispatch"));
-        gone(Rules.LOG_AND_RETHROW, "the line deleted", with(before, java("ParcelDispatcher"), dispatcher.replace("BODY", """
+        gone(RuleCatalog.LOG_AND_RETHROW, "the line deleted", with(before, java("ParcelDispatcher"), dispatcher.replace("BODY", """
                         send(parcelId);
                 """)));
         Map<String, String> inMdc = with(before, java("ParcelDispatcher"), dispatcher.replace("BODY",
@@ -2626,7 +2627,7 @@ class RemedyTest {
         // D3: in MDC here is not in MDC where the rethrown exception is logged (the scope closes first): the line still
         // carries parcelId, so both conditions stay
         assertThat(scan(inMdc)).as("parcelId in MDC here does not reach whoever logs the exception later")
-                .anyMatch(o -> o.rule().equals(Rules.LOG_AND_RETHROW) && o.reportOnly()
+                .anyMatch(o -> o.rule().equals(RuleCatalog.LOG_AND_RETHROW) && o.reportOnly()
                         && o.doneWhen().startsWith("the line logs nothing but the exception and a catch"));
         // with that condition met too, the finding is the caller's log line logging it again, which logast deletes itself
         Map<String, String> loggedByCaller = with(inMdc, java("DispatchJob"), """
@@ -2654,15 +2655,15 @@ class RemedyTest {
                     }
                 }
                 """);
-        gone(Rules.LOG_AND_RETHROW, "a caller that logs the failure", loggedByCaller);
+        gone(RuleCatalog.LOG_AND_RETHROW, "a caller that logs the failure", loggedByCaller);
         assertThat(scan(loggedByCaller)).as("D3: logged twice, but the line carries parcelId: kept, reported")
-                .anyMatch(o -> o.rule().equals(Rules.EXCEPTION_LOGGED_TWICE) && o.reportOnly());
+                .anyMatch(o -> o.rule().equals(RuleCatalog.EXCEPTION_LOGGED_TWICE) && o.reportOnly());
         // the line that logs nothing but the exception is the duplicate logast deletes itself
         Map<String, String> onlyTheException = with(loggedByCaller, java("ParcelDispatcher"), dispatcher.replace("BODY",
                 "        try (MDC.MDCCloseable scope = MDC.putCloseable(\"parcelId\", parcelId)) {\n"
                         + logged.replace("log.error(\"Parcel dispatch failed [parcelId={}]\", parcelId, e);", "log.error(\"Parcel dispatch failed\", e);")
                         .indent(4) + "        }\n"));
-        becomesAuto(Rules.EXCEPTION_LOGGED_TWICE, "a caller that logs the failure, and a line with nothing but the exception", onlyTheException);
+        becomesAuto(RuleCatalog.EXCEPTION_LOGGED_TWICE, "a caller that logs the failure, and a line with nothing but the exception", onlyTheException);
     }
 
     // ---- LOG_HELPER ------------------------------------------------------------------------------------------------
@@ -2703,10 +2704,10 @@ class RemedyTest {
                 """;
         Map<String, String> before = Map.of(java("LogSupport"), helper,
                 java("ParcelPublisher"), publisher.replace("CALL", "LogSupport.logCollection(log, \"Parcels prepared\", parcelIds);"));
-        fires(Rules.LOG_HELPER, before);
-        gone(Rules.LOG_HELPER, "an explicit log statement at the call site", with(before, java("ParcelPublisher"),
+        fires(RuleCatalog.LOG_HELPER, before);
+        gone(RuleCatalog.LOG_HELPER, "an explicit log statement at the call site", with(before, java("ParcelPublisher"),
                 publisher.replace("CALL", "log.debug(\"Parcels prepared [count={}]\", parcelIds.size());")));
-        gone(Rules.LOG_HELPER, "a helper that masks", with(before, java("LogSupport"), helper.replace("logCollection", "logMasked")
+        gone(RuleCatalog.LOG_HELPER, "a helper that masks", with(before, java("LogSupport"), helper.replace("logCollection", "logMasked")
                 .replace("label, items.size()", "label, items.stream().map(i -> \"***\").toList()"), java("ParcelPublisher"),
                 publisher.replace("CALL", "LogSupport.logMasked(log, \"Parcels prepared\", parcelIds);")));
     }
@@ -2734,8 +2735,8 @@ class RemedyTest {
                     }
                 }
                 """;
-        fires(Rules.LOG_IN_LOOP, Map.of(java("ManifestExporter"), exporter.replace("MARKER", "")));
-        gone(Rules.LOG_IN_LOOP, "// logast:loop-size 10", Map.of(java("ManifestExporter"),
+        fires(RuleCatalog.LOG_IN_LOOP, Map.of(java("ManifestExporter"), exporter.replace("MARKER", "")));
+        gone(RuleCatalog.LOG_IN_LOOP, "// logast:loop-size 10", Map.of(java("ManifestExporter"),
                 exporter.replace("MARKER", "        // logast:loop-size 10\n")));
     }
 
@@ -2761,8 +2762,8 @@ class RemedyTest {
                 }
                 """;
         String traffic = "entrypoints:\n  \"POST /parcels/{parcelId}/ping\": 500000\n";
-        fires(Rules.LOG_VOLUME, Map.of(java("TrackingController"), controller.replace("LEVEL", "info"), ".logast/decisions/traffic.yaml", traffic));
-        gone(Rules.LOG_VOLUME, "moved to DEBUG", Map.of(java("TrackingController"), controller.replace("LEVEL", "debug"),
+        fires(RuleCatalog.LOG_VOLUME, Map.of(java("TrackingController"), controller.replace("LEVEL", "info"), ".logast/decisions/traffic.yaml", traffic));
+        gone(RuleCatalog.LOG_VOLUME, "moved to DEBUG", Map.of(java("TrackingController"), controller.replace("LEVEL", "debug"),
                 ".logast/decisions/traffic.yaml", traffic));
     }
 
@@ -2786,12 +2787,12 @@ class RemedyTest {
                 BODY    }
                 }
                 """;
-        fires(Rules.MDC_CLEAR, Map.of(java("ParcelSweeper"), job.replace("BODY", """
+        fires(RuleCatalog.MDC_CLEAR, Map.of(java("ParcelSweeper"), job.replace("BODY", """
                         MDC.put("parcelId", parcelId);
                         log.info("Parcel swept");
                         MDC.clear();
                 """)));
-        gone(Rules.MDC_CLEAR, "a scope, no clear()", Map.of(java("ParcelSweeper"), job.replace("BODY", """
+        gone(RuleCatalog.MDC_CLEAR, "a scope, no clear()", Map.of(java("ParcelSweeper"), job.replace("BODY", """
                         try (MDC.MDCCloseable scope = MDC.putCloseable("parcelId", parcelId)) {
                             log.info("Parcel swept");
                         }
@@ -2819,8 +2820,8 @@ class RemedyTest {
                     }
                 }
                 """;
-        fires(Rules.MESSAGE_VAGUE, Map.of(java("ParcelPublisher"), publisher.replace("LINE", "log.debug(\"Publishing parcels\");")));
-        gone(Rules.MESSAGE_VAGUE, "\"<Subject> completed\"", Map.of(java("ParcelPublisher"), publisher.replace("LINE",
+        fires(RuleCatalog.MESSAGE_VAGUE, Map.of(java("ParcelPublisher"), publisher.replace("LINE", "log.debug(\"Publishing parcels\");")));
+        gone(RuleCatalog.MESSAGE_VAGUE, "\"<Subject> completed\"", Map.of(java("ParcelPublisher"), publisher.replace("LINE",
                 "log.debug(\"Parcel publication completed [count={}]\", parcelIds.size());")));
     }
 
@@ -2853,15 +2854,15 @@ class RemedyTest {
 
     @Test
     void gaugeOnAStronglyHeldObject() throws IOException {
-        fires(Rules.METRIC_GAUGE_WEAK_REF, metrics("", "", """
+        fires(RuleCatalog.METRIC_GAUGE_WEAK_REF, metrics("", "", """
                     public void trackQueue() {
                         AtomicInteger queue = new AtomicInteger();
                         registry.gauge("parcel.queue", queue);
                     }
                 """));
-        gone(Rules.METRIC_GAUGE_WEAK_REF, "the measured object kept in a field", metrics("    private final AtomicInteger queue;\n",
+        gone(RuleCatalog.METRIC_GAUGE_WEAK_REF, "the measured object kept in a field", metrics("    private final AtomicInteger queue;\n",
                 "        this.queue = registry.gauge(\"parcel.queue\", new AtomicInteger());\n", ""));
-        gone(Rules.METRIC_GAUGE_WEAK_REF, "Gauge.builder(..).strongReference(true)", metrics("", "", """
+        gone(RuleCatalog.METRIC_GAUGE_WEAK_REF, "Gauge.builder(..).strongReference(true)", metrics("", "", """
                     public void trackQueue() {
                         AtomicInteger queue = new AtomicInteger();
                         Gauge.builder("parcel.queue", queue, AtomicInteger::get).strongReference(true).register(registry);
@@ -2872,12 +2873,12 @@ class RemedyTest {
     @Test
     void metricTagWithoutAnId() throws IOException {
         String policy = PACKS + "mdc:\n  keys:\n    parcelId:\n      params: [parcelId]\n";
-        fires(Rules.METRIC_HIGH_CARDINALITY_TAG, with(metrics("", "", """
+        fires(RuleCatalog.METRIC_HIGH_CARDINALITY_TAG, with(metrics("", "", """
                     public void delivered(String parcelId, String channel) {
                         registry.counter("parcel.delivered", "parcelId", parcelId, "channel", channel).increment();
                     }
                 """), "logast.yaml", policy));
-        gone(Rules.METRIC_HIGH_CARDINALITY_TAG, "the id tag removed", with(metrics("", "", """
+        gone(RuleCatalog.METRIC_HIGH_CARDINALITY_TAG, "the id tag removed", with(metrics("", "", """
                     public void delivered(String parcelId, String channel) {
                         registry.counter("parcel.delivered", "channel", channel).increment();
                     }
@@ -2886,14 +2887,14 @@ class RemedyTest {
 
     @Test
     void meterCreatedOnce() throws IOException {
-        fires(Rules.METRIC_REGISTERED_PER_CALL, metrics("", "", """
+        fires(RuleCatalog.METRIC_REGISTERED_PER_CALL, metrics("", "", """
                     public void restocked(List<String> skus) {
                         for (String sku : skus) {
                             registry.counter("parcel.restocked").increment();
                         }
                     }
                 """));
-        gone(Rules.METRIC_REGISTERED_PER_CALL, "created once in the constructor, kept in a field", metrics(
+        gone(RuleCatalog.METRIC_REGISTERED_PER_CALL, "created once in the constructor, kept in a field", metrics(
                 "    private final Counter restocked;\n", "        this.restocked = registry.counter(\"parcel.restocked\");\n", """
                             public void restocked(List<String> skus) {
                                 for (String sku : skus) {
@@ -2910,13 +2911,13 @@ class RemedyTest {
                         Counter.builder("parcel.reserved").tag("channel", channel).tag("reason", reason).register(registry).increment();
                     }
                 """;
-        fires(Rules.METRIC_TAG_KEYS_MISMATCH, metrics("", "", """
+        fires(RuleCatalog.METRIC_TAG_KEYS_MISMATCH, metrics("", "", """
                     public void reserved(String channel) {
                         Counter.builder("parcel.reserved").tag("channel", channel).register(registry).increment();
                     }
 
                 """ + failed));
-        gone(Rules.METRIC_TAG_KEYS_MISMATCH, "reason=\"none\" on the success counter", metrics("", "", """
+        gone(RuleCatalog.METRIC_TAG_KEYS_MISMATCH, "reason=\"none\" on the success counter", metrics("", "", """
                     public void reserved(String channel) {
                         Counter.builder("parcel.reserved").tag("channel", channel).tag("reason", "none").register(registry).increment();
                     }
@@ -2927,12 +2928,12 @@ class RemedyTest {
     @Test
     void outcomeTagFromTheVocabulary() throws IOException {
         String policy = PACKS + "metrics:\n  tags:\n    outcome:\n      values: [success, failure]\n";
-        fires(Rules.METRIC_TAG_VALUE, with(metrics("", "", """
+        fires(RuleCatalog.METRIC_TAG_VALUE, with(metrics("", "", """
                     public void delivered() {
                         registry.counter("parcel.delivered", "outcome", "ok").increment();
                     }
                 """), "logast.yaml", policy));
-        gone(Rules.METRIC_TAG_VALUE, "one of [success, failure]", with(metrics("", "", """
+        gone(RuleCatalog.METRIC_TAG_VALUE, "one of [success, failure]", with(metrics("", "", """
                     public void delivered() {
                         registry.counter("parcel.delivered", "outcome", "success").increment();
                     }
@@ -2962,7 +2963,7 @@ class RemedyTest {
                 BODY    }
                 }
                 """;
-        fires(Rules.METRIC_DIRECT_REGISTRY, Map.of(java("ManifestController"), controller.replace("BODY", """
+        fires(RuleCatalog.METRIC_DIRECT_REGISTRY, Map.of(java("ManifestController"), controller.replace("BODY", """
                         Timer.Sample sample = Timer.start(registry);
                         try {
                             return "manifest";
@@ -2970,7 +2971,7 @@ class RemedyTest {
                             sample.stop(registry.timer("manifest.daily"));
                         }
                 """)));
-        gone(Rules.METRIC_DIRECT_REGISTRY, "the hand-made timer dropped (http.server.requests times it)", Map.of(java("ManifestController"),
+        gone(RuleCatalog.METRIC_DIRECT_REGISTRY, "the hand-made timer dropped (http.server.requests times it)", Map.of(java("ManifestController"),
                 controller.replace("BODY", "        return \"manifest\";\n")));
     }
 
@@ -2999,11 +3000,11 @@ class RemedyTest {
                 COUNT    }
                 }
                 """;
-        fires(Rules.METRIC_OUTCOME_UNMEASURED, Map.of(java("Courier"), courier.replace("COUNT", "")));
-        gone(Rules.METRIC_OUTCOME_UNMEASURED, "a counter for the outcome", Map.of(java("Courier"), courier.replace("COUNT",
+        fires(RuleCatalog.METRIC_OUTCOME_UNMEASURED, Map.of(java("Courier"), courier.replace("COUNT", "")));
+        gone(RuleCatalog.METRIC_OUTCOME_UNMEASURED, "a counter for the outcome", Map.of(java("Courier"), courier.replace("COUNT",
                 "        Counter.builder(\"parcel\").tag(\"outcome\", \"delivered\").register(registry).increment();\n")));
         // the starter's Outcomes is not on the fixture's classpath: the call is recognised by its name
-        gone(Rules.METRIC_OUTCOME_UNMEASURED, "Outcomes.count(..) after the line", Map.of(java("Courier"), courier.replace("COUNT",
+        gone(RuleCatalog.METRIC_OUTCOME_UNMEASURED, "Outcomes.count(..) after the line", Map.of(java("Courier"), courier.replace("COUNT",
                 "        Outcomes.count(\"parcel\", \"delivered\");\n"), java("Outcomes"), """
                 package x;
 
@@ -3067,14 +3068,14 @@ class RemedyTest {
                     }
                 }
                 """;
-        fires(Rules.ROW_BY_ROW_WRITE, Map.of(java("ParcelPurge"), job.replace("BODY", """
+        fires(RuleCatalog.ROW_BY_ROW_WRITE, Map.of(java("ParcelPurge"), job.replace("BODY", """
                         for (String parcelId : repository.findAll()) {
                             if (parcelId.startsWith("E")) {
                                 repository.delete(parcelId);
                             }
                         }
                 """), java("ParcelRepository"), repository));
-        gone(Rules.ROW_BY_ROW_WRITE, "collected, then one batch write", Map.of(java("ParcelPurge"), job.replace("BODY", """
+        gone(RuleCatalog.ROW_BY_ROW_WRITE, "collected, then one batch write", Map.of(java("ParcelPurge"), job.replace("BODY", """
                         List<String> empty = new ArrayList<>();
                         for (String parcelId : repository.findAll()) {
                             if (parcelId.startsWith("E")) {
@@ -3083,7 +3084,7 @@ class RemedyTest {
                         }
                         repository.deleteAll(empty);
                 """), java("ParcelRepository"), repository));
-        gone(Rules.ROW_BY_ROW_WRITE, "one bulk statement", Map.of(java("ParcelPurge"), job.replace("BODY", """
+        gone(RuleCatalog.ROW_BY_ROW_WRITE, "one bulk statement", Map.of(java("ParcelPurge"), job.replace("BODY", """
                         repository.deleteEmpty();
                 """), java("ParcelRepository"), repository));
     }
@@ -3111,8 +3112,8 @@ class RemedyTest {
                     }
                 }
                 """;
-        fires(Rules.UNBOUNDED_EXECUTOR, Map.of(java("ManifestJobs"), jobs.replace("POOL", "Executors.newFixedThreadPool(4)")));
-        gone(Rules.UNBOUNDED_EXECUTOR, "new ThreadPoolExecutor(.., new ArrayBlockingQueue<>(capacity), CallerRunsPolicy)",
+        fires(RuleCatalog.UNBOUNDED_EXECUTOR, Map.of(java("ManifestJobs"), jobs.replace("POOL", "Executors.newFixedThreadPool(4)")));
+        gone(RuleCatalog.UNBOUNDED_EXECUTOR, "new ThreadPoolExecutor(.., new ArrayBlockingQueue<>(capacity), CallerRunsPolicy)",
                 Map.of(java("ManifestJobs"), jobs.replace("POOL", "new ThreadPoolExecutor(4, 4, 60, TimeUnit.SECONDS,\n"
                         + "            new ArrayBlockingQueue<>(100), new ThreadPoolExecutor.CallerRunsPolicy())")));
     }
@@ -3142,8 +3143,8 @@ class RemedyTest {
                     }
                 }
                 """;
-        fires(Rules.ASYNC_CONTEXT_LOSS, Map.of(java("ManifestWriter"), exporter.replace("STREAM", "parallelStream")));
-        gone(Rules.ASYNC_CONTEXT_LOSS, "a sequential stream", Map.of(java("ManifestWriter"), exporter.replace("STREAM", "stream")));
+        fires(RuleCatalog.ASYNC_CONTEXT_LOSS, Map.of(java("ManifestWriter"), exporter.replace("STREAM", "parallelStream")));
+        gone(RuleCatalog.ASYNC_CONTEXT_LOSS, "a sequential stream", Map.of(java("ManifestWriter"), exporter.replace("STREAM", "stream")));
     }
 
     @Test
@@ -3175,10 +3176,10 @@ class RemedyTest {
                     }
                 }
                 """;
-        fires(Rules.ASYNC_ERROR_LOST, Map.of(java("CacheSweeper"), sweeper.replace("RESULT", "void").replace("CALL", "pool.submit(this::sweep)")));
-        gone(Rules.ASYNC_ERROR_LOST, "execute(…) for fire-and-forget work", Map.of(java("CacheSweeper"),
+        fires(RuleCatalog.ASYNC_ERROR_LOST, Map.of(java("CacheSweeper"), sweeper.replace("RESULT", "void").replace("CALL", "pool.submit(this::sweep)")));
+        gone(RuleCatalog.ASYNC_ERROR_LOST, "execute(…) for fire-and-forget work", Map.of(java("CacheSweeper"),
                 sweeper.replace("RESULT", "void").replace("CALL", "pool.execute(this::sweep)")));
-        gone(Rules.ASYNC_ERROR_LOST, "the Future kept (returned to the caller)", Map.of(java("CacheSweeper"),
+        gone(RuleCatalog.ASYNC_ERROR_LOST, "the Future kept (returned to the caller)", Map.of(java("CacheSweeper"),
                 sweeper.replace("RESULT", "Future<?>").replace("CALL", "return pool.submit(this::sweep)")));
     }
 
@@ -3235,8 +3236,8 @@ class RemedyTest {
                             }
                         }
                         """);
-        fires(Rules.AREA_MDC_MISSING, before);
-        gone(Rules.AREA_MDC_MISSING, "parcelId set once at the entrypoint", with(before, java("ParcelController"), controller.replace("BODY", """
+        fires(RuleCatalog.AREA_MDC_MISSING, before);
+        gone(RuleCatalog.AREA_MDC_MISSING, "parcelId set once at the entrypoint", with(before, java("ParcelController"), controller.replace("BODY", """
                         try (MDC.MDCCloseable scope = MDC.putCloseable("parcelId", ref)) {
                             biller.bill(ref, 100);
                         }
@@ -3257,8 +3258,8 @@ class RemedyTest {
                 public class RemedyApplication {
                 }
                 """);
-        fires(Rules.TRACING_EXPORT_UNCONFIGURED, before);
-        gone(Rules.TRACING_EXPORT_UNCONFIGURED, "the endpoint in a profile's configuration", with(before,
+        fires(RuleCatalog.TRACING_EXPORT_UNCONFIGURED, before);
+        gone(RuleCatalog.TRACING_EXPORT_UNCONFIGURED, "the endpoint in a profile's configuration", with(before,
                 "src/main/resources/application-prod.yml", """
                         management:
                           opentelemetry:
@@ -3267,7 +3268,7 @@ class RemedyTest {
                                 otlp:
                                   endpoint: http://otel-collector:4318/v1/traces
                         """));
-        gone(Rules.TRACING_EXPORT_UNCONFIGURED, "OTEL_EXPORTER_OTLP_ENDPOINT in the deployment", with(before,
+        gone(RuleCatalog.TRACING_EXPORT_UNCONFIGURED, "OTEL_EXPORTER_OTLP_ENDPOINT in the deployment", with(before,
                 "deploy/deployment.yaml", """
                         env:
                           - name: OTEL_EXPORTER_OTLP_ENDPOINT
@@ -3302,16 +3303,16 @@ class RemedyTest {
                 public class RemedyApplication {
                 }
                 """, "src/main/resources/logback-spring.xml", logback.formatted(""));
-        fires(Rules.TRACE_ID_NOT_LOGGED, before);
-        gone(Rules.TRACE_ID_NOT_LOGGED, "%X{traceId} in the pattern", with(before,
+        fires(RuleCatalog.TRACE_ID_NOT_LOGGED, before);
+        gone(RuleCatalog.TRACE_ID_NOT_LOGGED, "%X{traceId} in the pattern", with(before,
                 "src/main/resources/logback-spring.xml", logback.formatted("[%X{traceId:-},%X{spanId:-}] ")));
-        gone(Rules.TRACE_ID_NOT_LOGGED, "Spring Boot's correlation pattern", with(before,
+        gone(RuleCatalog.TRACE_ID_NOT_LOGGED, "Spring Boot's correlation pattern", with(before,
                 "src/main/resources/logback-spring.xml", logback.formatted("${LOG_CORRELATION_PATTERN:-}")));
 
         // no file of its own: Spring Boot's console pattern replaced by a property
         Map<String, String> property = new LinkedHashMap<>(before);
         property.remove("src/main/resources/logback-spring.xml");
-        fires(Rules.TRACE_ID_NOT_LOGGED, with(property, "src/main/resources/application.yml", """
+        fires(RuleCatalog.TRACE_ID_NOT_LOGGED, with(property, "src/main/resources/application.yml", """
                 spring:
                   application:
                     name: remedy
@@ -3319,7 +3320,7 @@ class RemedyTest {
                   pattern:
                     console: "%d %-5level %logger - %msg%n"
                 """));
-        gone(Rules.TRACE_ID_NOT_LOGGED, "the correlation pattern in logging.pattern.console", with(property,
+        gone(RuleCatalog.TRACE_ID_NOT_LOGGED, "the correlation pattern in logging.pattern.console", with(property,
                 "src/main/resources/application.yml", """
                         spring:
                           application:
@@ -3350,8 +3351,8 @@ class RemedyTest {
                     }
                 }
                 """);
-        fires(Rules.ERROR_RESPONSE_UNTRACED, before);
-        gone(Rules.ERROR_RESPONSE_UNTRACED, "decided against in application.yml", with(before, "src/main/resources/application.yml",
+        fires(RuleCatalog.ERROR_RESPONSE_UNTRACED, before);
+        gone(RuleCatalog.ERROR_RESPONSE_UNTRACED, "decided against in application.yml", with(before, "src/main/resources/application.yml",
                 "logging-support:\n  problem-trace-id:\n    enabled: false\n"));
     }
 
@@ -3391,10 +3392,10 @@ class RemedyTest {
                 }
                 """;
         Map<String, String> before = Map.of(java("Feed"), feed.formatted("log.warn(\"Push failed\", e);"));
-        fires(Rules.SSE_BROADCAST_CONTEXT, before);
-        gone(Rules.SSE_BROADCAST_CONTEXT, "the subscriber named in the line",
+        fires(RuleCatalog.SSE_BROADCAST_CONTEXT, before);
+        gone(RuleCatalog.SSE_BROADCAST_CONTEXT, "the subscriber named in the line",
                 with(before, java("Feed"), feed.formatted("log.warn(\"Push to {} failed\", subscriberId, e);")));
-        gone(Rules.SSE_BROADCAST_CONTEXT, "the outcome left to the emitter's onError callback",
+        gone(RuleCatalog.SSE_BROADCAST_CONTEXT, "the outcome left to the emitter's onError callback",
                 with(before, java("Feed"), feed.formatted("emitters.remove(subscriberId);")));
     }
 
@@ -3430,10 +3431,10 @@ class RemedyTest {
     @Test
     void requestBodyValidatedWithValid() throws IOException {
         Map<String, String> before = with(LABEL_REQUEST, java("LabelController"), labelController("@RequestBody"));
-        fires(Rules.REQUEST_NOT_VALIDATED, before);
-        gone(Rules.REQUEST_NOT_VALIDATED, "@Valid on the parameter", with(before, java("LabelController"),
+        fires(RuleCatalog.REQUEST_NOT_VALIDATED, before);
+        gone(RuleCatalog.REQUEST_NOT_VALIDATED, "@Valid on the parameter", with(before, java("LabelController"),
                 labelController("@jakarta.validation.Valid @RequestBody")));
-        gone(Rules.REQUEST_NOT_VALIDATED, "@Validated on the parameter", with(before, java("LabelController"),
+        gone(RuleCatalog.REQUEST_NOT_VALIDATED, "@Validated on the parameter", with(before, java("LabelController"),
                 labelController("@org.springframework.validation.annotation.Validated @RequestBody")));
     }
 
@@ -3472,7 +3473,7 @@ class RemedyTest {
                 }
                 """);
         Path without = stubJar(base);
-        assertThat(RuleLedgerTest.mentioned(scan(before, List.of(without)))).as("no handler maps it").contains(Rules.UNMAPPED_EXCEPTION);
+        assertThat(RuleLedgerTest.mentioned(scan(before, List.of(without)))).as("no handler maps it").contains(RuleCatalog.UNMAPPED_EXCEPTION);
         Files.move(without, dir.resolve("without.jar"));
         deleteTree(dir.resolve("stubs"));
         Path with = stubJar(with(base, "org/orchardlib/errors/PlatformErrors.java", """
@@ -3492,7 +3493,7 @@ class RemedyTest {
                 }
                 """));
         assertThat(RuleLedgerTest.mentioned(scan(before, List.of(with)))).as("the library's advice maps it")
-                .doesNotContain(Rules.UNMAPPED_EXCEPTION);
+                .doesNotContain(RuleCatalog.UNMAPPED_EXCEPTION);
     }
 
     private static void deleteTree(Path root) throws IOException {

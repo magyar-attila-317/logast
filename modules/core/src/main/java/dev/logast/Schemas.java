@@ -78,9 +78,9 @@ public final class Schemas {
             ObjectNode root = (ObjectNode) JSON.readTree(raw);
             ObjectNode props = (ObjectNode) root.get("properties");
             ArrayNode packs = ((ObjectNode) props.get("packs").get("items")).putArray("enum");
-            dev.logast.rules.Rules.packs().forEach(packs::add);
+            dev.logast.catalog.RuleCatalog.packs().forEach(packs::add);
             ArrayNode rules = ((ObjectNode) props.get("rules")).putObject("propertyNames").putArray("enum");
-            dev.logast.rules.Rules.all().forEach(rules::add);
+            dev.logast.catalog.RuleCatalog.all().forEach(rules::add);
             // the support library of this logast as the example, so it never names an older release
             ((ObjectNode) props.get("support").get("properties").get("coordinates")).putArray("examples")
                     .add("dev.logast:logging-support:" + dev.logast.policy.Policy.Support.releaseVersion());

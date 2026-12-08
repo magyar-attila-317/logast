@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Annotations;
 import dev.logast.model.Entrypoint;
 import dev.logast.model.MethodInfo;
@@ -44,14 +45,14 @@ final class RabbitRules extends ResilienceSupport {
                 .filter(m -> m.decl().getLeadingAnnotations().stream().filter(a -> Annotations.is(a, RABBIT_LISTENER))
                         .noneMatch(a -> Annotations.attribute(a, "ackMode").isPresent()))
                 .filter(m -> !m.file().text().contains("AmqpRejectAndDontRequeueException"))
-                .filter(m -> !ctx.ignored(m.file(), m.line(), Rules.RABBIT_NO_ERROR_HANDLER))
+                .filter(m -> !ctx.ignored(m.file(), m.line(), RuleCatalog.RABBIT_NO_ERROR_HANDLER))
                 .sorted(Comparator.comparing((MethodInfo m) -> m.file().relPath()).thenComparingInt(MethodInfo::line)).toList();
         if (listeners.isEmpty()) {
             return;
         }
         MethodInfo first = listeners.getFirst();
         String prefix = "spring.rabbitmq.listener." + type;
-        OrderBuilder b = ctx.order(Rules.RABBIT_NO_ERROR_HANDLER, "rabbit-errors").at(first.file().relPath(), first.line())
+        OrderBuilder b = ctx.order(RuleCatalog.RABBIT_NO_ERROR_HANDLER, "rabbit-errors").at(first.file().relPath(), first.line())
                 .title("RabbitMQ listeners on the default error handling: a message whose listener throws is rejected and "
                         + "requeued, so a message that always fails is redelivered without end ("
                         + String.join(", ", listeners.stream().map(MethodInfo::label).toList()) + ")")
@@ -67,7 +68,7 @@ final class RabbitRules extends ResilienceSupport {
                 .doneWhen(prefix + ".retry.enabled: true or " + prefix + ".default-requeue-rejected: false is set, a "
                         + "source calls setDefaultRequeueRejected / setAdviceChain or uses RetryInterceptorBuilder, or the "
                         + "listener's class throws AmqpRejectAndDontRequeueException");
-        listeners.stream().skip(1).forEach(m -> b.location(m.file().relPath(), m.line(), Rules.RABBIT_NO_ERROR_HANDLER));
+        listeners.stream().skip(1).forEach(m -> b.location(m.file().relPath(), m.line(), RuleCatalog.RABBIT_NO_ERROR_HANDLER));
     }
 
     /** The value the Spring configuration sets for {@code key} (relaxed binding: kebab-case, camelCase). */

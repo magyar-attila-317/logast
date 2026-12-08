@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
 import dev.logast.rules.Rules;
@@ -52,7 +53,7 @@ class JobLockTest {
                 }
                 """);
         List<WorkOrder> orders = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null))).orders();
-        WorkOrder o = orders.stream().filter(w -> w.rule().equals(Rules.SCHEDULED_WITHOUT_LOCK)).findFirst().orElseThrow();
+        WorkOrder o = orders.stream().filter(w -> w.rule().equals(RuleCatalog.SCHEDULED_WITHOUT_LOCK)).findFirst().orElseThrow();
         assertThat(o.title()).contains("Sweeps.unlocked").doesNotContain("Sweeps.locked");
     }
 }

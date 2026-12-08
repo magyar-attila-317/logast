@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.MethodInfo;
 import dev.logast.orders.Edit;
 import dev.logast.parse.Pos;
@@ -48,7 +49,7 @@ final class SkipRules extends CoverageSupport {
                     && Pos.start(l.call()) < Pos.end(i.getThenPart()));
             count("skips", logged);
             int line = Pos.line(i);
-            if (logged || logger.name() == null || !ctx.enabled(Rules.SKIP_UNLOGGED) || ctx.ignored(f, line, Rules.SKIP_UNLOGGED)) {
+            if (logged || logger.name() == null || !ctx.enabled(RuleCatalog.SKIP_UNLOGGED) || ctx.ignored(f, line, RuleCatalog.SKIP_UNLOGGED)) {
                 continue;
             }
             J.Return ret = earlyReturn(i.getThenPart());
@@ -57,7 +58,7 @@ final class SkipRules extends CoverageSupport {
             String unit = Text.indentUnit(text);
             String log = logLine(logger.name(), level, "{{MSG}}", List.of());
             String retSrc = text.substring(Pos.start(ret), JavaEdits.statementEnd(text, ret));
-            OrderBuilder b = ctx.order(Rules.SKIP_UNLOGGED, m, line, "skip" + n++)
+            OrderBuilder b = ctx.order(RuleCatalog.SKIP_UNLOGGED, m, line, "skip" + n++)
                     .title("'" + Text.oneLine(i.getIfCondition().printTrimmed(), 60) + "' ends " + m.label()
                             + " early without a log: nobody can tell why nothing happened")
                     .context(ctx.context(m, Pos.start(i), Text.oneLine(i.printTrimmed(), 160), "MSG"));

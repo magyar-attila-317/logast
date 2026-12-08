@@ -2,6 +2,7 @@ package dev.logast.rules;
 
 import dev.logast.Analysis;
 import dev.logast.Fixtures;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.Edit;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
@@ -38,10 +39,10 @@ class BuildScriptsTest {
                 }
                 """);
         List<WorkOrder> orders = scan(dir);
-        assertThat(order(orders, Rules.SETUP_OTEL_STARTER)).as("all three are declared in the applied script").isEmpty();
+        assertThat(order(orders, RuleCatalog.SETUP_OTEL_STARTER)).as("all three are declared in the applied script").isEmpty();
 
         // the logging-support starter is missing: it goes into the applied script, in Groovy
-        WorkOrder support = order(orders, Rules.SETUP_SUPPORT_STARTER).orElseThrow();
+        WorkOrder support = order(orders, RuleCatalog.SETUP_SUPPORT_STARTER).orElseThrow();
         Edit edit = support.edits().getFirst();
         assertThat(edit.file()).isEqualTo("gradle/dependencies.gradle");
         assertThat(edit.text()).startsWith("    implementation '").endsWith("'\n");
@@ -95,16 +96,16 @@ class BuildScriptsTest {
     void inboundTraceContextIsDistrustedOnlyWhenThePolicySaysSo(@TempDir Path dir) throws IOException {
         write(dir, "build.gradle", GROOVY_PLUGINS + "dependencies {\n}\n");
         assertThat(otelEdit(dir).file()).isEqualTo("build.gradle");
-        WorkOrder trusting = order(scan(dir), Rules.SETUP_OTEL_STARTER).orElseThrow();
+        WorkOrder trusting = order(scan(dir), RuleCatalog.SETUP_OTEL_STARTER).orElseThrow();
         assertThat(trusting.edits()).as("by default callers' traces continue: Boot's propagation defaults stay")
                 .noneMatch(e -> e.file().endsWith("application.yml") && e.text().contains("propagation"));
         write(dir, "logast.yaml", "packs: [tracing]\nentrypoints:\n  trustInboundTrace: false\n");
-        WorkOrder distrusting = order(scan(dir), Rules.SETUP_OTEL_STARTER).orElseThrow();
+        WorkOrder distrusting = order(scan(dir), RuleCatalog.SETUP_OTEL_STARTER).orElseThrow();
         assertThat(distrusting.edits()).filteredOn(e -> e.file().endsWith("application.yml")).singleElement()
                 .satisfies(e -> assertThat(e.text()).contains("consume: []", "produce: [w3c]", "baggage:\n      enabled: false"));
         write(dir, "logast.yaml", "packs: [tracing]\nentrypoints:\n  trustInboundTrace: false\n");
         write(dir, "src/main/resources/application.yml", "management:\n  tracing:\n    propagation:\n      type: w3c\n");
-        WorkOrder configured = order(scan(dir), Rules.SETUP_OTEL_STARTER).orElseThrow();
+        WorkOrder configured = order(scan(dir), RuleCatalog.SETUP_OTEL_STARTER).orElseThrow();
         assertThat(configured.edits()).as("the service's own propagation settings stay as they are")
                 .noneMatch(e -> e.file().endsWith("application.yml"));
     }
@@ -114,14 +115,14 @@ class BuildScriptsTest {
         write(dir, "build.gradle", GROOVY_PLUGINS + "apply from: \"$rootDir/gradle/dependencies.gradle\"\n"
                 + "apply from: 'https://example.org/common.gradle'\n");
         write(dir, "gradle/dependencies.gradle", "dependencies {\n}\n");
-        WorkOrder otel = order(scan(dir), Rules.SETUP_OTEL_STARTER).orElseThrow();
+        WorkOrder otel = order(scan(dir), RuleCatalog.SETUP_OTEL_STARTER).orElseThrow();
         assertThat(otel.edits()).isEmpty();
         assertThat(otel.suggestion()).contains("add them manually")
                 .contains("\"$rootDir/gradle/dependencies.gradle\"").contains("'https://example.org/common.gradle'");
     }
 
     private static Edit otelEdit(Path dir) {
-        WorkOrder otel = order(scan(dir), Rules.SETUP_OTEL_STARTER).orElseThrow();
+        WorkOrder otel = order(scan(dir), RuleCatalog.SETUP_OTEL_STARTER).orElseThrow();
         // one build-file edit (an application.yml merge may go with it)
         List<Edit> build = otel.edits().stream().filter(e -> !e.file().endsWith("application.yml")).toList();
         assertThat(build).hasSize(1);

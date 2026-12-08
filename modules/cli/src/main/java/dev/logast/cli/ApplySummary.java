@@ -1,7 +1,7 @@
 package dev.logast.cli;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.rules.OrderBuilder;
-import dev.logast.rules.Rules;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -17,10 +17,10 @@ final class ApplySummary {
     /** Lines by kind at most; the rest goes into one "other changes" line. */
     static final int MAX_KINDS = 6;
 
-    private static final Map<Rules.Step, String> STEP_WORDS = Map.of(
-            Rules.Step.SETUP, "setup", Rules.Step.STRUCTURE, "MDC and trace context", Rules.Step.LINES, "missing log lines",
-            Rules.Step.MDC, "MDC keys", Rules.Step.MESSAGES, "log messages", Rules.Step.EXCEPTIONS, "exceptions",
-            Rules.Step.LEVELS, "log levels", Rules.Step.REPORTS, "metrics and the rest");
+    private static final Map<RuleCatalog.Step, String> STEP_WORDS = Map.of(
+            RuleCatalog.Step.SETUP, "setup", RuleCatalog.Step.STRUCTURE, "MDC and trace context", RuleCatalog.Step.LINES, "missing log lines",
+            RuleCatalog.Step.MDC, "MDC keys", RuleCatalog.Step.MESSAGES, "log messages", RuleCatalog.Step.EXCEPTIONS, "exceptions",
+            RuleCatalog.Step.LEVELS, "log levels", RuleCatalog.Step.REPORTS, "metrics and the rest");
 
     /**
      * The live progress line for an {@link dev.logast.apply.Applier} progress message: "migrating… step 3/8: missing log
@@ -28,8 +28,8 @@ final class ApplySummary {
      */
     static String progress(String message) {
         String text = message.startsWith("~") ? message.substring(1) : message;
-        Rules.Step[] steps = Rules.Step.values();
-        for (Rules.Step s : steps) {
+        RuleCatalog.Step[] steps = RuleCatalog.Step.values();
+        for (RuleCatalog.Step s : steps) {
             if (text.startsWith(s.name().toLowerCase(Locale.ROOT) + ", round ")) {
                 return "migrating… step " + (s.ordinal() + 1) + "/" + steps.length + ": " + STEP_WORDS.get(s);
             }
@@ -79,14 +79,14 @@ final class ApplySummary {
         if (rule == null) {
             return "OTHER";
         }
-        if (rule.equals(Rules.METRIC_OUTCOME_UNMEASURED)) {
+        if (rule.equals(RuleCatalog.METRIC_OUTCOME_UNMEASURED)) {
             return "OUTCOMES";
         }
-        if (rule.equals(Rules.MISSING_DOMAIN_MDC)) {
+        if (rule.equals(RuleCatalog.MISSING_DOMAIN_MDC)) {
             return "DOMAIN_MDC";
         }
         try {
-            return Rules.stepOf(rule).name();
+            return RuleCatalog.stepOf(rule).name();
         } catch (IllegalStateException e) {
             return "OTHER";
         }

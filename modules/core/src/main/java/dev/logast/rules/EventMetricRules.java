@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.graph.CallGraph;
 import dev.logast.model.Entrypoint;
 import dev.logast.model.LogCall;
@@ -38,7 +39,7 @@ final class EventMetricRules {
     }
 
     void run() {
-        if (!ctx.enabled(Rules.BUSINESS_EVENT_UNMEASURED) || !ctx.policy.metrics().events()) {
+        if (!ctx.enabled(RuleCatalog.BUSINESS_EVENT_UNMEASURED) || !ctx.policy.metrics().events()) {
             return;
         }
         Set<String> timed = new HashSet<>();
@@ -167,11 +168,11 @@ final class EventMetricRules {
         SourceFileInfo f = m.file();
         String text = f.text();
         int line = Pos.line(first.call());
-        if (ctx.ignored(f, line, Rules.BUSINESS_EVENT_UNMEASURED)) {
+        if (ctx.ignored(f, line, RuleCatalog.BUSINESS_EVENT_UNMEASURED)) {
             return;
         }
         int[] inner = JavaEdits.blockInner(text, m.decl().getBody());
-        OrderBuilder b = ctx.order(Rules.BUSINESS_EVENT_UNMEASURED, m, line, "event")
+        OrderBuilder b = ctx.order(RuleCatalog.BUSINESS_EVENT_UNMEASURED, m, line, "event")
                 .title("'" + subject + "' is logged as a business event but not measured: no count, duration or error rate")
                 .context(ctx.context(m, Pos.start(first.call()), Text.oneLine(first.call().printTrimmed(), 160), null));
         if (inner == null) {

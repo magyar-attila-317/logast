@@ -2,6 +2,7 @@ package dev.logast.rules;
 
 import dev.logast.Analysis;
 import dev.logast.Fixtures;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
 import org.junit.jupiter.api.Test;
@@ -43,16 +44,16 @@ class FoldedFixTest {
                 """);
         Policy policy = Policy.resolve(dir, null);
         WorkOrder starter = starter(dir, policy);
-        assertThat(starter.fixes()).as("the starter carries MDC into @Async methods").contains(Rules.ASYNC_CONTEXT_LOSS);
+        assertThat(starter.fixes()).as("the starter carries MDC into @Async methods").contains(RuleCatalog.ASYNC_CONTEXT_LOSS);
         assertThat(starter.locations()).isNotEmpty();
 
-        WorkOrder off = starter(dir, RuleLedgerTest.disable(policy, Rules.ASYNC_CONTEXT_LOSS));
-        assertThat(off.fixes()).doesNotContain(Rules.ASYNC_CONTEXT_LOSS);
+        WorkOrder off = starter(dir, RuleLedgerTest.disable(policy, RuleCatalog.ASYNC_CONTEXT_LOSS));
+        assertThat(off.fixes()).doesNotContain(RuleCatalog.ASYNC_CONTEXT_LOSS);
         assertThat(off.locations()).isEmpty();
     }
 
     private static WorkOrder starter(Path dir, Policy policy) {
         List<WorkOrder> orders = Rules.scan(Analysis.run(dir, Fixtures.classpath(), policy)).orders();
-        return orders.stream().filter(o -> o.rule().equals(Rules.SETUP_SUPPORT_STARTER)).findFirst().orElseThrow();
+        return orders.stream().filter(o -> o.rule().equals(RuleCatalog.SETUP_SUPPORT_STARTER)).findFirst().orElseThrow();
     }
 }

@@ -2,7 +2,7 @@ package dev.logast.cli;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import dev.logast.rules.Rules;
+import dev.logast.catalog.RuleCatalog;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -59,7 +59,7 @@ final class LogastDocs implements dev.logast.kb.Docs {
         List<String> out = new ArrayList<>();
         out.add("pages: " + String.join(", ", pages()));
         out.add("guides: mappings (how to write a kb/mappings file, with a stub)");
-        out.add("rules: " + String.join(", ", Rules.all()));
+        out.add("rules: " + String.join(", ", RuleCatalog.all()));
         out.add("settings: " + String.join(", ", settings().keySet()));
         return out;
     }
@@ -73,7 +73,7 @@ final class LogastDocs implements dev.logast.kb.Docs {
         if (pages().contains(n)) {
             return read(dir.resolve(n + ".md"));
         }
-        String rule = Rules.all().stream().filter(r -> r.equalsIgnoreCase(n)).findFirst().orElse(null);
+        String rule = RuleCatalog.all().stream().filter(r -> r.equalsIgnoreCase(n)).findFirst().orElse(null);
         if (rule != null) {
             return rule(rule);
         }
@@ -105,7 +105,7 @@ final class LogastDocs implements dev.logast.kb.Docs {
 
     /** A rule: its packs, and every line of the pages that names it, with its heading. */
     private String rule(String id) {
-        StringBuilder sb = new StringBuilder("Rule " + id + " (packs: " + String.join(", ", new TreeSet<>(Rules.packsOf(id))) + ")\n");
+        StringBuilder sb = new StringBuilder("Rule " + id + " (packs: " + String.join(", ", new TreeSet<>(RuleCatalog.packsOf(id))) + ")\n");
         if (dir == null) {
             return sb.toString();
         }

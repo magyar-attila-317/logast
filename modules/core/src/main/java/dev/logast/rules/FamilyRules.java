@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.MethodInfo;
 import dev.logast.orders.Edit;
 import dev.logast.parse.Pos;
@@ -25,7 +26,7 @@ final class FamilyRules {
     }
 
     void run() {
-        if (!ctx.enabled(Rules.LIFECYCLE_UNEVEN)) {
+        if (!ctx.enabled(RuleCatalog.LIFECYCLE_UNEVEN)) {
             return;
         }
         // which implementation misses which line is decided in the lifecycle plan; this rule adds them
@@ -40,7 +41,7 @@ final class FamilyRules {
         SourceFileInfo f = m.file();
         String text = f.text();
         int line = m.line();
-        if (ctx.ignored(f, line, Rules.LIFECYCLE_UNEVEN)) {
+        if (ctx.ignored(f, line, RuleCatalog.LIFECYCLE_UNEVEN)) {
             return;
         }
         int[] inner = JavaEdits.blockInner(text, m.decl().getBody());
@@ -52,7 +53,7 @@ final class FamilyRules {
                 .orElse(classWords(m.owner().simpleName()));
         String indent = Text.blockIndent(text, m.decl().getBody(), Pos.start(m.decl().getName()));
         boolean returns = hasReturn(m);
-        OrderBuilder b = ctx.order(Rules.LIFECYCLE_UNEVEN, m, line, "lifecycle")
+        OrderBuilder b = ctx.order(RuleCatalog.LIFECYCLE_UNEVEN, m, line, "lifecycle")
                 .title(m.label() + " is one of " + siblings + " implementations of " + base.label() + " and the only ones without "
                         + String.join(" / ", missing) + " lines: every implementation logs its own lifecycle the same way");
         List<String> added = new ArrayList<>();

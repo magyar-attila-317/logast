@@ -2,13 +2,13 @@ package dev.logast.cli;
 
 import static dev.logast.cli.Main.*;
 import dev.logast.Logast;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.Ansi;
 import dev.logast.orders.CompactFormat;
 import dev.logast.orders.OrderJson;
 import dev.logast.orders.ScanResult;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
-import dev.logast.rules.Rules;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
@@ -48,10 +48,10 @@ class ScanCmd extends Common implements Callable<Integer> {
 
     @Override
     public Integer call() throws IOException {
-        List<String> unknown = rules.stream().filter(id -> !Rules.all().contains(id)).toList();
+        List<String> unknown = rules.stream().filter(id -> !RuleCatalog.all().contains(id)).toList();
         if (!unknown.isEmpty()) {
             unknown.forEach(id -> Out.warn("--rule " + id + ": unknown rule id"
-                    + dev.logast.policy.PolicyValidator.didYouMean(id, Rules.all()) + " (`logast explain rules` lists them)"));
+                    + dev.logast.policy.PolicyValidator.didYouMean(id, RuleCatalog.all()) + " (`logast explain rules` lists them)"));
             return 2;
         }
         if (format == null) {

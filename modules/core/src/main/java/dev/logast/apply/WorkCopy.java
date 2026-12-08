@@ -1,6 +1,6 @@
 package dev.logast.apply;
 
-import dev.logast.rules.Rules;
+import dev.logast.catalog.RuleCatalog;
 import org.openrewrite.internal.InMemoryDiffEntry;
 
 import java.io.IOException;
@@ -84,7 +84,7 @@ final class WorkCopy {
     }
 
     /** #293: the step now running and the heap in use, for the note a later run prints if this one gets killed. */
-    static void recordStep(Path scratch, Rules.Step step) {
+    static void recordStep(Path scratch, RuleCatalog.Step step) {
         Runtime rt = Runtime.getRuntime();
         long usedMb = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024);
         try {

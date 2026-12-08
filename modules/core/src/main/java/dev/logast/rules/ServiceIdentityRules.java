@@ -1,6 +1,7 @@
 package dev.logast.rules;
 
 
+import dev.logast.catalog.RuleCatalog;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -21,7 +22,7 @@ final class ServiceIdentityRules extends SetupSupport {
      * the OTel resource from spring.application.name/version; Logstash JSON and meters need it spelled out.
      */
     void serviceIdentity() {
-        if (!ctx.enabled(Rules.SETUP_SERVICE_IDENTITY)) {
+        if (!ctx.enabled(RuleCatalog.SETUP_SERVICE_IDENTITY)) {
             return;
         }
         Map<String, String> props = dev.logast.SpringProperties.read(root);
@@ -85,7 +86,7 @@ final class ServiceIdentityRules extends SetupSupport {
             return;
         }
         String where = ServiceYaml.path(ctx);
-        OrderBuilder b = ctx.order(Rules.SETUP_SERVICE_IDENTITY, "identity|" + where + "|" + String.join(",", what)).at(where, 1)
+        OrderBuilder b = ctx.order(RuleCatalog.SETUP_SERVICE_IDENTITY, "identity|" + where + "|" + String.join(",", what)).at(where, 1)
                 .title("Logs and metrics do not say which service and version wrote them: add " + String.join(", ", what))
                 .suggestion("Env vars still win at runtime (SPRING_APPLICATION_NAME, SPRING_APPLICATION_VERSION). Set "
                         + "logging.serviceName / logging.serviceVersion in logast.yaml to the expressions your platform uses, "

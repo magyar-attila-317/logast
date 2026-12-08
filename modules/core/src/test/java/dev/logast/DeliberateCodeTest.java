@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.ScanResult;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
@@ -72,14 +73,14 @@ class DeliberateCodeTest {
                 }
                 """);
         ScanResult r = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null)));
-        List<WorkOrder> cause = r.orders().stream().filter(o -> o.rule().equals(Rules.CAUSE_DROPPED)).toList();
+        List<WorkOrder> cause = r.orders().stream().filter(o -> o.rule().equals(RuleCatalog.CAUSE_DROPPED)).toList();
         assertThat(cause).filteredOn(o -> o.method().equals("Gateway.plain")).singleElement()
                 .satisfies(o -> assertThat(o.edits()).as("an unmarked catch gets the cause").isNotEmpty());
         assertThat(cause).filteredOn(o -> o.method().equals("Gateway.commented")).singleElement()
                 .satisfies(o -> assertThat(o.edits()).as("a comment says it is on purpose").isEmpty());
         assertThat(cause).filteredOn(o -> o.method().equals("Gateway.redacted")).singleElement()
                 .satisfies(o -> assertThat(o.edits()).as("a redacting helper builds the message").isEmpty());
-        List<String> lost = r.orders().stream().filter(o -> o.fixes().contains(Rules.LOST_THROWABLE)).map(WorkOrder::method).toList();
+        List<String> lost = r.orders().stream().filter(o -> o.fixes().contains(RuleCatalog.LOST_THROWABLE)).map(WorkOrder::method).toList();
         assertThat(lost).contains("Gateway.logPlain").doesNotContain("Gateway.logCommented");
     }
 }

@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.Edit;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
@@ -58,7 +59,7 @@ class OneMdcScopeTest {
                 """;
         Files.writeString(src.resolve("Seating.java"), seating);
         WorkOrder o = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null))).orders().stream()
-                .filter(w -> w.rule().equals(Rules.REPEATED_LOG_VALUE) && "Seating.seat".equals(w.method())).findFirst().orElseThrow();
+                .filter(w -> w.rule().equals(RuleCatalog.REPEATED_LOG_VALUE) && "Seating.seat".equals(w.method())).findFirst().orElseThrow();
         String after = seating;
         for (Edit e : o.edits().stream().filter(e -> e.file().endsWith("Seating.java"))
                 .sorted((a, b) -> Integer.compare(b.start(), a.start())).toList()) {
@@ -100,7 +101,7 @@ class OneMdcScopeTest {
                 """;
         Files.writeString(src.resolve("MoveLog.java"), listener);
         List<WorkOrder> orders = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null))).orders().stream()
-                .filter(w -> w.rule().equals(Rules.REPEATED_LOG_VALUE) && "MoveLog.on".equals(w.method())).toList();
+                .filter(w -> w.rule().equals(RuleCatalog.REPEATED_LOG_VALUE) && "MoveLog.on".equals(w.method())).toList();
         assertThat(orders).hasSize(1);
         String edits = String.join("\n", orders.getFirst().edits().stream().map(Edit::text).toList());
         assertThat(edits).as("one scope after both declarations").contains("MdcScope.of(\"orderId\", orderId, \"tableId\", tableId)")
@@ -124,7 +125,7 @@ class OneMdcScopeTest {
                 + "\t\tlog.info(\"Owner updated [ownerId={}]\", ownerId);\n\t}\n}\n";
         Files.writeString(src.resolve("Owners.java"), owners);
         WorkOrder o = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null))).orders().stream()
-                .filter(w -> w.rule().equals(Rules.REPEATED_LOG_VALUE) && "Owners.update".equals(w.method())).findFirst().orElseThrow();
+                .filter(w -> w.rule().equals(RuleCatalog.REPEATED_LOG_VALUE) && "Owners.update".equals(w.method())).findFirst().orElseThrow();
         String scope = o.edits().stream().map(Edit::text).filter(t -> t != null && t.contains("MdcScope.of")).findFirst().orElseThrow();
         assertThat(scope).as("the body's indent (two tabs), not the wrapped line's (three)").startsWith("\t\ttry (var mdc");
     }

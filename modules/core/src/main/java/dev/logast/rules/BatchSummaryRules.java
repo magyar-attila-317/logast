@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Level;
 import dev.logast.model.MethodInfo;
 import dev.logast.orders.Edit;
@@ -88,11 +89,11 @@ final class BatchSummaryRules extends CoverageSupport {
             int end = Pos.end(loop);
             boolean summarized = m.facts().logs.stream().anyMatch(l -> Pos.start(l.call()) > end && l.level().compareTo(Level.INFO) >= 0);
             count("loops", summarized);
-            if (summarized || logger.name() == null || !ctx.enabled(Rules.BATCH_SUMMARY_MISSING) || ctx.ignored(f, from, Rules.BATCH_SUMMARY_MISSING)) {
+            if (summarized || logger.name() == null || !ctx.enabled(RuleCatalog.BATCH_SUMMARY_MISSING) || ctx.ignored(f, from, RuleCatalog.BATCH_SUMMARY_MISSING)) {
                 continue;
             }
             int[] lines = JavaEdits.statementLines(text, loop);
-            OrderBuilder b = ctx.order(Rules.BATCH_SUMMARY_MISSING, m, from, "loop" + n++)
+            OrderBuilder b = ctx.order(RuleCatalog.BATCH_SUMMARY_MISSING, m, from, "loop" + n++)
                     .title("Loop over '" + Text.oneLine(it.printTrimmed(), 40) + "' in " + m.label()
                             + " has no summary line: how many items were handled, and with what result?")
                     .context(ctx.context(m, lines[1], Text.oneLine(loop.printTrimmed(), 160), "MSG"));

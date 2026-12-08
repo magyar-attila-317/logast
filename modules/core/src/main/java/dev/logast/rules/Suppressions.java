@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -60,7 +61,7 @@ final class Suppressions {
      */
     static List<String> unknownIds(String text) {
         List<String> out = new ArrayList<>();
-        Set<String> known = Rules.all();
+        Set<String> known = RuleCatalog.all();
         Matcher m = IGNORE.matcher(text);
         while (m.find()) {
             int eol = text.indexOf('\n', m.end());

@@ -1,6 +1,6 @@
 package dev.logast;
 
-import dev.logast.rules.Rules;
+import dev.logast.catalog.RuleCatalog;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -9,8 +9,8 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 class StepsTest {
     @Test
     void everyRuleHasAStep() {
-        for (String rule : Rules.all()) {
-            assertThatCode(() -> Rules.stepOf(rule)).as(rule).doesNotThrowAnyException();
+        for (String rule : RuleCatalog.all()) {
+            assertThatCode(() -> RuleCatalog.stepOf(rule)).as(rule).doesNotThrowAnyException();
         }
     }
 }

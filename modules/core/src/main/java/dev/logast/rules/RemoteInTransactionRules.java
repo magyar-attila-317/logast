@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Annotations;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.MethodInfo;
@@ -37,10 +38,10 @@ final class RemoteInTransactionRules extends ResilienceSupport {
                 continue;   // inside an outer transaction: reported there
             }
             List<String> path = remotePath(m);
-            if (path == null || ctx.ignored(m.file(), m.line(), Rules.REMOTE_CALL_IN_TRANSACTION)) {
+            if (path == null || ctx.ignored(m.file(), m.line(), RuleCatalog.REMOTE_CALL_IN_TRANSACTION)) {
                 continue;
             }
-            ctx.order(Rules.REMOTE_CALL_IN_TRANSACTION, m, m.line(), "remote-in-tx")
+            ctx.order(RuleCatalog.REMOTE_CALL_IN_TRANSACTION, m, m.line(), "remote-in-tx")
                     .title(m.label() + " is @Transactional and calls a remote service inside the transaction: "
                             + String.join(" → ", path) + ". The database connection is held while the network call waits")
                     .suggestion("Move the call out of the transaction (before it, or after commit: TransactionSynchronization / "

@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.Edit;
 
 import java.io.IOException;
@@ -36,15 +37,15 @@ final class BuildDependencyRules extends SetupSupport {
         // starter dependency comes only when such a fix applies
         boolean core = Rules.coreSupportSelected(ctx.policy);
         if (ctx.policy.support().vendor()) {
-            if (!ctx.a.supportStarterPresent && ctx.enabled(Rules.SETUP_SUPPORT_STARTER) && core) {
+            if (!ctx.a.supportStarterPresent && ctx.enabled(RuleCatalog.SETUP_SUPPORT_STARTER) && core) {
                 new VendorRules(ctx).vendor(scripts);
-            } else if (ctx.a.supportStarterPresent && ctx.enabled(Rules.SETUP_SUPPORT_STARTER)) {
+            } else if (ctx.a.supportStarterPresent && ctx.enabled(RuleCatalog.SETUP_SUPPORT_STARTER)) {
                 new VendorRules(ctx).updateVendored();
                 featuresOfPresentStarter();
             }
         } else if (!ctx.a.supportStarterPresent && !text.contains(ctx.policy.support().groupAndArtifact())
-                && ctx.enabled(Rules.SETUP_SUPPORT_STARTER) && (core || ErrorRules.untracedFixable(ctx))) {
-            OrderBuilder b = ctx.order(Rules.SETUP_SUPPORT_STARTER, "support|" + rel).at(rel, 1)
+                && ctx.enabled(RuleCatalog.SETUP_SUPPORT_STARTER) && (core || ErrorRules.untracedFixable(ctx))) {
+            OrderBuilder b = ctx.order(RuleCatalog.SETUP_SUPPORT_STARTER, "support|" + rel).at(rel, 1)
                     .title("Add the logging-support starter (" + support + ")")
                     .suggestion("Provides ObservedContext, MdcScope, ContextExecutors and the support classes generated code uses.");
             BuildScripts.Insert e = scripts.insert(support);
@@ -57,16 +58,16 @@ final class BuildDependencyRules extends SetupSupport {
             switchOn(b, supportFeatures());
             asyncLocations(b);
             ctx.supportOrderId = b.id();
-        } else if (!ctx.policy.support().vendor() && ctx.enabled(Rules.SETUP_SUPPORT_STARTER)
+        } else if (!ctx.policy.support().vendor() && ctx.enabled(RuleCatalog.SETUP_SUPPORT_STARTER)
                 && (ctx.a.supportStarterPresent || text.contains(ctx.policy.support().groupAndArtifact()))) {
             featuresOfPresentStarter();   // on the classpath, or on the build file and not yet on the classpath logast reads
         }
 
-        if (ctx.enabled(Rules.SETUP_OTEL_STARTER)) {
+        if (ctx.enabled(RuleCatalog.SETUP_OTEL_STARTER)) {
             int bootMajor = new BootVersions(ctx).springBootMajor(buildFile);
             List<String> compatibility = otelCompatibilityWarnings(text, bootMajor);
             if (!compatibility.isEmpty()) {
-                ctx.order(Rules.SETUP_OTEL_STARTER, "otel-compat|" + rel).at(rel, 1)
+                ctx.order(RuleCatalog.SETUP_OTEL_STARTER, "otel-compat|" + rel).at(rel, 1)
                         .title("Review the existing Micrometer and OpenTelemetry setup")
                         .suggestion(String.join(" ", compatibility) + " No dependency changes were made.");
                 return;
@@ -81,7 +82,7 @@ final class BuildDependencyRules extends SetupSupport {
                 String title = bootMajor == 3
                         ? "Add Spring Boot 3 Micrometer OpenTelemetry tracing dependencies"
                         : "Add " + BOOT4_OTEL_STARTER + " (tracing + trace/span ids in logs)";
-                OrderBuilder b = ctx.order(Rules.SETUP_OTEL_STARTER, "otel|" + rel).at(rel, 1).title(title);
+                OrderBuilder b = ctx.order(RuleCatalog.SETUP_OTEL_STARTER, "otel|" + rel).at(rel, 1).title(title);
                 BuildScripts.Insert e = scripts.insert(missing);
                 if (e == null) {
                     b.suggestion("No top-level dependencies {} block found: add them manually." + scripts.unresolvedNote());
@@ -114,7 +115,7 @@ final class BuildDependencyRules extends SetupSupport {
                     }
                 }
             } else if (coordinates.isEmpty()) {
-                ctx.order(Rules.SETUP_OTEL_STARTER, "otel|" + rel).at(rel, 1)
+                ctx.order(RuleCatalog.SETUP_OTEL_STARTER, "otel|" + rel).at(rel, 1)
                         .title("Check the OpenTelemetry tracing dependencies")
                         .suggestion("Could not identify a supported Spring Boot version; choose the tracing dependencies manually.");
             }
@@ -131,7 +132,7 @@ final class BuildDependencyRules extends SetupSupport {
             return;
         }
         String where = ServiceYaml.path(ctx);
-        OrderBuilder b = ctx.order(Rules.SETUP_SUPPORT_STARTER, "support-features|" + where).at(where, 1)
+        OrderBuilder b = ctx.order(RuleCatalog.SETUP_SUPPORT_STARTER, "support-features|" + where).at(where, 1)
                 .title("Switch on the logging-support behaviours the selected packs use: " + String.join(", ", features.keySet()))
                 .suggestion("The starter switches nothing on by itself.");
         switchOn(b, features);

@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.ScanResult;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
@@ -52,9 +53,9 @@ class RepeatedChainTest {
                 }
                 """);
         ScanResult r = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null)));
-        assertThat(r.orders()).filteredOn(o -> o.rule().equals(Rules.REPEATED_LOG_VALUE)).extracting(WorkOrder::method)
+        assertThat(r.orders()).filteredOn(o -> o.rule().equals(RuleCatalog.REPEATED_LOG_VALUE)).extracting(WorkOrder::method)
                 .containsExactly("PledgeFacade.handle");                       // not publish, not send
-        assertThat(r.orders()).filteredOn(o -> o.rule().equals(Rules.REPEATED_LOG_VALUE)).singleElement()
+        assertThat(r.orders()).filteredOn(o -> o.rule().equals(RuleCatalog.REPEATED_LOG_VALUE)).singleElement()
                 .satisfies(o -> assertThat(o.title()).contains("logged by 3 statements", "and the methods it passes it to"));
     }
 
@@ -82,7 +83,7 @@ class RepeatedChainTest {
                 }
                 """);
         ScanResult r = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null)));
-        assertThat(r.orders()).filteredOn(o -> o.rule().equals(Rules.REPEATED_LOG_VALUE)).extracting(WorkOrder::method)
+        assertThat(r.orders()).filteredOn(o -> o.rule().equals(RuleCatalog.REPEATED_LOG_VALUE)).extracting(WorkOrder::method)
                 .containsExactly("One.run");
     }
 
@@ -127,7 +128,7 @@ class RepeatedChainTest {
                 """);
         ScanResult r = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null)));
         // the listener gets an observation wrapper (not this rule); the service must still scope pledgeId itself
-        assertThat(r.orders()).filteredOn(o -> o.rule().equals(Rules.REPEATED_LOG_VALUE)).extracting(WorkOrder::method)
+        assertThat(r.orders()).filteredOn(o -> o.rule().equals(RuleCatalog.REPEATED_LOG_VALUE)).extracting(WorkOrder::method)
                 .contains("PledgeService.publish");
     }
 
@@ -167,7 +168,7 @@ class RepeatedChainTest {
                 """);
         ScanResult r = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null)));
         // no entrypoint reaches these methods: the scope in publish still covers send
-        assertThat(r.orders()).filteredOn(o -> o.rule().equals(Rules.REPEATED_LOG_VALUE)).extracting(WorkOrder::method)
+        assertThat(r.orders()).filteredOn(o -> o.rule().equals(RuleCatalog.REPEATED_LOG_VALUE)).extracting(WorkOrder::method)
                 .containsExactly("PledgeService.publish");
         String edits = String.join("\n", r.orders().stream().filter(WorkOrder::mechanical)
                 .flatMap(o -> o.edits().stream()).map(e -> e.text()).toList());
@@ -202,10 +203,10 @@ class RepeatedChainTest {
                 }
                 """);
         ScanResult r = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null)));
-        assertThat(r.orders()).filteredOn(o -> o.rule().equals(Rules.REPEATED_LOG_VALUE)).extracting(WorkOrder::method)
+        assertThat(r.orders()).filteredOn(o -> o.rule().equals(RuleCatalog.REPEATED_LOG_VALUE)).extracting(WorkOrder::method)
                 .containsExactly("PledgeService.publish");
         // the same recognition drops it from the messages: no line keeps [pledgeId={}] under the new scope
-        String edits = String.join("\n", r.orders().stream().filter(o -> o.rule().equals(Rules.LOG_FORMAT) || o.fixes().contains(Rules.LOG_FORMAT))
+        String edits = String.join("\n", r.orders().stream().filter(o -> o.rule().equals(RuleCatalog.LOG_FORMAT) || o.fixes().contains(RuleCatalog.LOG_FORMAT))
                 .flatMap(o -> o.edits().stream()).map(e -> e.text()).toList());
         assertThat(edits).contains("\"Pledge publication started\"", "\"Pledge publication completed\"").doesNotContain("pledgeId={}");
     }
@@ -261,7 +262,7 @@ class RepeatedChainTest {
                         log.info("Pledge recorded [pledgeId={}]", pledgeId);
                         return "result";
                 """);
-        assertThat(r.orders()).filteredOn(o -> o.rule().equals(Rules.REPEATED_LOG_VALUE)).extracting(WorkOrder::method)
+        assertThat(r.orders()).filteredOn(o -> o.rule().equals(RuleCatalog.REPEATED_LOG_VALUE)).extracting(WorkOrder::method)
                 .containsExactly("Pledges.method");
     }
 
@@ -274,7 +275,7 @@ class RepeatedChainTest {
                             return "result";
                         }
                 """);
-        assertThat(r.orders()).filteredOn(o -> o.rule().equals(Rules.REPEATED_LOG_VALUE)).extracting(WorkOrder::method)
+        assertThat(r.orders()).filteredOn(o -> o.rule().equals(RuleCatalog.REPEATED_LOG_VALUE)).extracting(WorkOrder::method)
                 .containsExactly("Pledges.method");
     }
 
@@ -316,9 +317,9 @@ class RepeatedChainTest {
         ScanResult r = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null)));
         // request.pledgeId() is a pledgeId (accessor name): the entrypoint's own MDC scope (#15) takes it from the request,
         // so the repeated value needs no scope of its own in method1
-        assertThat(r.orders()).filteredOn(o -> o.rule().equals(Rules.MISSING_DOMAIN_MDC)).extracting(WorkOrder::method)
+        assertThat(r.orders()).filteredOn(o -> o.rule().equals(RuleCatalog.MISSING_DOMAIN_MDC)).extracting(WorkOrder::method)
                 .containsExactly("Pledges.method0");
-        assertThat(r.orders()).filteredOn(o -> o.rule().equals(Rules.REPEATED_LOG_VALUE)).extracting(WorkOrder::method)
+        assertThat(r.orders()).filteredOn(o -> o.rule().equals(RuleCatalog.REPEATED_LOG_VALUE)).extracting(WorkOrder::method)
                 .doesNotContain("Pledges.method1");
     }
 }

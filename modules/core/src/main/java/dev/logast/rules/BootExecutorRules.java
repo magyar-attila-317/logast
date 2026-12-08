@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Annotations;
 import dev.logast.model.Entrypoint;
 import dev.logast.model.MethodInfo;
@@ -58,13 +59,13 @@ final class BootExecutorRules extends ResilienceSupport {
             return;
         }
         List<MethodInfo> async = ctx.methods().stream().filter(this::onBootExecutor)
-                .filter(m -> !ctx.ignored(m.file(), m.line(), Rules.UNBOUNDED_EXECUTOR))
+                .filter(m -> !ctx.ignored(m.file(), m.line(), RuleCatalog.UNBOUNDED_EXECUTOR))
                 .sorted(Comparator.comparing((MethodInfo m) -> m.file().relPath()).thenComparingInt(MethodInfo::line)).toList();
         if (async.isEmpty()) {
             return;
         }
         MethodInfo first = async.getFirst();
-        OrderBuilder b = ctx.order(Rules.UNBOUNDED_EXECUTOR, "boot-task-executor").at(first.file().relPath(), first.line())
+        OrderBuilder b = ctx.order(RuleCatalog.UNBOUNDED_EXECUTOR, "boot-task-executor").at(first.file().relPath(), first.line())
                 .title("@Async methods run on Spring Boot's auto-configured executor, whose queue is unbounded "
                         + "(spring.task.execution.pool.queue-capacity defaults to Integer.MAX_VALUE): under load tasks pile up "
                         + "behind 8 threads until memory runs out, and max-size never takes effect ("
@@ -77,7 +78,7 @@ final class BootExecutorRules extends ResilienceSupport {
                         + "nor spring.threads.virtual.enabled: true")
                 .doneWhen("spring.task.execution.pool.queue-capacity or spring.threads.virtual.enabled: true is set in the "
                         + "Spring configuration, or the service declares its own Executor bean / AsyncConfigurer");
-        async.stream().skip(1).forEach(m -> b.location(m.file().relPath(), m.line(), Rules.UNBOUNDED_EXECUTOR));
+        async.stream().skip(1).forEach(m -> b.location(m.file().relPath(), m.line(), RuleCatalog.UNBOUNDED_EXECUTOR));
     }
 
     /** {@code @Async} (on the method or its class) without a qualifier, or naming Boot's executor bean. */
@@ -108,12 +109,12 @@ final class BootExecutorRules extends ResilienceSupport {
         List<MethodInfo> jobs = ctx.a.entrypoints.stream().filter(ep -> ep.kind() == Entrypoint.Kind.SCHEDULED)
                 .map(Entrypoint::method).distinct()
                 .sorted(Comparator.comparing((MethodInfo m) -> m.file().relPath()).thenComparingInt(MethodInfo::line)).toList();
-        if (jobs.size() < 2 || jobs.stream().allMatch(m -> ctx.ignored(m.file(), m.line(), Rules.SCHEDULER_SINGLE_THREAD))) {
+        if (jobs.size() < 2 || jobs.stream().allMatch(m -> ctx.ignored(m.file(), m.line(), RuleCatalog.SCHEDULER_SINGLE_THREAD))) {
             return;
         }
-        jobs = jobs.stream().filter(m -> !ctx.ignored(m.file(), m.line(), Rules.SCHEDULER_SINGLE_THREAD)).toList();
+        jobs = jobs.stream().filter(m -> !ctx.ignored(m.file(), m.line(), RuleCatalog.SCHEDULER_SINGLE_THREAD)).toList();
         MethodInfo first = jobs.getFirst();
-        OrderBuilder b = ctx.order(Rules.SCHEDULER_SINGLE_THREAD, "scheduler-pool").at(first.file().relPath(), first.line())
+        OrderBuilder b = ctx.order(RuleCatalog.SCHEDULER_SINGLE_THREAD, "scheduler-pool").at(first.file().relPath(), first.line())
                 .title(jobs.size() + " @Scheduled jobs share Spring Boot's scheduler, which has one thread by default: one slow "
                         + "or stuck run delays every other job (" + String.join(", ", jobs.stream().map(MethodInfo::label).toList()) + ")")
                 .suggestion("Set spring.task.scheduling.pool.size to the number of jobs that may run at the same time (they "
@@ -124,6 +125,6 @@ final class BootExecutorRules extends ResilienceSupport {
                         + "spring.task.scheduling.pool.size nor spring.threads.virtual.enabled: true")
                 .doneWhen("spring.task.scheduling.pool.size or spring.threads.virtual.enabled: true is set in the Spring "
                         + "configuration, or the service declares its own TaskScheduler bean / SchedulingConfigurer");
-        jobs.stream().skip(1).forEach(m -> b.location(m.file().relPath(), m.line(), Rules.SCHEDULER_SINGLE_THREAD));
+        jobs.stream().skip(1).forEach(m -> b.location(m.file().relPath(), m.line(), RuleCatalog.SCHEDULER_SINGLE_THREAD));
     }
 }

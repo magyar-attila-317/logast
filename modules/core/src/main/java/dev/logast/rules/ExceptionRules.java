@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.CatchInfo;
 import org.openrewrite.java.tree.J;
 import dev.logast.model.MethodInfo;
@@ -22,7 +23,7 @@ final class ExceptionRules {
     }
 
     void run() {
-        if (!ctx.enabled(Rules.SWALLOWED_EXCEPTION)) {
+        if (!ctx.enabled(RuleCatalog.SWALLOWED_EXCEPTION)) {
             return;
         }
         for (MethodInfo m : ctx.methods()) {
@@ -30,7 +31,7 @@ final class ExceptionRules {
             for (int i = 0; i < catches.size(); i++) {
                 CatchInfo c = catches.get(i);
                 int line = Pos.line(c.clause);
-                if (c.swallows() && !INTENTIONAL.contains(c.param) && !ctx.ignored(m.file(), line, Rules.SWALLOWED_EXCEPTION)) {
+                if (c.swallows() && !INTENTIONAL.contains(c.param) && !ctx.ignored(m.file(), line, RuleCatalog.SWALLOWED_EXCEPTION)) {
                     swallowed(m, c, i, line);
                 }
             }
@@ -45,8 +46,8 @@ final class ExceptionRules {
         boolean commented = bodyText.contains("//") || bodyText.contains("/*");
         boolean fallback = !c.clause.getBody().getStatements().isEmpty();
         // empty catch: nobody will ever know; documented or fallback catches are usually deliberate
-        String severity = commented ? "low" : fallback ? "medium" : Rules.severityOf(ctx.policy, Rules.SWALLOWED_EXCEPTION);
-        OrderBuilder b = ctx.order(Rules.SWALLOWED_EXCEPTION, m, line, "catch" + ordinal)
+        String severity = commented ? "low" : fallback ? "medium" : Rules.severityOf(ctx.policy, RuleCatalog.SWALLOWED_EXCEPTION);
+        OrderBuilder b = ctx.order(RuleCatalog.SWALLOWED_EXCEPTION, m, line, "catch" + ordinal)
                 .severity(severity)
                 .title(c.typeNames() + " is caught and dropped without a log line in " + m.label()
                         + (commented ? " (documented as intentional)" : fallback ? " (falls back silently)" : ""));

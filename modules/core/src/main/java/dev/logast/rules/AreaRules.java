@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Entrypoint;
 import dev.logast.model.LogCall;
 import dev.logast.model.MethodInfo;
@@ -21,7 +22,7 @@ final class AreaRules {
     }
 
     void run() {
-        if (!ctx.enabled(Rules.AREA_MDC_MISSING) || ctx.policy.areas().isEmpty()) {
+        if (!ctx.enabled(RuleCatalog.AREA_MDC_MISSING) || ctx.policy.areas().isEmpty()) {
             return;
         }
         Map<String, List<MethodInfo>> byAreaKey = new TreeMap<>();
@@ -33,7 +34,7 @@ final class AreaRules {
             }
             int line = Pos.line(m.facts().logs.getFirst().call());
             for (String key : def.requiredMdc().stream().map(ctx.policy::styledKey).toList()) {
-                if (!ctx.mdcInside(m).contains(key) && !ctx.ignored(m.file(), line, Rules.AREA_MDC_MISSING)) {
+                if (!ctx.mdcInside(m).contains(key) && !ctx.ignored(m.file(), line, RuleCatalog.AREA_MDC_MISSING)) {
                     byAreaKey.computeIfAbsent(area + "|" + key, k -> new ArrayList<>()).add(m);
                 }
             }
@@ -52,14 +53,14 @@ final class AreaRules {
             }
             String top = String.join(", ", entrypoints.entrySet().stream()
                     .sorted(Map.Entry.<String, Long>comparingByValue().reversed()).limit(5).map(Map.Entry::getKey).toList());
-            OrderBuilder b = ctx.order(Rules.AREA_MDC_MISSING, "area|" + area + "|" + key)
+            OrderBuilder b = ctx.order(RuleCatalog.AREA_MDC_MISSING, "area|" + area + "|" + key)
                     .at(first.file().relPath(), Pos.line(firstLog.call()))
                     .title("'" + key + "' is required on '" + area + "' logs but missing in " + methods.size()
                             + " logging method(s) of the area")
                     .suggestion("Set " + key + " once where work enters '" + area + "' (most affected entrypoints: " + top
                             + "), e.g. MdcScope in a filter/interceptor or at the entrypoint; or adjust areas." + area + ".requiredMdc.");
             for (MethodInfo m : methods.subList(1, methods.size())) {
-                b.location(m.file().relPath(), Pos.line(m.facts().logs.getFirst().call()), Rules.AREA_MDC_MISSING);
+                b.location(m.file().relPath(), Pos.line(m.facts().logs.getFirst().call()), RuleCatalog.AREA_MDC_MISSING);
             }
             b.method = first.label();
         }

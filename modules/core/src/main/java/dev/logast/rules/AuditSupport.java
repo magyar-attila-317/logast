@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.ClassInfo;
 import dev.logast.model.Entrypoint;
 import dev.logast.model.MethodInfo;
@@ -94,7 +95,7 @@ abstract class AuditSupport {
     }
 
     OrderBuilder order(ClassInfo c, int line) {
-        return ctx.orderNth(Rules.AUDIT_LOG_MIXED, c.fqn(), c.file().relPath(), line, "audit-logger")
+        return ctx.orderNth(RuleCatalog.AUDIT_LOG_MIXED, c.fqn(), c.file().relPath(), line, "audit-logger")
                 .title(c.simpleName() + " records audit events but logs through a logger named after the class: its lines mix "
                         + "with the application log")
                 .suggestion("Logs through the logger \"" + cfg.logger() + "\" (policy audit.logger) instead, so the log "

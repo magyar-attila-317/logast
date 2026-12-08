@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -8,7 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RuleLabelsTest {
     @Test
     void everyRuleHasAShortLabel() {
-        for (String rule : Rules.all()) {
+        for (String rule : RuleCatalog.all()) {
             assertThat(RuleLabels.has(rule)).as(rule + " has no label in RuleLabels").isTrue();
             assertThat(RuleLabels.of(rule)).as(rule).hasSizeLessThanOrEqualTo(40).doesNotContain("_");
         }

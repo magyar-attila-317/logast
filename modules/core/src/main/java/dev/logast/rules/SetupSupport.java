@@ -1,5 +1,6 @@
 package dev.logast.rules;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.model.Annotations;
 import dev.logast.model.MethodInfo;
 
@@ -29,13 +30,13 @@ abstract class SetupSupport {
     Map<String, String> supportFeatures() {
         Map<String, String> out = new LinkedHashMap<>();
         // #278: the starter's log defaults are JSON in every profile: not for a team that logs JSON in some only
-        if (ctx.enabled(Rules.SETUP_STRUCTURED_LOGGING) && ctx.policy.logging().structuredProfiles().isEmpty()) {
+        if (ctx.enabled(RuleCatalog.SETUP_STRUCTURED_LOGGING) && ctx.policy.logging().structuredProfiles().isEmpty()) {
             out.put(LOG_DEFAULTS, "ECS JSON console logs by default, service.name/version from SERVICE_NAME/APP_VERSION");
         }
         if (ctx.policy.packSelected("logging") && servlet()) {
             out.put(MDC_HYGIENE, "MdcHygieneFilter clears and reports MDC leaking across requests");
         }
-        if (ctx.enabled(Rules.ASYNC_CONTEXT_LOSS)) {
+        if (ctx.enabled(RuleCatalog.ASYNC_CONTEXT_LOSS)) {
             out.put(CONTEXT_PROPAGATION, "a TaskDecorator carries MDC and trace context into @Async and Spring executors");
         }
         if (ctx.policy.packSelected("tracing")) {
@@ -67,12 +68,12 @@ abstract class SetupSupport {
     }
 
     void asyncLocations(OrderBuilder b) {
-        if (!ctx.a.decoratorPresent && ctx.enabled(Rules.ASYNC_CONTEXT_LOSS)) {   // a switched-off rule is not listed (#75)
+        if (!ctx.a.decoratorPresent && ctx.enabled(RuleCatalog.ASYNC_CONTEXT_LOSS)) {   // a switched-off rule is not listed (#75)
             for (MethodInfo m : ctx.a.index.methods()) {
                 if (m.decl().getLeadingAnnotations().stream()
                         .anyMatch(an -> Annotations.is(an, "org.springframework.scheduling.annotation.Async"))
-                        && !ctx.ignored(m.file(), m.line(), Rules.ASYNC_CONTEXT_LOSS)) {
-                    b.location(m.file().relPath(), m.line(), Rules.ASYNC_CONTEXT_LOSS);
+                        && !ctx.ignored(m.file(), m.line(), RuleCatalog.ASYNC_CONTEXT_LOSS)) {
+                    b.location(m.file().relPath(), m.line(), RuleCatalog.ASYNC_CONTEXT_LOSS);
                 }
             }
         }

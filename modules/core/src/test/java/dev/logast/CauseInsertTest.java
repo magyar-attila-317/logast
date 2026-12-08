@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.Edit;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
@@ -34,7 +35,7 @@ class CauseInsertTest {
                 """;
         Files.writeString(src.resolve("Keys.java"), keys);
         WorkOrder o = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null))).orders().stream()
-                .filter(w -> w.rule().equals(Rules.CAUSE_DROPPED)).findFirst().orElseThrow();
+                .filter(w -> w.rule().equals(RuleCatalog.CAUSE_DROPPED)).findFirst().orElseThrow();
         Edit e = o.edits().getFirst();
         String after = keys.substring(0, e.start()) + e.text() + keys.substring(e.end());
         assertThat(after).contains("\"Invalid key format: \" + e.getMessage(), e\n            );");

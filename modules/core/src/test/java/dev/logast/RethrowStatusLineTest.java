@@ -1,5 +1,6 @@
 package dev.logast;
 
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.WorkOrder;
 import dev.logast.policy.Policy;
 import dev.logast.rules.Rules;
@@ -57,7 +58,7 @@ class RethrowStatusLineTest {
                 }
                 """);
         List<WorkOrder> rethrow = Rules.scan(Analysis.run(dir, Fixtures.classpath(), Policy.resolve(dir, null))).orders().stream()
-                .filter(o -> o.rule().equals(Rules.LOG_AND_RETHROW) || o.rule().equals(Rules.EXCEPTION_LOGGED_TWICE)).toList();
+                .filter(o -> o.rule().equals(RuleCatalog.LOG_AND_RETHROW) || o.rule().equals(RuleCatalog.EXCEPTION_LOGGED_TWICE)).toList();
         assertThat(rethrow).as("the exception logged and rethrown").anyMatch(o -> o.method().equals("Cleanup.logged"));
         assertThat(rethrow).as("a status line without the exception").noneMatch(o -> o.method().equals("Cleanup.each"));
     }

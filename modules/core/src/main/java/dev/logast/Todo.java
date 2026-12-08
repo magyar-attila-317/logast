@@ -2,6 +2,7 @@ package dev.logast;
 
 import dev.logast.apply.FillsFile;
 import dev.logast.apply.MetricsFile;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.orders.Ansi;
 import dev.logast.orders.ScanResult;
 import dev.logast.orders.WorkOrder;
@@ -62,10 +63,10 @@ public record Todo(long auto, long text, long outcomes, long retries, Map<String
         long text = textIds.size();
         long outcomes = orders.stream().filter(o -> o.rule().equals(MetricsFile.RULE) && o.reportOnly()).count();
         // retry candidates are answered in retry.yaml (#109), like outcomes in metrics.yaml: not a decision to read up on
-        long retries = orders.stream().filter(o -> o.rule().equals(dev.logast.rules.Rules.RETRY_RECOMMENDED) && o.reportOnly()).count();
+        long retries = orders.stream().filter(o -> o.rule().equals(dev.logast.catalog.RuleCatalog.RETRY_RECOMMENDED) && o.reportOnly()).count();
         Map<String, Long> decisions = new TreeMap<>();
         orders.stream().filter(WorkOrder::reportOnly).filter(o -> !o.rule().equals(MetricsFile.RULE)
-                        && !o.rule().equals(dev.logast.rules.Rules.RETRY_RECOMMENDED))
+                        && !o.rule().equals(dev.logast.catalog.RuleCatalog.RETRY_RECOMMENDED))
                 .forEach(o -> decisions.merge(o.rule(), 1L, Long::sum));
         List<Item> also = new ArrayList<>();
         // the rates set log levels (logging) and metrics frequency: other packs alone have no use for them (#88)
@@ -89,8 +90,8 @@ public record Todo(long auto, long text, long outcomes, long retries, Map<String
             }
         }
         // retry usages: shared settings by default, settings of their own where the person marks it (#104)
-        if (a != null && (dev.logast.rules.Rules.enabled(policy, dev.logast.rules.Rules.RETRY_SETTINGS_HARDCODED)
-                || dev.logast.rules.Rules.enabled(policy, dev.logast.rules.Rules.RETRY_RECOMMENDED))
+        if (a != null && (dev.logast.rules.Rules.enabled(policy, dev.logast.catalog.RuleCatalog.RETRY_SETTINGS_HARDCODED)
+                || dev.logast.rules.Rules.enabled(policy, dev.logast.catalog.RuleCatalog.RETRY_RECOMMENDED))
                 && dev.logast.rules.RetrySettingsRules.writeWorkFile(root, a, orders, persist) && retries == 0) {
             also.add(new Item("mark retry usages that need settings of their own in " + dev.logast.rules.RetrySettingsRules.WORK_FILE
                     + " (optional)", "every @Retryable reads the shared resilience.retry.* settings unless marked specific there"));
@@ -274,7 +275,7 @@ public record Todo(long auto, long text, long outcomes, long retries, Map<String
         if (person.isEmpty()) {
             return List.of();
         }
-        String worst = person.stream().map(WorkOrder::severity).max(Comparator.comparingInt(Rules::rank)).orElseThrow();
+        String worst = person.stream().map(WorkOrder::severity).max(Comparator.comparingInt(RuleCatalog::rank)).orElseThrow();
         List<WorkOrder> top = person.stream().filter(o -> o.severity().equals(worst)).toList();
         List<String> out = new ArrayList<>();
         out.add(Ansi.bold("Fix first (" + worst + "):"));

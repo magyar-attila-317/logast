@@ -2,6 +2,7 @@ package dev.logast.export;
 
 import dev.logast.Analysis;
 import dev.logast.SpringProperties;
+import dev.logast.catalog.RuleCatalog;
 import dev.logast.graph.Constants;
 import dev.logast.graph.Types;
 import dev.logast.model.Annotations;
@@ -12,7 +13,6 @@ import dev.logast.orders.ScanResult;
 import dev.logast.orders.WorkOrder;
 import dev.logast.parse.Pos;
 import dev.logast.rules.MetricsMap;
-import dev.logast.rules.Rules;
 import org.openrewrite.java.JavaIsoVisitor;
 import org.openrewrite.java.tree.*;
 
@@ -181,7 +181,7 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
             case RABBIT -> "the listener is not observed: it does not continue the message's trace";
             default -> "the entrypoint is not observed: it starts a trace of its own";
         };
-        for (String rule : List.of(Rules.ENTRYPOINT_NOT_OBSERVED, Rules.KAFKA_OBSERVATION_DISABLED, Rules.RABBIT_OBSERVATION_DISABLED)) {
+        for (String rule : List.of(RuleCatalog.ENTRYPOINT_NOT_OBSERVED, RuleCatalog.KAFKA_OBSERVATION_DISABLED, RuleCatalog.RABBIT_OBSERVATION_DISABLED)) {
             for (WorkOrder o : r.orders()) {
                 if (o.rule().equals(rule) && at(o, file, line)) {
                     return new Break(what, rule, o.id(), o.suggestion() != null ? o.suggestion() : o.title());
@@ -473,7 +473,7 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
          */
         private Break httpBreak(MethodInfo m, String client, Expression receiver) {
             String file = m.file().relPath();
-            List<WorkOrder> untraced = r.orders().stream().filter(o -> o.rule().equals(Rules.HTTP_CLIENT_UNTRACED)
+            List<WorkOrder> untraced = r.orders().stream().filter(o -> o.rule().equals(RuleCatalog.HTTP_CLIENT_UNTRACED)
                     && o.title() != null && o.title().startsWith(client)).toList();
             for (WorkOrder o : untraced) {
                 if (file.equals(o.file())) {
@@ -511,9 +511,9 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
             if ("true".equals(a.springProperties.get("spring.kafka.template.observation-enabled"))) {
                 return null;
             }
-            WorkOrder o = r.orders().stream().filter(x -> x.rule().equals(Rules.KAFKA_OBSERVATION_DISABLED)
+            WorkOrder o = r.orders().stream().filter(x -> x.rule().equals(RuleCatalog.KAFKA_OBSERVATION_DISABLED)
                     && x.title() != null && x.title().contains("template")).findFirst().orElse(null);
-            return new Break("KafkaTemplate without observation: the record carries no trace", Rules.KAFKA_OBSERVATION_DISABLED,
+            return new Break("KafkaTemplate without observation: the record carries no trace", RuleCatalog.KAFKA_OBSERVATION_DISABLED,
                     o == null ? null : o.id(), "spring.kafka.template.observation-enabled: true");
         }
 
@@ -611,7 +611,7 @@ public record ServiceSurface(List<Call> calls, List<Entry> entries, List<Metrics
         private Break declarativeBreak(ClassInfo c, boolean feign) {
             String file = c.file().relPath();
             for (WorkOrder o : r.orders()) {
-                if (!o.rule().equals(Rules.HTTP_CLIENT_UNTRACED)) {
+                if (!o.rule().equals(RuleCatalog.HTTP_CLIENT_UNTRACED)) {
                     continue;
                 }
                 if (feign && at(o, file, Pos.line(c.decl()))) {
