@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
  * {@code <caller> -writes-> file:org/k8s/charts/values-prod.yaml {key: .services.orders.image.tag}}.
  */
 final class WorkflowChains {
-    private static final Set<String> EFFECTS = Set.of("writes", "clones", "pushes", "installs", "applies", "dispatches");
+    private static final Set<String> EFFECTS = Set.of("writes", "clones", "pushes", "builds", "copies", "installs", "applies", "dispatches");
     private static final Pattern SHELL_VAR = Pattern.compile("\\$(?:\\{([A-Za-z_][A-Za-z0-9_]*|[0-9])}|([A-Za-z_][A-Za-z0-9_]*|[0-9]))");
     private static final Pattern GH_EXPR = Pattern.compile("\\$\\{\\{\\s*(inputs|env|github\\.event\\.client_payload|github\\.event\\.inputs)\\.([\\w-]+)\\s*}}");
 

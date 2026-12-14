@@ -5,6 +5,11 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+- Workflows (#399): which container images a workflow builds, pushes or copies (`docker build`/`push`, `buildx`,
+  `docker/build-push-action` with `docker/metadata-action`, `skopeo copy`, `crane copy`, `regctl image copy`,
+  `az acr import`), with the registry resolved from the step's env, so an image a chart deploys leads back to the
+  workflow that published it.
+
 ## 0.10.0
 
 - Fleet report (#396): the State view starts with a table by team, from the `owner` of each service in

@@ -114,6 +114,57 @@ class WorkflowExtractorTest {
     }
 
     @Test
+    void imagesAWorkflowBuildsPushesAndCopies() throws IOException {   // #399
+        Path root = repo("orders", """
+                name: publish
+                on: push
+                env:
+                  REGISTRY: nexus.example.org/team
+                jobs:
+                  image:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - id: meta
+                        uses: docker/metadata-action@v5
+                        with:
+                          images: ghcr.io/org/orders-api
+                      - uses: docker/build-push-action@v6
+                        with:
+                          push: ${{ github.event_name != 'pull_request' }}
+                          tags: ${{ steps.meta.outputs.tags }}
+                      - run: |
+                          docker build -t $REGISTRY/orders-worker:${{ github.sha }} .
+                          docker push ${{ env.REGISTRY }}/orders-worker:${{ github.sha }}
+                          docker buildx build --push -t ${REGISTRY}/orders-batch:1.0 .
+                  promote:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: skopeo copy docker://$REGISTRY/orders-api:1.2 docker://prodreg.azurecr.io/orders-api:1.2
+                      - run: az acr import --name prodreg --source nexus.example.org/team/orders-worker:1.2 --image orders-worker:1.2
+                """, "publish.yml");
+        List<Edge> edges = new ArrayList<>();
+        new WorkflowExtractor("org/orders").extract(root, new FactSink() {
+            @Override
+            public void node(Node n) {
+            }
+
+            @Override
+            public void edge(Edge e) {
+                edges.add(e);
+            }
+        });
+        assertThat(edges).filteredOn(e -> e.to().startsWith("image:"))
+                .extracting(e -> e.kind() + " " + e.to() + " " + e.attrs().getOrDefault("tag", "") + " " + e.attrs().getOrDefault("from", ""))
+                .containsExactlyInAnyOrder(
+                        "pushes image:ghcr.io/org/orders-api  ",
+                        "builds image:nexus.example.org/team/orders-worker ${{ github.sha }} ",
+                        "pushes image:nexus.example.org/team/orders-worker ${{ github.sha }} ",
+                        "pushes image:nexus.example.org/team/orders-batch 1.0 ",
+                        "copies image:prodreg.azurecr.io/orders-api 1.2 nexus.example.org/team/orders-api:1.2",
+                        "copies image:prodreg.azurecr.io/orders-worker 1.2 nexus.example.org/team/orders-worker:1.2");
+    }
+
+    @Test
     void whoIsOnWhichRef() throws IOException {
         Path kb = Files.createDirectories(tmp.resolve("kb"));
         int i = 0;

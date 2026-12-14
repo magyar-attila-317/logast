@@ -201,7 +201,15 @@ public final class WorkflowExtractor implements Extractor {
                     for (ShellCommands.Command c : ShellCommands.read(run, repo)) {
                         Map<String, Object> ca = new TreeMap<>(c.attrs());
                         ca.put("job", job.getKey());
-                        out.edge(Edge.extracted(id, c.kind(), c.target(), ca, Evidence.at(rel, base + c.line() - 1)));
+                        String to = c.target();
+                        if (to.startsWith("image:")) {   // #399: the registry often comes from env
+                            to = envOf(to, env);
+                            ca.replaceAll((k, v) -> v instanceof String sv ? envOf(sv, env) : v);
+                        }
+                        out.edge(Edge.extracted(id, c.kind(), to, ca, Evidence.at(rel, base + c.line() - 1)));
+                    }
+                    if (su.matches("docker/build-push-action@.*")) {
+                        buildPush(id, step.path("with"), j.path("steps"), env, job.getKey(), Evidence.at(rel, line(lines, su)), out);
                     }
                 }
             }
@@ -258,6 +266,55 @@ public final class WorkflowExtractor implements Extractor {
             }
         }
         out.edge(Edge.extracted(id, "dispatches", ShellCommands.event(target, type), attrs, at));
+    }
+
+    private static final Pattern ENV_REF = Pattern.compile("\\$\\{\\{\\s*env\\.([\\w-]+)\\s*}}");
+    private static final Pattern STEP_OUTPUT = Pattern.compile("\\$\\{\\{\\s*steps\\.([\\w-]+)\\.outputs\\.tags\\s*}}");
+
+    /** {@code ${{ env.X }}}, {@code $X} and {@code ${X}} replaced by the env the step sees; others kept as written. */
+    static String envOf(String s, Map<String, Object> env) {
+        Matcher m = ENV_REF.matcher(s);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            Object v = env.get(m.group(1));
+            m.appendReplacement(sb, Matcher.quoteReplacement(v != null ? v.toString() : m.group()));
+        }
+        m.appendTail(sb);
+        Map<String, String> vars = new TreeMap<>();
+        env.forEach((k, v) -> vars.put(k, String.valueOf(v)));
+        return ShellCommands.expand(sb.toString(), vars);
+    }
+
+    /**
+     * #399: {@code docker/build-push-action}: each of its {@code tags} {@code pushes} (with {@code push: true}) or
+     * {@code builds} {@code image:<repository>}; tags from {@code docker/metadata-action} ({@code ${{ steps.meta.outputs.tags }}})
+     * are that step's {@code images}.
+     */
+    private static void buildPush(String id, JsonNode with, JsonNode steps, Map<String, Object> env, String job, Evidence at, FactSink out) {
+        String tags = with.path("tags").asText("");
+        Matcher meta = STEP_OUTPUT.matcher(tags);
+        if (meta.find()) {
+            for (JsonNode s : steps) {
+                if (s.path("id").asText("").equals(meta.group(1)) && s.path("uses").asText("").startsWith("docker/metadata-action@")) {
+                    tags = s.path("with").path("images").asText("");
+                }
+            }
+        }
+        boolean push = !with.path("push").asText("false").strip().equals("false");   // an expression pushes on some runs
+        for (String tag : tags.split("[,\\n]")) {
+            String image = envOf(tag.strip(), env);
+            if (image.isBlank() || image.startsWith("${{ steps.")) {
+                continue;
+            }
+            String[] rt = dev.logast.facts.Images.split(image);
+            Map<String, Object> a = new TreeMap<>();
+            a.put("job", job);
+            a.put("via", "docker/build-push-action");
+            if (rt[1] != null) {
+                a.put("tag", rt[1]);
+            }
+            out.edge(Edge.extracted(id, push ? "pushes" : "builds", "image:" + rt[0], a, at));
+        }
     }
 
     /** A mapping's scalar values as written ({@code ${{ inputs.x }}} kept), secrets cleaned. */

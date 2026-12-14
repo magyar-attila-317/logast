@@ -343,6 +343,14 @@ these) (#167):
   `helm-release:<release>` (`chart`, `namespace`, `set`, `values`); `kubectl apply -f <file>` `applies` the file.
   A script's own assignments are used (`SERVICE="$1"` makes `.services.$1.image.tag`); other variables stay as
   written (`file:org/k8s/$VALUES`); other commands are not read.
+- Container images (#399): `docker|podman build -t <img>` `builds` `image:<repository>` (`tag`, `via`); with `--push`
+  (and `docker buildx build --push`) or `docker push <img>` it `pushes` it; `skopeo copy`, `crane copy`,
+  `regctl image copy` and `az acr import --name <registry> --source <src> --image <dst>` `copies` the destination,
+  `from` the source. A `docker/build-push-action` step `pushes` each of its `tags` (`builds` with `push: false`); tags
+  from `${{ steps.<id>.outputs.tags }}` are that `docker/metadata-action` step's `images`. `${{ env.X }}` and `$X` in the
+  image come from the env the step sees; `${{ inputs.x }}` resolves through the workflow's callers as below. The ids
+  are those of the `deploys` edges, so `workflow → pushes → image ← deploys ← deployment` connects a release to where
+  it runs.
 - The chain resolved (#214): the knowledge base follows a script's `$1`/`$NAME` to the `args`/`env` of the step that
   runs it, then `${{ inputs.x }}` / `${{ github.event.client_payload.x }}` to each caller of the workflow (a call's
   `with:`, a dispatch's inputs or payload). The caller gets the effect, inferred (`via: workflow-chain`, `through` the

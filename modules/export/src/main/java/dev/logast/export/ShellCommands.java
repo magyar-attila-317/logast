@@ -94,6 +94,8 @@ final class ShellCommands {
                     ghWorkflowRun(t, repo, lineNo, out);
                 } else if (cmd.equals("curl") || cmd.equals("gh") && t.size() > 1 && t.get(1).equals("api")) {
                     apiDispatch(part, t, lineNo, out);
+                } else if (IMAGE_TOOLS.contains(cmd)) {
+                    images(cmd, t, lineNo, out);
                 } else if (cmd.equals("helm") && t.size() > 3 && (t.get(1).equals("upgrade") || t.get(1).equals("install"))) {
                     helm(t, lineNo, out);
                 } else if (cmd.equals("kubectl") && t.size() > 2 && t.get(1).equals("apply")) {
@@ -106,6 +108,77 @@ final class ShellCommands {
             }
         }
         return out;
+    }
+
+    private static final java.util.Set<String> IMAGE_TOOLS = java.util.Set.of("docker", "podman", "skopeo", "crane", "regctl", "az");
+
+    /**
+     * Container images (#399): {@code docker build|buildx build -t <img> [--push]} {@code builds} (or {@code pushes})
+     * {@code image:<repository>}; {@code docker push <img>} {@code pushes} it; {@code skopeo copy}, {@code crane copy},
+     * {@code regctl image copy} and {@code az acr import} {@code copies} the destination, {@code from} the source.
+     */
+    private static void images(String cmd, List<String> t, int lineNo, List<Command> out) {
+        String sub = t.size() > 1 ? t.get(1) : "";
+        if ((cmd.equals("docker") || cmd.equals("podman")) && (sub.equals("build") || sub.equals("buildx") && t.size() > 2 && t.get(2).equals("build"))) {
+            boolean push = t.contains("--push") || t.stream().anyMatch(a -> a.startsWith("--output") && a.contains("push=true"));
+            for (int k = 2; k < t.size() - 1; k++) {
+                if (t.get(k).equals("-t") || t.get(k).equals("--tag")) {
+                    out.add(image(push ? "pushes" : "builds", t.get(k + 1), null, cmd + " build", lineNo));
+                }
+            }
+        } else if ((cmd.equals("docker") || cmd.equals("podman")) && sub.equals("push")) {
+            List<String> args = positional(t.subList(2, t.size()), List.of());
+            if (!args.isEmpty()) {
+                out.add(image("pushes", args.getFirst(), null, cmd + " push", lineNo));
+            }
+        } else if (cmd.equals("skopeo") && sub.equals("copy") || cmd.equals("crane") && (sub.equals("copy") || sub.equals("cp"))) {
+            List<String> args = positional(t.subList(2, t.size()), List.of("--src-creds", "--dest-creds", "--authfile", "--platform", "--jobs", "-j"));
+            if (args.size() >= 2) {
+                out.add(image("copies", args.get(1), args.getFirst(), cmd + " " + sub, lineNo));
+            }
+        } else if (cmd.equals("regctl") && sub.equals("image") && t.size() > 2 && (t.get(2).equals("copy") || t.get(2).equals("cp"))) {
+            List<String> args = positional(t.subList(3, t.size()), List.of("--platform"));
+            if (args.size() >= 2) {
+                out.add(image("copies", args.get(1), args.getFirst(), "regctl image copy", lineNo));
+            }
+        } else if (cmd.equals("az") && sub.equals("acr") && t.size() > 2 && t.get(2).equals("import")) {
+            String registry = option(t, "--name", "-n");
+            String source = option(t, "--source");
+            String dest = option(t, "--image", "-t");
+            if (registry != null && source != null) {
+                String host = registry.contains(".") || registry.contains("$") ? registry : registry + ".azurecr.io";
+                String target = dest != null ? dest : source.substring(source.indexOf('/') + 1);
+                out.add(image("copies", host + "/" + target, source, "az acr import", lineNo));
+            }
+        }
+    }
+
+    private static Command image(String kind, String image, String from, String via, int lineNo) {
+        String[] rt = dev.logast.facts.Images.split(image.replaceFirst("^docker://", ""));
+        Map<String, Object> a = new LinkedHashMap<>();
+        a.put("via", via);
+        if (rt[1] != null) {
+            a.put("tag", rt[1]);
+        }
+        if (from != null) {
+            a.put("from", from.replaceFirst("^docker://", ""));
+        }
+        return new Command(kind, "image:" + rt[0], a, lineNo);
+    }
+
+    /** The value of the first of {@code names} given ({@code --name x} or {@code --name=x}). */
+    private static String option(List<String> t, String... names) {
+        for (int k = 0; k < t.size(); k++) {
+            for (String n : names) {
+                if (t.get(k).equals(n) && k + 1 < t.size()) {
+                    return t.get(k + 1);
+                }
+                if (t.get(k).startsWith(n + "=")) {
+                    return t.get(k).substring(n.length() + 1);
+                }
+            }
+        }
+        return null;
     }
 
     /** {@code yq -i '.a.b = "x"' file} (also {@code yq e -i}, {@code yq eval -i}): the file and the path it sets. */
