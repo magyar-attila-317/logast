@@ -143,7 +143,45 @@ class DeploysTest {
 
         List<RepoExport.Root> roots = RepoExport.roots(root, Deploys.NONE, problems);
         assertThat(roots).filteredOn(r -> r.kind().equals("helm")).singleElement().satisfies(r -> assertThat(r.targets()).hasSize(2));
-        assertThat(problems).as("what a workflow deploys is read: other helmfiles are not listed").noneMatch(p -> p.contains("example"));
+        assertThat(problems).as("#400: what a workflow deploys is read, the other helmfiles are listed")
+                .anyMatch(p -> p.equals("docs/helmfile-example.yml: helmfile not declared or deployed by a workflow: not read "
+                        + "(the workflows deploy deploy/helmfile.yaml) (declare it under deploy: in repos.yaml, or ignore: it)"))
+                .noneMatch(p -> p.startsWith("deploy/helmfile.yaml:"));
+    }
+
+    /** #400: a helmfile per environment, the workflow deploying some: the one it leaves out is said, not silently missing. */
+    @Test
+    void aHelmfileNoWorkflowDeploysIsListed() throws IOException {
+        Path root = tmp.resolve("per-env");
+        write(root.resolve("environments.yaml"), "environments:\n  dev: {}\n  ppe: {}\n  prod: {}\n");
+        for (String env : List.of("dev", "ppe", "prod")) {
+            write(root.resolve("helmfile-" + env + ".yaml"), "bases:\n  - environments.yaml\n---\nreleases: []\n");
+        }
+        write(root.resolve(".github/workflows/deploy.yml"), """
+                on:
+                  workflow_dispatch:
+                    inputs:
+                      target:
+                        type: choice
+                        options: [ppe, prod]
+                jobs:
+                  deploy:
+                    runs-on: ubuntu-latest
+                    steps:
+                      - run: helmfile -f helmfile-${{ inputs.target }}.yaml -e ${{ inputs.target }} apply
+                """);
+        List<String> problems = new ArrayList<>();
+        List<RepoExport.Root> roots = RepoExport.roots(root, Deploys.NONE, problems);
+        assertThat(roots).filteredOn(r -> r.kind().equals("helm")).singleElement()
+                .satisfies(r -> assertThat(r.targets()).extracting(Deploys.Target::path).containsExactly("helmfile-ppe.yaml", "helmfile-prod.yaml"));
+        assertThat(problems).filteredOn(p -> p.contains("helmfile not declared")).singleElement().asString()
+                .startsWith("helmfile-dev.yaml: helmfile not declared or deployed by a workflow: not read "
+                        + "(the workflows deploy helmfile-ppe.yaml, helmfile-prod.yaml)");
+
+        problems.clear();
+        Deploys declared = new Deploys(List.of(new Deploys.Entry("helmfile", "helmfile-{env}.yaml", List.of("dev", "ppe", "prod"), List.of())), List.of());
+        RepoExport.roots(root, declared, problems);
+        assertThat(problems).as("declared: all three read, nothing listed").noneMatch(p -> p.contains("helmfile not declared"));
     }
 
     @Test

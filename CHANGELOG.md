@@ -5,6 +5,9 @@ CLI changes after them. Unreleased entries move under the version when it is rel
 
 ## Unreleased
 
+- Export (#400): a helmfile no workflow deploys is listed as not read also when the workflows deploy other
+  helmfiles of the repo (a `helmfile-dev.yaml` next to the deployed `helmfile-prod.yaml`), naming what they deploy.
+
 - Workflows (#399): which container images a workflow builds, pushes or copies (`docker build`/`push`, `buildx`,
   `docker/build-push-action` with `docker/metadata-action`, `skopeo copy`, `crane copy`, `regctl image copy`,
   `az acr import`), with the registry resolved from the step's env, so an image a chart deploys leads back to the

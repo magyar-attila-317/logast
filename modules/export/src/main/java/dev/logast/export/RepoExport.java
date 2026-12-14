@@ -104,26 +104,30 @@ public final class RepoExport {
         }
         builds.stream().sorted().forEach(b -> out.add(new Root(b, "java")));
         List<Deploys.Target> helm = deploys.declares("helm") ? deploys.declared(r, "helm", problems) : deploys.deployed(r, "helm", problems);
-        if (!helm.isEmpty() || deploys.declares("helm")) {
-            if (!helm.isEmpty()) {
-                out.add(new Root(r, "helm", helm));
-            }
-        } else {
+        if (!helm.isEmpty()) {
+            out.add(new Root(r, "helm", helm));
+        } else if (!deploys.declares("helm")) {
             for (Path d : dirs) {
                 Path hf = HelmExtractor.helmfile(d);
                 if (hf != null && !deploys.ignored(Deploys.rel(r, hf)) && out.stream().noneMatch(x -> x.kind().equals("helm") && d.startsWith(x.dir()))) {
                     out.add(new Root(d, "helm"));
                 }
             }
-            for (Path d : dirs) {   // other helmfiles: listed, not read (#350: a name is no evidence)
+        }
+        if (!deploys.declares("helm")) {   // a declaration says what to read; else the other helmfiles are listed, not read
+            java.util.Set<String> read = new java.util.HashSet<>();
+            helm.forEach(t -> read.add(t.path()));
+            for (Path d : dirs) {   // #350: a name is no evidence; #400: also next to the helmfiles a workflow deploys
                 try (Stream<Path> s = Files.list(d)) {
                     for (Path f : s.filter(Files::isRegularFile).sorted().toList()) {
                         String n = f.getFileName().toString();
                         String rel = Deploys.rel(r, f);
-                        if (n.startsWith("helmfile") && n.matches(".*\\.ya?ml(\\.gotmpl)?") && !f.equals(HelmExtractor.helmfile(d))
-                                && !deploys.ignored(rel)) {
-                            problems.add(rel + ": helmfile not declared or deployed by a workflow: not read "
-                                    + "(declare it under deploy: in repos.yaml, or ignore: it)");
+                        if (n.startsWith("helmfile") && n.matches(".*\\.ya?ml(\\.gotmpl)?") && !read.contains(rel)
+                                && !(helm.isEmpty() && f.equals(HelmExtractor.helmfile(d))) && !deploys.ignored(rel)) {
+                            problems.add(rel + ": helmfile not declared or deployed by a workflow: not read"
+                                    + (helm.isEmpty() ? "" : " (the workflows deploy " + helm.stream().map(Deploys.Target::path).distinct().sorted()
+                                    .collect(java.util.stream.Collectors.joining(", ")) + ")")
+                                    + " (declare it under deploy: in repos.yaml, or ignore: it)");
                         }
                     }
                 } catch (IOException e) {

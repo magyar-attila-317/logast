@@ -239,6 +239,8 @@ logast export ~/src/deploy --rendered out/                              # out/<e
 - **What is read** (#350): what the fleet's `repos.yaml` declares (`deploy:`), else what the repo's workflows deploy
   (`helmfile … apply|sync|diff`, `helm upgrade|install` of a chart in the repo), else a folder's `helmfile.yaml`. Other
   helmfiles (`helmfile-prod.yaml`, `helmfile-example.yml`) are listed on the fleet line, not read: a name is no evidence.
+  #400: also those next to the helmfiles a workflow deploys (with what the workflows deploy), so an environment no
+  workflow deploys is said, not silently missing; a `deploy:` declaration says exactly what to read and lists nothing.
   A declared helmfile per environment (`helmfile-{env}.yaml`) gets `-e` only when it declares that environment (itself or in
   a local file of its `bases:`); a
   declared standalone chart is rendered with `helm template` and its values files in order. See
